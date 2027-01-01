@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { allPositions, getCriticalMass, getValidMoves } from './board';
 import { canUndo, createGame, isAlive, playAction, playMove, undo } from './engine';
-import { formatBoard, parseBoard, seededRandom } from './testing';
+import { formatBoard, parseBoard } from './notation';
+import { seededRandom } from './testing';
 import type { Action, GameState, Move, Position } from './types';
 
 function play(state: GameState, ...moves: [number, number][]): GameState {

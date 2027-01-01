@@ -1,0 +1,50 @@
+import type { LessonView } from '../app/tutorial';
+import { createElement, query } from './dom';
+
+export interface TutorialPanelHandlers {
+  onNext(): void;
+  onRetry(): void;
+  onExit(): void;
+}
+
+/** Explains the current lesson beside or below the board. */
+export class TutorialPanel {
+  readonly element = createElement(`
+    <section class="tutorial-panel" aria-label="Tutorial">
+      <div class="tutorial-header">
+        <span class="tutorial-step"></span>
+        <button type="button" class="link-btn exit-btn">Exit</button>
+      </div>
+      <div aria-live="polite">
+        <h2></h2>
+        <p></p>
+      </div>
+      <button type="button" class="next-btn"></button>
+    </section>
+  `);
+  private readonly step = query(this.element, '.tutorial-step');
+  private readonly title = query(this.element, 'h2');
+  private readonly text = query(this.element, 'p');
+  private readonly button = query<HTMLButtonElement>(this.element, '.next-btn');
+  private progress: LessonView['progress'] = 'todo';
+
+  constructor(handlers: TutorialPanelHandlers) {
+    query(this.element, '.exit-btn').addEventListener('click', handlers.onExit);
+    this.button.addEventListener('click', () => {
+      if (this.progress === 'failed') handlers.onRetry();
+      else handlers.onNext();
+    });
+  }
+
+  update({ title, text, step, stepCount, progress }: LessonView) {
+    this.progress = progress;
+    this.step.textContent = `Step ${step} of ${stepCount}`;
+    this.title.textContent = title;
+    this.text.textContent = text;
+    const isLast = step === stepCount;
+    const labels = { todo: 'Skip', failed: 'Try Again', done: isLast ? 'Finish' : 'Next' };
+    this.button.textContent = labels[progress];
+    this.button.classList.toggle('primary-btn', progress !== 'todo');
+    this.button.classList.toggle('secondary-btn', progress === 'todo');
+  }
+}

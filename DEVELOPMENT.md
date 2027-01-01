@@ -14,10 +14,13 @@ src/
 │   ├── ai.ts             # Move choice
 │   ├── timeUp.ts         # What happens when time runs out
 │   ├── names.ts          # Random names and the "(AI)" label
-│   └── testing.ts        # Board notation and seeded random for tests
+│   ├── notation.ts       # Boards written as text, for lessons and tests
+│   └── testing.ts        # Seeded random for tests
 ├── app/
 │   ├── controller.ts     # Runs a game: turns, when input counts, what is shown
 │   ├── session.ts        # Where moves come from: this device, the AI or the network
+│   ├── tutorial.ts       # Steps through the lessons
+│   ├── lessons.ts        # Text and starting board of each lesson
 │   ├── online.ts         # Entering rooms, starting games in them, leaving
 │   ├── turnClock.ts      # Countdown for one turn
 │   ├── gate.ts           # Keeps AI players waiting during a pause
@@ -48,6 +51,7 @@ src/
 │   ├── pausePanel.ts     # Covers the board during a pause
 │   ├── countdown.ts      # Keeps a time left on screen up to date
 │   ├── gameOverPanel.ts
+│   ├── tutorialPanel.ts  # Lesson text beside or below the board
 │   ├── dom.ts            # Small DOM helpers
 │   └── styles.css
 └── audio/
@@ -161,6 +165,10 @@ with `textContent`, never through an HTML string.
 
 When an AI moves for someone who ran out of time, it also counts how bad the board is for them
 and looks ahead to its own turn, which comes next.
+
+### Changing the Tutorial
+Edit `src/app/lessons.ts`. Each lesson is a board, a text and the cell to tap, and uses the real
+rules. `tutorial.test.ts` checks that the boards do what the texts say, so update it as well.
 
 ### Changing Visual Style
 - Colors: `src/ui/styles.css`

@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { chooseMove } from './ai';
 import { getValidMoves } from './board';
 import { createGame, isLegalMove, playAction, playMove } from './engine';
-import { parseBoard, seededRandom } from './testing';
+import { parseBoard } from './notation';
+import { seededRandom } from './testing';
 import { chooseTimeUpAction } from './timeUp';
 import type { GameState, Position } from './types';
 

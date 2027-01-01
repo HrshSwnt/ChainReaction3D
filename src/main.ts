@@ -2,6 +2,7 @@ import './ui/styles.css';
 import { GameController } from './app/controller';
 import { OnlinePlay } from './app/online';
 import { DEFAULT_SETTINGS } from './app/settings';
+import { Tutorial } from './app/tutorial';
 import { AudioManager } from './audio/manager';
 import { MAX_PLAYERS } from './game/engine';
 import { generateNames } from './game/names';
@@ -33,6 +34,12 @@ const ui = new DomUI(app, settings, {
     if (online.isInRoom) online.returnToRoom();
     else controller.openSetup();
   },
+  onLearn: () => tutorial.start(),
+  tutorial: {
+    onNext: () => tutorial.next(),
+    onRetry: () => tutorial.retry(),
+    onExit: () => tutorial.exit(),
+  },
   online: {
     onCreate: (name) => {
       const { boardSize, turnSeconds, timeUp } = DEFAULT_SETTINGS;
@@ -49,13 +56,15 @@ const ui = new DomUI(app, settings, {
     onBack: () => ui.showSetup(),
   },
 });
-const controller = new GameController(renderer, ui, new AudioManager(), settings);
+const audio = new AudioManager();
+const controller = new GameController(renderer, ui, audio, settings);
+const tutorial = new Tutorial(renderer, ui, audio);
 const online = new OnlinePlay(new PeerTransport(), controller, ui, getTabToken);
 
 attachBoardInput(canvasContainer, {
   pickCell: (x, y) => renderer.pickCell(x, y),
-  onTap: (position) => controller.tapCell(position),
-  onHover: (position) => controller.hoverCell(position),
+  onTap: (position) => (tutorial.isActive ? tutorial : controller).tapCell(position),
+  onHover: (position) => (tutorial.isActive ? tutorial : controller).hoverCell(position),
 });
 
 document.addEventListener('visibilitychange', () => controller.setHidden(document.hidden));
@@ -68,7 +77,9 @@ function leaveRoom() {
 
 function openRoomFromLink() {
   const code = location.hash.startsWith('#room=') && parseRoomCode(location.hash);
-  if (code && !online.isInRoom) ui.openOnline(settings.playerNames[0], code);
+  if (!code || online.isInRoom) return;
+  tutorial.stop();
+  ui.openOnline(settings.playerNames[0], code);
 }
 openRoomFromLink();
 window.addEventListener('hashchange', openRoomFromLink);

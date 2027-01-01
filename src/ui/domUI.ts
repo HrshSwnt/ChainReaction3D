@@ -1,6 +1,7 @@
 import type { GameUI, HudStatus } from '../app/controller';
 import type { OnlineUI, RoomView } from '../app/online';
 import type { GameSettings } from '../app/settings';
+import type { LessonView, TutorialUI } from '../app/tutorial';
 import type { GameState } from '../game/types';
 import type { RoomErrorReason } from '../net/connection';
 import { createElement } from './dom';
@@ -10,6 +11,8 @@ import { OnlinePanel } from './onlinePanel';
 import type { OnlinePanelHandlers } from './onlinePanel';
 import { PausePanel } from './pausePanel';
 import { SetupPanel } from './setupPanel';
+import { TutorialPanel } from './tutorialPanel';
+import type { TutorialPanelHandlers } from './tutorialPanel';
 
 interface UIHandlers {
   onStart(settings: GameSettings): void;
@@ -21,24 +24,32 @@ interface UIHandlers {
   onQuit(): void;
   /** The player is done looking at the result. */
   onContinue(): void;
+  onLearn(): void;
+  tutorial: TutorialPanelHandlers;
   online: OnlinePanelHandlers;
 }
 
 /** Owns the HTML panels and decides which of them are visible. */
-export class DomUI implements GameUI, OnlineUI {
+export class DomUI implements GameUI, OnlineUI, TutorialUI {
   private readonly setup: SetupPanel;
   private readonly online: OnlinePanel;
   private readonly hud: Hud;
   private readonly pause: PausePanel;
   private readonly gameOver: GameOverPanel;
+  private readonly tutorial: TutorialPanel;
   private readonly notice = createElement(
     '<div class="connection-notice" role="status"><p>Connection lost. Reconnecting…</p></div>',
   );
 
-  constructor(container: HTMLElement, settings: GameSettings, handlers: UIHandlers) {
+  constructor(
+    private readonly container: HTMLElement,
+    settings: GameSettings,
+    handlers: UIHandlers,
+  ) {
     this.online = new OnlinePanel(handlers.online);
     this.setup = new SetupPanel(settings, {
       onStart: handlers.onStart,
+      onLearn: handlers.onLearn,
       onPlayOnline: ({ playerNames }) => this.openOnline(playerNames[0]),
       onChange: (changed) => {
         applyPageTheme(changed);
@@ -48,6 +59,7 @@ export class DomUI implements GameUI, OnlineUI {
     this.hud = new Hud(handlers);
     this.pause = new PausePanel(handlers.onResume);
     this.gameOver = new GameOverPanel(handlers.onContinue);
+    this.tutorial = new TutorialPanel(handlers.tutorial);
     container.append(
       this.setup.element,
       this.online.element,
@@ -55,6 +67,7 @@ export class DomUI implements GameUI, OnlineUI {
       this.notice,
       this.hud.element,
       this.gameOver.element,
+      this.tutorial.element,
     );
     applyPageTheme(settings);
     this.setReconnecting(false);
@@ -90,6 +103,11 @@ export class DomUI implements GameUI, OnlineUI {
     this.setVisible({ hud: true, gameOver: true });
   }
 
+  showLesson(lesson: LessonView) {
+    this.tutorial.update(lesson);
+    this.setVisible({ tutorial: true });
+  }
+
   updateHud(state: GameState, status: HudStatus) {
     this.hud.update(state, status);
     this.pause.update(state, status);
@@ -99,12 +117,21 @@ export class DomUI implements GameUI, OnlineUI {
     this.notice.hidden = !reconnecting;
   }
 
-  private setVisible({ setup = false, online = false, hud = false, gameOver = false }) {
+  private setVisible({
+    setup = false,
+    online = false,
+    hud = false,
+    gameOver = false,
+    tutorial = false,
+  }) {
     this.setup.element.hidden = !setup;
     this.online.element.hidden = !online;
     this.hud.element.hidden = !hud;
     if (!hud) this.pause.hide();
     this.gameOver.element.hidden = !gameOver;
+    this.tutorial.element.hidden = !tutorial;
+    // The board leaves room for the tutorial instead of the HUD.
+    this.container.classList.toggle('in-tutorial', tutorial);
   }
 }
 

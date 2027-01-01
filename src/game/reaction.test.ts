@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { getCriticalMass } from './board';
 import { placeAndReact } from './reaction';
-import { formatBoard, parseBoard } from './testing';
+import { formatBoard, parseBoard } from './notation';
 
 describe('critical mass', () => {
   it.each([5, 7, 9, 11])('is 2 in corners, 3 on edges and 4 inside on a %i board', (size) => {

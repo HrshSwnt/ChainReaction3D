@@ -332,6 +332,26 @@ button:focus-visible,
   color: var(--text-primary);
 }
 
+.link-btn {
+  flex: none;
+  padding: 6px 0 6px 12px;
+  border: none;
+  background: none;
+  color: var(--accent);
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.link-btn:hover {
+  text-decoration: underline;
+}
+
+.setup-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
 .menu-actions {
   display: grid;
   grid-template-columns: 3fr 2fr;
@@ -733,6 +753,52 @@ button:focus-visible,
   background-clip: text;
 }
 
+/* Tutorial */
+.in-tutorial #game-canvas {
+  padding: 24px 24px 24px 348px;
+}
+
+.tutorial-panel {
+  position: absolute;
+  top: 50%;
+  left: 24px;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 300px;
+  /* Keeps the button in place as the text changes. */
+  min-height: 272px;
+  padding: 20px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  transform: translateY(-50%);
+}
+
+.tutorial-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+
+.tutorial-panel h2 {
+  margin-bottom: 8px;
+  font-size: 1.25rem;
+}
+
+.tutorial-panel p {
+  line-height: 1.4;
+}
+
+.tutorial-panel .next-btn {
+  margin-top: auto;
+  padding: 12px;
+  font-size: 1rem;
+}
+
 /* Tall screens have room above the board instead of beside it. */
 @media (max-aspect-ratio: 7/5) {
   .hud-controls {
@@ -742,6 +808,20 @@ button:focus-visible,
 
   #game-canvas {
     padding: 156px 12px 24px;
+  }
+
+  .in-tutorial #game-canvas {
+    padding: 16px 12px 256px;
+  }
+
+  .tutorial-panel {
+    top: auto;
+    bottom: 12px;
+    left: 50%;
+    width: min(100% - 24px, 480px);
+    min-height: 232px;
+    padding: 16px 20px;
+    transform: translateX(-50%);
   }
 
   .hud-players {
@@ -757,6 +837,13 @@ button:focus-visible,
   }
 }
 
+/* The narrowest phones, where the longest lesson texts need another line. */
+@media (max-width: 350px) {
+  .tutorial-panel p {
+    font-size: 0.9rem;
+  }
+}
+
 /* Names go beside the other settings when there is room, which keeps the menu short. */
 @media (min-width: 760px) {
   .setup-content {
@@ -767,7 +854,7 @@ button:focus-visible,
     max-width: none;
   }
 
-  .setup-content h1,
+  .setup-header,
   .subtitle,
   .menu-actions {
     grid-column: 1 / -1;
@@ -794,6 +881,12 @@ button:focus-visible,
 
   .menu-content h1 {
     font-size: 1.5rem;
+  }
+
+  /* Small enough to share one line with the tutorial button. */
+  .setup-content h1 {
+    font-size: min(1.5rem, 5.2vw);
+    white-space: nowrap;
   }
 
   .subtitle {

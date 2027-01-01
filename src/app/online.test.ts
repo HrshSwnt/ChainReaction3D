@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getValidMoves } from '../game/board';
-import { formatBoard, seededRandom } from '../game/testing';
+import { formatBoard } from '../game/notation';
+import { seededRandom } from '../game/testing';
 import type { GameState, Position } from '../game/types';
 import { MAX_MISSED, PING_MS } from '../net/connection';
 import type { RoomErrorReason } from '../net/connection';
