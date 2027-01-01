@@ -12,6 +12,9 @@ src/
 │   ├── board.ts          # Grid queries, critical mass, legal cells
 │   ├── reaction.ts       # Chain reactions, resolved in waves
 │   ├── engine.ts         # Turns, elimination, winning, undo
+│   ├── party.ts          # Party mode: power bars and crates
+│   ├── powerUps.ts       # Party mode: what each power-up does
+│   ├── random.ts         # Repeatable luck
 │   ├── ai.ts             # Move choice
 │   ├── timeUp.ts         # What happens when time runs out
 │   ├── emotes.ts         # The messages and emoji that can be sent
@@ -19,6 +22,7 @@ src/
 │   ├── names.ts          # Random names and the "(AI)" label
 │   ├── shapes.ts         # Which cells each shape of board has, and where they are in space
 │   ├── notation.ts       # Boards written as text, for lessons and tests
+│   ├── classicGames.json # Whole games that Classic mode must always play the same
 │   └── testing.ts        # Seeded random for tests
 ├── app/
 │   ├── controller.ts     # Runs a game: turns, when input counts, what is shown
@@ -195,6 +199,18 @@ game is over and its state does not change.
 - `actions` records all of this and can be replayed. `moves` lists only the balls placed.
 - A first turn cannot be skipped, because a player with no balls could never be knocked out.
 - The last player left wins. Draws cannot happen, because balls never leave the board.
+
+### Party Mode
+The rules are in place, but nothing in the app starts a Party game yet: the AI does not use
+power-ups, and there are no controls for them or checks for them in online messages.
+
+`GameState.party` is null in Classic games. In a Party game it holds the power bars, crates and
+saved power-ups. Picking or using a power-up is an action of its own that does not end the turn.
+All luck comes from the seed given to `createGame`, so replaying the actions always gives the same
+game.
+
+`classic.test.ts` replays games recorded from the version tagged `classic-v1.0.0`, including what
+the AI chose. If it fails, the code is wrong, not the recording.
 
 ## Customizing
 

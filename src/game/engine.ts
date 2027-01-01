@@ -1,14 +1,34 @@
-import { canPlace, clearBoard, cloneBoard, countBalls, createBoard } from './board';
+import { allPositions, clearBoard, cloneBoard, countBalls, createBoard } from './board';
+import {
+  BAR_SIZE,
+  MAX_SAVED,
+  createParty,
+  drainBar,
+  passTurn,
+  rewardReaction,
+  settleBoard,
+} from './party';
+import { applyPowerUp, canPlaceNow, isValidUse } from './powerUps';
 import { placeAndReact } from './reaction';
 import type { BoardShape } from './shapes';
-import type { Action, ActionResult, GameState, MoveResult, Player, Position } from './types';
+import type {
+  Action,
+  ActionResult,
+  GameState,
+  MoveResult,
+  PartyAction,
+  Player,
+  Position,
+  PowerUp,
+} from './types';
 
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 6;
 
 /**
  * Humans take the first seats and AI players the last ones. Seats without an
- * entry in `names` are called "Player 1", "Player 2" and so on.
+ * entry in `names` are called "Player 1", "Player 2" and so on. With a `partySeed`, which
+ * decides all its luck, it is a Party game.
  */
 export function createGame(
   playerCount: number,
@@ -16,6 +36,7 @@ export function createGame(
   boardSize: number,
   names: readonly string[] = [],
   boardShape: BoardShape = 'square',
+  partySeed: number | null = null,
 ): GameState {
   if (playerCount < MIN_PLAYERS || playerCount > MAX_PLAYERS) {
     throw new RangeError(`Player count must be ${MIN_PLAYERS}-${MAX_PLAYERS}, got ${playerCount}`);
@@ -39,6 +60,7 @@ export function createGame(
     moves: [],
     actions: [],
     winnerId: null,
+    party: partySeed === null ? null : createParty(partySeed, playerCount),
   };
 }
 
@@ -52,7 +74,12 @@ export function getMover(state: GameState): Player {
 }
 
 export function isLegalMove(state: GameState, position: Position): boolean {
-  return state.phase === 'playing' && canPlace(state.board, position, state.currentPlayerId);
+  return state.phase === 'playing' && canPlaceNow(state, position);
+}
+
+/** Every cell where the current player may place a ball. */
+export function getLegalMoves(state: GameState): Position[] {
+  return allPositions(state.board).filter((position) => isLegalMove(state, position));
 }
 
 /** A player is out once they have had a turn and own no balls. */
@@ -70,40 +97,86 @@ export function playMove(state: GameState, { x, y }: Position): MoveResult | nul
 
   const move = { x, y, playerId: state.currentPlayerId };
   const board = cloneBoard(state.board);
-  const waves = placeAndReact(board, move, move.playerId);
-  const next: GameState = {
+  const waves = placeAndReact(board, move, move.playerId, { shields: state.party?.shields });
+  const party = structuredClone(state.party);
+  if (party) {
+    if (waves.length > 0) rewardReaction(party, state);
+    else drainBar(party, move.playerId);
+    settleBoard(party, board);
+  }
+  const next = endIfWon({
     ...state,
     board,
     moves: [...state.moves, move],
     actions: logAction(state, { x, y }),
-  };
+    party,
+  });
 
-  const alive = next.players.filter((player) => isAlive(next, player.id));
-  if (alive.length === 1) {
-    next.phase = 'gameover';
-    next.winnerId = alive[0].id;
-  } else {
-    next.currentPlayerId = nextAlivePlayer(next);
-    next.moverId = next.currentPlayerId;
-  }
+  return { move, waves, state: next.phase === 'playing' ? passToNextPlayer(next) : next };
+}
 
-  return { move, waves, state: next };
+function endIfWon(state: GameState): GameState {
+  const alive = state.players.filter((player) => isAlive(state, player.id));
+  return alive.length === 1 ? { ...state, phase: 'gameover', winnerId: alive[0].id } : state;
+}
+
+function passToNextPlayer(state: GameState): GameState {
+  const nextId = nextAlivePlayer(state);
+  const party = structuredClone(state.party);
+  if (party) passTurn(party, state.board, state.currentPlayerId, nextId);
+  return { ...state, currentPlayerId: nextId, moverId: nextId, party };
 }
 
 /** Plays any kind of action without mutating `state`. Returns null if it is not allowed. */
 export function playAction(state: GameState, action: Action): ActionResult | null {
-  if (typeof action === 'object') {
+  if (typeof action === 'object' && 'x' in action) {
     const move = playMove(state, action);
     return move && { move, state: move.state };
   }
 
   const isOwnTurn = state.phase === 'playing' && state.moverId === state.currentPlayerId;
   if (!isOwnTurn) return null;
+  if (typeof action === 'object') return playPartyAction(state, action);
+
+  if (action === 'skip' && !hasMoved(state, state.currentPlayerId)) return null;
   const actions = logAction(state, action);
-  const nextId = nextAlivePlayer(state);
-  if (action === 'handOver') return { move: null, state: { ...state, actions, moverId: nextId } };
-  if (!hasMoved(state, state.currentPlayerId)) return null;
-  return { move: null, state: { ...state, actions, currentPlayerId: nextId, moverId: nextId } };
+  if (action === 'handOver') {
+    return { move: null, state: { ...state, actions, moverId: nextAlivePlayer(state) } };
+  }
+  const party = structuredClone(state.party);
+  if (party) drainBar(party, state.currentPlayerId);
+  return { move: null, state: passToNextPlayer({ ...state, actions, party }) };
+}
+
+function playPartyAction(state: GameState, action: PartyAction): ActionResult | null {
+  if (!state.party) return null;
+  const actions = logAction(state, action);
+  if ('pick' in action) {
+    const party = pickPowerUp(state, action.pick);
+    return party && { move: null, state: { ...state, actions, party } };
+  }
+
+  if (!canUsePowerUp(state, action.use) || !isValidUse(state, action)) return null;
+  const { board, party, effect } = applyPowerUp(state, action);
+  if (effect.waves.length > 0) party.quietTurns[state.currentPlayerId] = 0;
+  settleBoard(party, board);
+  return { move: null, effect, state: endIfWon({ ...state, board, party, actions }) };
+}
+
+/** Whether the current player has a power-up and can still use one this turn. */
+export function canUsePowerUp({ party, currentPlayerId }: GameState, powerUp: PowerUp): boolean {
+  return !!party && !party.hasUsedPowerUp && party.saved[currentPlayerId].includes(powerUp);
+}
+
+/** Saves one of the power-ups on offer, or returns null if that is not possible. */
+function pickPowerUp({ party: before, currentPlayerId }: GameState, powerUp: PowerUp) {
+  const party = structuredClone(before)!;
+  const saved = party.saved[currentPlayerId];
+  if (!party.offers[currentPlayerId]?.includes(powerUp) || saved.length >= MAX_SAVED) return null;
+  saved.push(powerUp);
+  party.offers[currentPlayerId] = null;
+  party.points[currentPlayerId] -= BAR_SIZE;
+  return party;
 }
 
 function logAction({ actions, moverId }: GameState, action: Action) {
@@ -140,6 +213,7 @@ export function undo(state: GameState): GameState {
     moves: [],
     actions: [],
     winnerId: null,
+    party: state.party && createParty(state.party.seed, state.players.length),
   };
   return state.actions
     .slice(0, index)

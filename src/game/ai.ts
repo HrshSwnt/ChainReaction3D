@@ -1,5 +1,5 @@
-import { allPositions, getCell, getCriticalMass, getNeighbors, getValidMoves } from './board';
-import { isAlive, playMove } from './engine';
+import { allPositions, getCell, getCriticalMass, getNeighbors } from './board';
+import { getLegalMoves, isAlive, playMove } from './engine';
 import type { Board, GameState, Position } from './types';
 
 /** Beyond any score `evaluateBoard` can give. */
@@ -27,7 +27,7 @@ export function chooseMove(
   const rate = (after: GameState) =>
     isHarmful ? scoreHarm(after, playerId, victimId) : scoreFor(after, playerId);
 
-  const options = getValidMoves(state.board, victimId).map((position) => {
+  const options = getLegalMoves(state).map((position) => {
     const after = playMove(state, position)!.state;
     return { position, after, score: rate(after) + random() * 0.5 };
   });
@@ -58,9 +58,9 @@ function scoreHarm(state: GameState, playerId: number, victimId: number): number
 }
 
 /** The moves that set off an explosion, if it is this player's turn. */
-function getExplodingMoves({ board, phase, currentPlayerId }: GameState, playerId: number) {
-  if (phase !== 'playing' || currentPlayerId !== playerId) return [];
-  return getValidMoves(board, playerId).filter((position) => isCritical(board, position));
+function getExplodingMoves(state: GameState, playerId: number) {
+  if (state.currentPlayerId !== playerId) return [];
+  return getLegalMoves(state).filter((position) => isCritical(state.board, position));
 }
 
 /** Whether one more ball would make the cell explode. */

@@ -29,15 +29,71 @@ export interface Move extends Position {
   playerId: number;
 }
 
+export const POWER_UPS = ['double', 'fuse', 'steal', 'shield', 'grounded', 'scatter'] as const;
+export type PowerUp = (typeof POWER_UPS)[number];
+
+/** Using a saved power-up, and what it is aimed at. */
+export type PowerUpUse =
+  /** An extra ball. */
+  | { use: 'double'; at: Position }
+  /** Enough balls in one of your cells to make it explode. */
+  | { use: 'fuse'; at: Position }
+  /** An opponent's cell next to one of yours becomes yours. */
+  | { use: 'steal'; at: Position }
+  /** Until your next turn, one of your cells destroys opponents' balls that reach it. */
+  | { use: 'shield'; at: Position }
+  /** On their next turn, an opponent can only add to cells they own. */
+  | { use: 'grounded'; playerId: number }
+  /** Balls on random empty cells. */
+  | { use: 'scatter' };
+
+/** Things to do in a Party game before placing a ball. They do not end the turn. */
+export type PartyAction =
+  | PowerUpUse
+  /** Takes one of the two power-ups that a full bar offers. */
+  | { pick: PowerUp };
+
 /**
  * What can be done with a turn: place a ball, miss the turn, or leave the next
- * player to place the ball.
+ * player to place the ball. In a Party game, power-ups can come first.
  */
-export type Action = Position | 'skip' | 'handOver';
+export type Action = Position | 'skip' | 'handOver' | PartyAction;
 
 export interface PlayedAction {
   action: Action;
   moverId: number;
+}
+
+export interface Crate extends Position {
+  /** For its first round, a crate waits for the cell's owner to be settled. */
+  isLocked: boolean;
+}
+
+export interface Shield extends Position {
+  playerId: number;
+}
+
+/** What Party mode adds to a game. Lists with one entry per player are in order of id. */
+export interface PartyState {
+  /** Where all the luck in the game comes from. */
+  seed: number;
+  /** How far along that luck is. */
+  random: number;
+  /** Rounds completed. */
+  round: number;
+  /** How full each power bar is. */
+  points: number[];
+  /** The two power-ups to choose from while a bar is full. */
+  offers: ([PowerUp, PowerUp] | null)[];
+  saved: PowerUp[][];
+  /** Whether the current player has used a power-up this turn. */
+  hasUsedPowerUp: boolean;
+  crates: Crate[];
+  shields: Shield[];
+  /** Players who can only add to their own cells on their next turn. */
+  grounded: number[];
+  /** How many turns in a row each player has gone without a reaction. */
+  quietTurns: number[];
 }
 
 export interface GameState {
@@ -53,6 +109,8 @@ export interface GameState {
   /** Everything done so far. Replaying it from the start gives the same state. */
   actions: PlayedAction[];
   winnerId: number | null;
+  /** Null in Classic games. */
+  party: PartyState | null;
 }
 
 /** One cell bursting: a single ball travels from `from` to each cell in `to`. */
@@ -66,6 +124,8 @@ export interface Wave {
   explosions: Explosion[];
   /** Whether any opponent cell changed hands. */
   captured: boolean;
+  /** Shielded cells that destroyed a ball, once for each. Only there if there were any. */
+  destroyed?: Position[];
 }
 
 export interface MoveResult {
@@ -75,8 +135,19 @@ export interface MoveResult {
   state: GameState;
 }
 
+/** What using a power-up did to the board. */
+export interface PowerUpEffect {
+  action: PowerUpUse;
+  playerId: number;
+  /** Where balls appeared, once for each. */
+  landed: Position[];
+  waves: Wave[];
+}
+
 export interface ActionResult {
-  /** Null when no ball was placed. */
+  /** Null when the turn did not end with a ball. */
   move: MoveResult | null;
+  /** Only there when a power-up was used. */
+  effect?: PowerUpEffect;
   state: GameState;
 }

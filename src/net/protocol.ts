@@ -7,7 +7,7 @@ import { BOARD_SHAPES } from '../game/shapes';
 import type { BoardShape } from '../game/shapes';
 import { TIME_UP_RULES } from '../game/timeUp';
 import type { TimeUpRule } from '../game/timeUp';
-import type { Action, GameState } from '../game/types';
+import type { Action, GameState, Position } from '../game/types';
 
 /** Increase when a change would stop older pages from playing with newer ones. */
 export const PROTOCOL_VERSION = 9;
@@ -16,8 +16,11 @@ export const PROTOCOL_VERSION = 9;
 export const MAX_PAUSE_MS = 120_000;
 export const PAUSES_PER_PLAYER = 3;
 
-/** An action as sent. Cells are numbered y * boardSize + x. */
-export type WireAction = number | 'skip' | 'handOver';
+/**
+ * An action as sent. Cells are numbered y * boardSize + x. Party actions have no checks
+ * yet, so `isWireAction` turns them away.
+ */
+export type WireAction = number | Exclude<Action, Position>;
 
 /** What the host chooses for the next game. */
 export interface RoomOptions {
@@ -103,7 +106,7 @@ export type HostMessage =
   | { type: 'handOff'; isLeaving: boolean };
 
 export const toWire = (action: Action, boardSize: number): WireAction =>
-  typeof action === 'object' ? action.y * boardSize + action.x : action;
+  typeof action === 'object' && 'x' in action ? action.y * boardSize + action.x : action;
 export const fromWire = (action: WireAction, boardSize: number): Action =>
   typeof action === 'number'
     ? { x: action % boardSize, y: Math.floor(action / boardSize) }
