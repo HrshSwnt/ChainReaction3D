@@ -1,4 +1,4 @@
-import { Vector2, Vector3 } from 'three';
+import { Vector3 } from 'three';
 import type { BufferGeometry, Mesh, MeshStandardMaterial } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { chooseMove } from '../game/ai';
@@ -62,50 +62,143 @@ describe('BoardCamera', () => {
   ];
   const half = BOARD_WORLD_SIZE / 2;
 
+  type Screen = (typeof screens)[number];
+  /** Where a point in the world appears, in pixels from the top left. */
+  const project = (view: BoardCamera, screen: Screen, x: number, y: number, z: number) => {
+    const point = new Vector3(x, y, z).project(view.camera);
+    return { x: ((point.x + 1) / 2) * screen.width, y: ((1 - point.y) / 2) * screen.height };
+  };
+  /** Space between the board and each side of the clear area. */
+  const measureGaps = (view: BoardCamera, screen: Screen, { cellSize }: BoardLayout) => {
+    const corners = [-half, half].flatMap((x) =>
+      [0, cellSize].flatMap((y) => [-half, half].map((z) => project(view, screen, x, y, z))),
+    );
+    const xs = corners.map(({ x }) => x);
+    const ys = corners.map(({ y }) => y);
+    return {
+      left: Math.min(...xs) - screen.left,
+      right: screen.width - screen.right - Math.max(...xs),
+      top: Math.min(...ys) - screen.top,
+      bottom: screen.height - screen.bottom - Math.max(...ys),
+    };
+  };
+  const expectToFit = (view: BoardCamera, screen: Screen, layout: BoardLayout) => {
+    const gaps = measureGaps(view, screen, layout);
+    // Centred, and touching either both sides or both the top and bottom.
+    expect(gaps.left).toBeCloseTo(gaps.right);
+    expect(gaps.top).toBeCloseTo(gaps.bottom);
+    expect(Math.min(gaps.left, gaps.top)).toBeCloseTo(0);
+  };
+  const expectToPickEveryBall = (view: BoardCamera, screen: Screen, layout: BoardLayout) => {
+    for (const position of allPositions(layout.size)) {
+      const center = layout.toWorld(position);
+      const { x, y } = project(view, screen, center.x, center.y, center.z);
+      expect(view.pickCell(x, y)).toEqual(position);
+    }
+  };
+  const setup = (size: number, screen = screens[0]) => {
+    const layout = new BoardLayout(size);
+    const view = new BoardCamera();
+    view.fit(layout, screen);
+    return { layout, view, screen };
+  };
+
   describe.each(screens)('on a $name', (screen) => {
     it.each([5, 7, 9, 11])('fits a %i board into the clear area and picks its cells', (size) => {
-      const layout = new BoardLayout(size);
-      const view = new BoardCamera();
-      view.fit(layout, screen);
-      const project = (x: number, y: number, z: number) =>
-        new Vector3(x, y, z).project(view.camera);
-
-      const corners = [-half, half].flatMap((x) =>
-        [0, layout.cellSize].flatMap((y) => [-half, half].map((z) => project(x, y, z))),
-      );
-      const xs = corners.map(({ x }) => ((x + 1) / 2) * screen.width);
-      const ys = corners.map(({ y }) => ((1 - y) / 2) * screen.height);
-      const gaps = {
-        left: Math.min(...xs) - screen.left,
-        right: screen.width - screen.right - Math.max(...xs),
-        top: Math.min(...ys) - screen.top,
-        bottom: screen.height - screen.bottom - Math.max(...ys),
-      };
-      // Centred, and touching either both sides or both the top and bottom.
-      expect(gaps.left).toBeCloseTo(gaps.right);
-      expect(gaps.top).toBeCloseTo(gaps.bottom);
-      expect(Math.min(gaps.left, gaps.top)).toBeCloseTo(0);
-
-      for (const position of allPositions(size)) {
-        const { x, y, z } = layout.toWorld(position);
-        const { x: screenX, y: screenY } = project(x, y, z);
-        expect(view.pickCell(layout, new Vector2(screenX, screenY))).toEqual(position);
-      }
+      const { layout, view } = setup(size, screen);
+      expectToFit(view, screen, layout);
+      expectToPickEveryBall(view, screen, layout);
+      expect(view.isMoved).toBe(false);
     });
   });
 
   it('picks the outer cells right up to the edge, and nothing beyond it', () => {
-    const layout = new BoardLayout(7);
-    const view = new BoardCamera();
-    view.fit(layout, screens[0]);
+    const { layout, view, screen } = setup(7);
     const pick = (x: number, z: number) => {
-      const point = new Vector3(x, layout.cellSize, z).project(view.camera);
-      return view.pickCell(layout, new Vector2(point.x, point.y));
+      const point = project(view, screen, x, layout.cellSize, z);
+      return view.pickCell(point.x, point.y);
     };
     expect(pick(-half + 0.01, half - 0.01)).toEqual({ x: 0, y: 6 });
     expect(pick(half - 0.01, -half + 0.01)).toEqual({ x: 6, y: 0 });
     expect(pick(half + 0.1, 0)).toBeNull();
     expect(pick(0, half + 0.1)).toBeNull();
+  });
+
+  it('still fits the board and picks the right cells however it is turned', () => {
+    const { layout, view, screen } = setup(11);
+    for (let i = 0; i < 40; i++) {
+      // Goes all the way round, and beyond both ends of the tilt.
+      view.rotate(37, i % 20 < 10 ? 30 : -30);
+      expectToFit(view, screen, layout);
+      expectToPickEveryBall(view, screen, layout);
+    }
+    expect(view.isMoved).toBe(true);
+  });
+
+  it('turns the near side the way it is dragged', () => {
+    const { view, screen } = setup(7);
+    const before = project(view, screen, 0, 0, half);
+    view.rotate(50, 0);
+    expect(project(view, screen, 0, 0, half).x).toBeGreaterThan(before.x + 20);
+  });
+
+  it('zooms in on a point, which stays put', () => {
+    const { layout, view, screen } = setup(7);
+    const ball = layout.toWorld({ x: 1, y: 2 });
+    const before = project(view, screen, ball.x, ball.y, ball.z);
+    view.zoom(2, before.x, before.y);
+    const after = project(view, screen, ball.x, ball.y, ball.z);
+    expect(after.x).toBeCloseTo(before.x);
+    expect(after.y).toBeCloseTo(before.y);
+    expect(view.pickCell(before.x, before.y)).toEqual({ x: 1, y: 2 });
+    expectToPickEveryBall(view, screen, layout);
+  });
+
+  it('moves a zoomed board to every edge, but not out of reach', () => {
+    const { layout, view, screen } = setup(7);
+    view.pan(100, 100);
+    expect(view.isMoved).toBe(false);
+
+    view.zoom(3, 640, 400);
+    view.pan(1e6, 1e6);
+    const { left, top } = measureGaps(view, screen, layout);
+    // This screen is filled from side to side, with a little space above and below.
+    expect(left).toBeCloseTo(0);
+    expect(top).toBeGreaterThanOrEqual(0);
+    expect(top).toBeLessThan(20);
+
+    // Zooming all the way out needs no reset.
+    view.zoom(0.01, 0, 0);
+    expect(view.isMoved).toBe(false);
+    expectToFit(view, screen, layout);
+  });
+
+  it('goes back to the first view, the short way round', () => {
+    const { view } = setup(7);
+    const start = view.camera.projectionMatrix.clone();
+    const position = view.camera.position.clone();
+    // Almost a whole turn.
+    view.rotate(850, -200);
+    view.zoom(2, 300, 300);
+    view.reset({ animate: true });
+    expect(view.isMoved).toBe(false);
+    view.update(FRAME);
+    expect(view.camera.position.x).not.toBe(position.x);
+    for (let i = 0; i < 180; i++) view.update(FRAME);
+    expect(view.camera.position).toEqual(position);
+    expect(view.camera.projectionMatrix).toEqual(start);
+  });
+
+  it('can be turned again while it is going back', () => {
+    const { view } = setup(7);
+    view.rotate(200, 0);
+    view.reset({ animate: true });
+    view.update(FRAME);
+    view.rotate(10, 0);
+    const position = view.camera.position.clone();
+    view.update(1);
+    expect(view.camera.position).toEqual(position);
+    expect(view.isMoved).toBe(true);
   });
 });
 

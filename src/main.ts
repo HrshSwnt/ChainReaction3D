@@ -25,7 +25,7 @@ const canvasContainer = document.createElement('div');
 canvasContainer.id = 'game-canvas';
 app.append(canvasContainer);
 
-const renderer = new Renderer(canvasContainer);
+const renderer = new Renderer(canvasContainer, (isMoved) => ui.setViewMoved(isMoved));
 const demo = new DemoGame(renderer);
 const ui = new DomUI(app, settings, {
   onStart: (chosen) => controller.startGame(chosen),
@@ -39,6 +39,7 @@ const ui = new DomUI(app, settings, {
     if (open && !prefersReducedMotion()) demo.start();
     else demo.stop();
   },
+  onResetView: () => renderer.resetView(),
   onEmote: (emote) => controller.sendEmote(emote),
   onMute: (muted) => controller.setOthersMuted(muted),
   onPause: () => controller.setPaused(true),
@@ -87,6 +88,9 @@ attachBoardInput(canvasContainer, {
   pickCell: (x, y) => renderer.pickCell(x, y),
   onTap: (position) => (tutorial.isActive ? tutorial : controller).tapCell(position),
   onHover: (position) => (tutorial.isActive ? tutorial : controller).hoverCell(position),
+  onRotate: (dx, dy) => renderer.rotateView(dx, dy),
+  onPan: (dx, dy) => renderer.panView(dx, dy),
+  onZoom: (factor, x, y) => renderer.zoomView(factor, x, y),
 });
 
 document.addEventListener('visibilitychange', () => {

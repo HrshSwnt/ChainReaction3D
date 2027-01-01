@@ -38,10 +38,10 @@ src/
 │   ├── roomCode.ts       # Room codes and links
 │   └── testing.ts        # In-memory connections for tests
 ├── input/
-│   └── boardInput.ts     # Pointer events to cell taps and hovers
+│   └── boardInput.ts     # Pointer events to taps, hovers, drags and pinches
 ├── render/
 │   ├── renderer.ts       # Scene, lights, bloom, render loop
-│   ├── boardCamera.ts    # Fits the board on screen, finds the cell under a point
+│   ├── boardCamera.ts    # Fits, turns and zooms the board, finds the cell under a point
 │   ├── boardGrid.ts      # The cubes, and the marker for a hovered or selected one
 │   ├── ballLayer.ts      # Ball meshes and move animations
 │   ├── boardLayout.ts    # Cell and world coordinates
@@ -243,7 +243,7 @@ They do not cover layout, appearance or real WebRTC connections, so check these 
 - [ ] The chain reaction carries on behind the result
 - [ ] Neither that nor the game behind the menus is shown if the device asks for reduced motion
 - [ ] Sound effects
-- [ ] Touch input
+- [ ] Touch input, including dragging with one finger and pinching with two
 
 ## Performance Tips
 

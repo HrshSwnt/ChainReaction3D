@@ -43,7 +43,14 @@ export class Renderer implements BoardView {
   /** The move being animated, if any. */
   private running: MoveResult | null = null;
 
-  constructor(private readonly container: HTMLElement) {
+  /** Whether the view was last reported as moved. */
+  private isViewMoved = false;
+
+  /** `onViewMoved` hears when someone changes the view, and when it goes back. */
+  constructor(
+    private readonly container: HTMLElement,
+    private readonly onViewMoved: (isMoved: boolean) => void,
+  ) {
     this.renderer = new THREE.WebGLRenderer({ powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(getPixelRatio());
     container.appendChild(this.renderer.domElement);
@@ -80,7 +87,9 @@ export class Renderer implements BoardView {
     this.renderer.setAnimationLoop((time) => {
       const dt = lastTime === null ? 0 : (time - lastTime) / 1000;
       lastTime = time;
-      this.balls.update(Math.min(dt, MAX_FRAME_SECONDS));
+      const step = Math.min(dt, MAX_FRAME_SECONDS);
+      this.balls.update(step);
+      this.view.update(step);
       this.composer.render();
     });
   }
@@ -135,6 +144,8 @@ export class Renderer implements BoardView {
 
   /** Saves power while the board is only a blurred background, where detail would not show. */
   setBackdrop(isBackdrop: boolean) {
+    this.view.reset({ animate: false });
+    this.reportView();
     const ratio = isBackdrop ? BACKDROP_PIXEL_RATIO : getPixelRatio();
     this.renderer.setPixelRatio(ratio);
     this.composer.setPixelRatio(ratio);
@@ -144,11 +155,36 @@ export class Renderer implements BoardView {
   /** Finds the cell under a point given in viewport coordinates. */
   pickCell(clientX: number, clientY: number): Position | null {
     const rect = this.container.getBoundingClientRect();
-    const pointer = new THREE.Vector2(
-      ((clientX - rect.left) / rect.width) * 2 - 1,
-      1 - ((clientY - rect.top) / rect.height) * 2,
-    );
-    return this.view.pickCell(this.layout, pointer);
+    return this.view.pickCell(clientX - rect.left, clientY - rect.top);
+  }
+
+  /** Turns the board by a drag given in pixels. */
+  rotateView(dx: number, dy: number) {
+    this.view.rotate(dx, dy);
+    this.reportView();
+  }
+
+  panView(dx: number, dy: number) {
+    this.view.pan(dx, dy);
+    this.reportView();
+  }
+
+  /** Zooms in on a point given in viewport coordinates. */
+  zoomView(factor: number, clientX: number, clientY: number) {
+    const rect = this.container.getBoundingClientRect();
+    this.view.zoom(factor, clientX - rect.left, clientY - rect.top);
+    this.reportView();
+  }
+
+  resetView() {
+    this.view.reset({ animate: !prefersReducedMotion() });
+    this.reportView();
+  }
+
+  private reportView() {
+    if (this.view.isMoved === this.isViewMoved) return;
+    this.isViewMoved = this.view.isMoved;
+    this.onViewMoved(this.isViewMoved);
   }
 
   private resize() {

@@ -24,6 +24,10 @@ const OPTIONS: readonly Explanation[] = [
     ],
   },
   {
+    name: 'View',
+    text: 'During a game, drag the board to turn it. Pinch or scroll to zoom in, then move around with two fingers or the right mouse button. Tap 🧭 to go back.',
+  },
+  {
     name: 'Theme',
     text: 'Colours for the board and menus. To switch during a game, tap 🎨. AMOLED is pure black, which saves power on OLED screens.',
   },

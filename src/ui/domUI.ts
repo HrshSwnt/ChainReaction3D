@@ -28,6 +28,8 @@ interface UIHandlers {
   onTheme(id: ThemeId): void;
   /** The menus, which show the board only as a background, opened or closed. */
   onMenus(open: boolean): void;
+  /** Puts the view of the board back to how it was. */
+  onResetView(): void;
   onEmote(emote: Emote): void;
   onMute(muted: boolean): void;
   onPause(): void;
@@ -54,6 +56,9 @@ export class DomUI implements GameUI, OnlineUI, TutorialUI {
   private readonly emotes: EmotePicker;
   private readonly themes: ThemePicker;
   private readonly toast = new Toast();
+  private readonly resetView = createElement(
+    '<button type="button" class="hud-btn reset-view-btn" title="Reset view" aria-label="Reset view" hidden>🧭</button>',
+  );
   private readonly reconnecting = createElement(
     '<div class="connection-notice" role="status"><p>Connection lost. Reconnecting…</p></div>',
   );
@@ -83,12 +88,14 @@ export class DomUI implements GameUI, OnlineUI, TutorialUI {
     this.pause = new PausePanel(handlers.onResume);
     this.gameOver = new GameOverPanel(handlers.onContinue);
     this.tutorial = new TutorialPanel(handlers.tutorial);
+    this.resetView.addEventListener('click', handlers.onResetView);
     container.append(
       this.setup.element,
       this.online.element,
       this.pause.element,
       this.reconnecting,
       this.hud.element,
+      this.resetView,
       this.gameOver.element,
       this.tutorial.element,
       this.help.element,
@@ -151,6 +158,11 @@ export class DomUI implements GameUI, OnlineUI, TutorialUI {
     applyPageTheme(THEMES[id]);
     this.setup.setThemeName(THEMES[id].name);
     this.themes.setSelected(id);
+  }
+
+  /** Offers to put the view of the board back while it is changed. */
+  setViewMoved(isMoved: boolean) {
+    this.resetView.hidden = !isMoved;
   }
 
   showNotice(text: string) {
