@@ -20,7 +20,7 @@ const MAX_FRAME_SECONDS = 0.25;
 const BACKDROP_PIXEL_RATIO = 0.5;
 const getPixelRatio = () => Math.min(window.devicePixelRatio, 2);
 
-/** Dark boards are lit softly because the balls glow. Without glow they need more light. */
+/** Dark boards are lit softly because the balls glow. Without bloom they need more light. */
 const LIGHT = {
   dark: { key: 1.7, ambient: 0.35 },
   light: { key: 2.6, ambient: 2 },
@@ -40,7 +40,9 @@ export class Renderer implements BoardView {
   private readonly ambientLight = new THREE.AmbientLight();
   private readonly hoverMarker = new CellMarker(0.4);
   private readonly selectedMarker = new CellMarker(1);
-  private layout = new BoardLayout(createBoard(1));
+  private board = createBoard(1);
+  private prefersFlat = false;
+  private layout = new BoardLayout(this.board);
   /** The move being animated, if any. */
   private running: MoveResult | null = null;
 
@@ -96,10 +98,8 @@ export class Renderer implements BoardView {
   }
 
   showBoard(board: Board) {
-    this.layout = new BoardLayout(board);
-    this.grid.show(this.layout);
-    this.fitBoard();
-    this.reportView();
+    this.board = board;
+    this.layOut();
     this.running = null;
     this.balls.show(board);
   }
@@ -135,11 +135,19 @@ export class Renderer implements BoardView {
     this.hoverMarker.setTheme(theme);
     this.selectedMarker.setTheme(theme);
     this.balls.setTheme(theme);
-    // On a light board, the board itself would glow and wash everything out.
+    // On a light board, the board itself would glow and wash everything out. The balls
+    // have halos there instead.
     this.bloom.enabled = !theme.isLight;
     const { key, ambient } = theme.isLight ? LIGHT.light : LIGHT.dark;
     this.keyLight.intensity = key;
     this.ambientLight.intensity = ambient;
+  }
+
+  /** Switches between cubes and a plain grid, without disturbing a move in progress. */
+  setFlat(isFlat: boolean) {
+    this.prefersFlat = isFlat;
+    this.setHoverCell(null);
+    this.layOut();
   }
 
   /** Saves power while the board is only a blurred background, where detail would not show. */
@@ -178,6 +186,14 @@ export class Renderer implements BoardView {
 
   resetView() {
     this.view.reset({ animate: !prefersReducedMotion() });
+    this.reportView();
+  }
+
+  private layOut() {
+    this.layout = new BoardLayout(this.board, this.prefersFlat);
+    this.balls.isFlat = this.layout.isFlat;
+    this.grid.show(this.layout);
+    this.fitBoard();
     this.reportView();
   }
 

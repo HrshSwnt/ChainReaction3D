@@ -6,6 +6,7 @@ import { DEFAULT_THEME, THEMES } from '../theme';
 import type { Theme } from '../theme';
 import { Animator } from './animator';
 import { BoardLayout } from './boardLayout';
+import { createHalo, createHaloMaterial, toHaloColor } from './halo';
 
 const PLACE_SECONDS = 0.18;
 const WAVE_SECONDS = 0.32;
@@ -16,6 +17,8 @@ const WAVE_SPEEDUP = 0.94;
 const BACKGROUND_WAVE_SECONDS = 0.55;
 /** How high balls fly, in cells. Enough to clear the wall between two cubes. */
 const HOP = 0.75;
+/** How much flying balls swell when seen from straight above, where their height does not show. */
+const SWELL = 0.35;
 
 interface CellBalls {
   owner: number | null;
@@ -31,6 +34,12 @@ interface CellBalls {
   criticalMass: number;
 }
 
+/** How a ball looks, and the halo around it on light boards. */
+interface Look {
+  ball: THREE.MeshStandardMaterial;
+  halo: THREE.SpriteMaterial;
+}
+
 interface Flight {
   mesh: THREE.Mesh;
   target: CellBalls;
@@ -44,6 +53,8 @@ interface Flight {
  */
 export class BallLayer {
   readonly group = new THREE.Group();
+  /** Whether the board is seen from straight above. */
+  isFlat = false;
   private layout = new BoardLayout(createBoard(1));
   private cells: CellBalls[] = [];
   /** The same cells by y * size + x. */
@@ -62,20 +73,27 @@ export class BallLayer {
     blending: THREE.AdditiveBlending,
   });
   private theme: Theme = THEMES[DEFAULT_THEME];
-  private readonly materials = this.theme.players.map((color) => ({
-    resting: createBallMaterial(color, 0.04),
-    critical: createBallMaterial(color, 0.5),
-    flying: createBallMaterial(color, 1),
+  private readonly looks = this.theme.players.map(() => ({
+    resting: createLook(0.04, 0.45),
+    critical: createLook(0.5, 1),
+    flying: createLook(1, 1),
   }));
+
+  constructor() {
+    this.setTheme(this.theme);
+  }
 
   setTheme(theme: Theme) {
     this.theme = theme;
     // Adding light to a light board would not show.
     this.ringMaterial.blending = theme.isLight ? THREE.NormalBlending : THREE.AdditiveBlending;
-    this.materials.forEach((materials, playerId) => {
-      for (const material of Object.values(materials)) {
-        material.color.set(theme.players[playerId]);
-        material.emissive.set(theme.players[playerId]);
+    this.looks.forEach((looks, playerId) => {
+      for (const { ball, halo } of Object.values(looks)) {
+        ball.color.set(theme.players[playerId]);
+        ball.emissive.set(theme.players[playerId]);
+        halo.color.copy(toHaloColor(theme.players[playerId]));
+        // Dark boards glow through bloom.
+        halo.visible = theme.isLight;
       }
     });
   }
@@ -161,7 +179,6 @@ export class BallLayer {
   private async animateWave(wave: Wave, playerId: number, duration: number): Promise<void> {
     const generation = this.generation;
     const flights: Flight[] = [];
-    const material = this.materials[playerId].flying;
     const rings = wave.explosions.map(({ from }) => this.addRing(this.cellAt(from)));
     this.ringMaterial.color.set(this.theme.players[playerId]);
 
@@ -170,7 +187,7 @@ export class BallLayer {
       for (const position of to) {
         const target = this.cellAt(position);
         const mesh = source.meshes.pop()!;
-        mesh.material = material;
+        setLook(mesh, this.looks[playerId].flying);
         mesh.userData.scale = 1;
         const up = source.up.clone().add(target.up).normalize();
         flights.push({ mesh, target, from: mesh.position.clone(), up });
@@ -182,10 +199,12 @@ export class BallLayer {
       const eased = easeInOutQuad(t);
       this.ringMaterial.opacity = 0.8 * (1 - t);
       for (const ring of rings) ring.scale.setScalar(this.layout.cellSize * (0.2 + 0.6 * eased));
-      const lift = Math.sin(t * Math.PI) * this.layout.cellSize * HOP;
+      const height = Math.sin(t * Math.PI);
+      const lift = height * this.layout.cellSize * HOP;
+      const swell = this.isFlat ? 1 + height * SWELL : 1;
       for (const { mesh, target, from, up } of flights) {
         mesh.position.lerpVectors(from, target.center, eased).addScaledVector(up, lift);
-        mesh.scale.setScalar(this.layout.ballRadius);
+        mesh.scale.setScalar(this.layout.ballRadius * swell);
       }
     });
     if (generation !== this.generation) return;
@@ -212,21 +231,23 @@ export class BallLayer {
     const count = cell.meshes.length;
     const isCritical = count >= cell.criticalMass - 1;
     const pulse = isCritical ? 1 + Math.sin(this.time * 7 + cell.angle) * 0.06 : 1;
-    const { critical, resting } = this.materials[cell.owner];
+    const { critical, resting } = this.looks[cell.owner];
 
     cell.meshes.forEach((mesh, i) => {
       const place = this.layout
         .ballOffset(i, count, cell.angle)
         .applyQuaternion(cell.rotation)
         .add(cell.center);
-      mesh.material = isCritical ? critical : resting;
+      setLook(mesh, isCritical ? critical : resting);
       mesh.position.lerp(place, follow);
       mesh.scale.setScalar(this.layout.ballRadius * pulse * mesh.userData.scale);
     });
   }
 
   private addBall(cell: CellBalls): THREE.Mesh {
-    const mesh = new THREE.Mesh(this.ballGeometry, this.materials[cell.owner!].resting);
+    const { ball, halo } = this.looks[cell.owner!].resting;
+    const mesh = new THREE.Mesh(this.ballGeometry, ball);
+    mesh.add(createHalo(halo));
     mesh.position.copy(cell.center);
     mesh.userData.scale = 1;
     cell.meshes.push(mesh);
@@ -239,14 +260,16 @@ export class BallLayer {
   }
 }
 
-function createBallMaterial(color: string, emissiveIntensity: number): THREE.MeshStandardMaterial {
-  return new THREE.MeshStandardMaterial({
-    color,
-    emissive: color,
-    emissiveIntensity,
-    metalness: 0.1,
-    roughness: 0.35,
-  });
+function createLook(emissiveIntensity: number, haloOpacity: number): Look {
+  return {
+    ball: new THREE.MeshStandardMaterial({ emissiveIntensity, metalness: 0.1, roughness: 0.35 }),
+    halo: createHaloMaterial(haloOpacity),
+  };
+}
+
+function setLook(mesh: THREE.Mesh, { ball, halo }: Look) {
+  mesh.material = ball;
+  (mesh.children[0] as THREE.Sprite).material = halo;
 }
 
 function easeInOutQuad(t: number): number {

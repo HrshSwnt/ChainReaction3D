@@ -14,6 +14,8 @@ const WALL_OPACITY = 0.16;
  * open sides stand out more. This is how far those go from the grid colour to the text colour.
  */
 const BENT = { wallOpacity: 0.07, depthOpacity: 0.25, rimContrast: 0.3 };
+/** The same for a plain grid, which has nothing but its lines. */
+const FLAT_CONTRAST = 0.2;
 /** How strongly a marked floor shows. Dark tints on a light board are much harder to see. */
 const MARKED_FLOOR = { dark: 0.12, light: 0.35 };
 
@@ -32,11 +34,11 @@ interface Face {
 
 interface Edge {
   points: THREE.Vector3[];
-  /** Whether it is next to an open side. */
-  isOpen: boolean;
+  /** Whether it is next to an open side, and so stands out. */
+  isBright: boolean;
 }
 
-/** Draws the board as one layer of see-through cubes. */
+/** Draws the board as one layer of see-through cubes, or as a plain grid. */
 export class BoardGrid {
   readonly group = new THREE.Group();
   private readonly rim = new THREE.LineSegments(
@@ -55,6 +57,7 @@ export class BoardGrid {
 
   private theme: Theme = THEMES[DEFAULT_THEME];
   private isBent = false;
+  private isFlat = false;
 
   constructor() {
     this.group.add(this.floor, this.walls, this.depths, this.rim);
@@ -67,6 +70,7 @@ export class BoardGrid {
 
   show(layout: BoardLayout) {
     this.isBent = layout.sides.length > 1;
+    this.isFlat = layout.isFlat;
     this.updateMaterials();
 
     // Cubes share sides and edges. Drawing them twice would make them look brighter.
@@ -85,7 +89,9 @@ export class BoardGrid {
         corners.forEach((corner, i) => {
           const points = [corner, corners[(i + 1) % corners.length]];
           const edge = edges.get(toKey(points));
-          edges.set(toKey(points), { points, isOpen: isOpen || !!edge?.isOpen });
+          // A plain grid is drawn on the floor, below the balls.
+          const isBright = this.isFlat ? isFloor : isOpen;
+          edges.set(toKey(points), { points, isBright: isBright || !!edge?.isBright });
         });
       }
     }
@@ -93,8 +99,8 @@ export class BoardGrid {
     const tinted = [...faces.values()].filter(({ isOpen }) => !isOpen);
     const floors = tinted.filter(({ isFloor }) => isFloor);
     const walls = tinted.filter(({ isFloor }) => !isFloor);
-    const rim = [...edges.values()].filter(({ isOpen }) => isOpen);
-    const depths = [...edges.values()].filter(({ isOpen }) => !isOpen);
+    const rim = [...edges.values()].filter(({ isBright }) => isBright);
+    const depths = [...edges.values()].filter(({ isBright }) => !isBright);
     const toTriangles = ({ corners: [a, b, c, d] }: Face) => [a, b, c, a, c, d];
     replacePoints(this.rim, rim.flatMap(({ points }) => points));
     replacePoints(this.depths, depths.flatMap(({ points }) => points));
@@ -103,9 +109,11 @@ export class BoardGrid {
   }
 
   private updateMaterials() {
-    const { rim, depths, floor, walls, theme, isBent } = this;
+    const { rim, depths, floor, walls, theme, isBent, isFlat } = this;
+    for (const part of [depths, floor, walls]) part.visible = !isFlat;
     for (const { material } of [rim, depths, floor, walls]) material.color.set(theme.grid);
-    if (isBent) rim.material.color.lerp(new THREE.Color(theme.text), BENT.rimContrast);
+    const contrast = isBent ? BENT.rimContrast : isFlat ? FLAT_CONTRAST : 0;
+    rim.material.color.lerp(new THREE.Color(theme.text), contrast);
     depths.material.opacity = isBent ? BENT.depthOpacity : DEPTH_OPACITY;
     walls.material.opacity = isBent ? BENT.wallOpacity : WALL_OPACITY;
   }

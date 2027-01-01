@@ -43,8 +43,9 @@ src/
 ├── render/
 │   ├── renderer.ts       # Scene, lights, bloom, render loop
 │   ├── boardCamera.ts    # Fits, turns and zooms the board, finds the cell under a point
-│   ├── boardGrid.ts      # The cubes, and the marker for a hovered or selected one
+│   ├── boardGrid.ts      # The cubes or plain grid, and the marker for a hovered or selected one
 │   ├── ballLayer.ts      # Ball meshes and move animations
+│   ├── halo.ts           # The glow of balls on light themes
 │   ├── boardLayout.ts    # Cell and world coordinates
 │   └── animator.ts       # Timed animations driven by the render loop
 ├── ui/
@@ -59,7 +60,7 @@ src/
 │   ├── hud.ts
 │   ├── playerList.ts     # Players in the HUD, and their speech bubbles
 │   ├── playerDialog.ts   # What a host can do with another player
-│   ├── themePicker.ts    # Choosing a theme
+│   ├── themePicker.ts    # Choosing a theme, and cubes or a plain grid
 │   ├── pageTheme.ts      # Passes a theme's colours to the style sheet
 │   ├── toast.ts          # Short messages that go away by themselves
 │   ├── emotePicker.ts    # Choosing something to say
@@ -203,7 +204,11 @@ players by position. Keep each position's hue, because people playing together o
 different themes. The tests check that text is readable and that players can be told apart.
 
 The style sheet only uses the variables set in `src/ui/pageTheme.ts`, never colors of its own.
-Light themes have no bloom, because the board itself would glow.
+Light themes have no bloom, because the board itself would glow. Their balls have halos instead,
+in a brighter version of the ball's colour so that they do not look like shadows.
+
+The 2D grid is the same scene with other lines and a camera straight above, so switching does not
+disturb a move. `BoardLayout.isFlat` says which one to draw. Boards that bend ignore the setting.
 
 ### Random Names
 Add to the list in `src/game/names.ts`. Players can type anything, so always insert names
@@ -259,6 +264,7 @@ They do not cover layout, appearance or real WebRTC connections, so check these 
 - [ ] The setup menu fits without scrolling on desktop and upright phones, with 6 players
 - [ ] The HUD does not cover the board, in wide, square and tall windows and on phones held sideways
 - [ ] Every theme, on the board and in the menus
+- [ ] Switching the 2D grid on and off during a game
 - [ ] The chain reaction carries on behind the result
 - [ ] Neither that nor the game behind the menus is shown if the device asks for reduced motion
 - [ ] Sound effects

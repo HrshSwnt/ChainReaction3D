@@ -7,6 +7,8 @@ import { BoardLayout } from './boardLayout';
 const DISTANCE = 13;
 /** Parts of a bent board are much nearer than others, which should not make them look huge. */
 const BENT_DISTANCE = 20;
+/** From this far away, a plain grid looks the same everywhere. */
+const FLAT_DISTANCE = 200;
 /** Leaning further would hide balls behind each other, and make it hard to hit the right cube. */
 const MAX_TILT = THREE.MathUtils.degToRad(60);
 /**
@@ -44,7 +46,7 @@ interface View {
  * Leans back a little. More would show the cubes better, but make the far cells small
  * and hide which cube a ball is in.
  */
-const FLAT_TILT = THREE.MathUtils.degToRad(12);
+const CUBES_TILT = THREE.MathUtils.degToRad(12);
 /** From straight ahead, it is hard to see that a folded board is not flat. */
 const FOLD_TURN = THREE.MathUtils.degToRad(25);
 const VIEW_KEYS = ['turn', 'tilt', 'zoom', 'panX', 'panY'] as const;
@@ -66,7 +68,7 @@ export class BoardCamera {
 
   /** Fits the whole board inside the clear area, as large as possible. */
   fit(layout: BoardLayout, viewport: Viewport) {
-    const isNewShape = layout.shape !== this.layout.shape;
+    const isNewShape = layout.shape !== this.layout.shape || layout.isFlat !== this.layout.isFlat;
     this.layout = layout;
     this.viewport = viewport;
     this.defaultView = getDefaultView(layout);
@@ -74,8 +76,12 @@ export class BoardCamera {
     else this.apply();
   }
 
-  /** Turns the board as if dragging its near side. */
+  /** Turns the board as if dragging its near side. A plain grid only slides, if zoomed in. */
   rotate(dx: number, dy: number) {
+    if (this.layout.isFlat) {
+      this.pan(dx, dy);
+      return;
+    }
     const turn = this.view.turn + dx * RADIANS_PER_PIXEL;
     const tilt = this.view.tilt - dy * RADIANS_PER_PIXEL;
     this.change(this.keepSidesInSight(turn, tilt));
@@ -191,12 +197,13 @@ export class BoardCamera {
     view.panY = THREE.MathUtils.clamp(view.panY, -limitY, limitY);
 
     // Turning the board one way is the same as walking around it the other way.
+    const distance = getDistance(this.layout);
     const back = new THREE.Vector3(-Math.sin(view.turn), 0, Math.cos(view.turn));
     camera.position
       .copy(back)
       .multiplyScalar(Math.sin(view.tilt))
       .setY(Math.cos(view.tilt))
-      .multiplyScalar(this.layout.sides.length > 1 ? BENT_DISTANCE : DISTANCE);
+      .multiplyScalar(distance);
     camera.up.copy(back).negate();
     camera.lookAt(0, 0, 0);
     camera.updateMatrixWorld();
@@ -214,7 +221,9 @@ export class BoardCamera {
     const clear = this.getClearCenter();
     const centerX = clear.x + view.panX;
     const centerY = clear.y + view.panY;
-    const { near, far } = camera;
+    // Close around the board, because a wide range cannot tell which of two balls is nearer.
+    const near = distance / 2;
+    const far = distance * 2;
     camera.projectionMatrix.makePerspective(
       near * (middle.x - centerX * unitsPerPixel),
       near * (middle.x + (width - centerX) * unitsPerPixel),
@@ -227,9 +236,9 @@ export class BoardCamera {
   }
 }
 
-/** Looks at a flat board from almost straight above, and at a bent one from between its sides. */
-function getDefaultView({ sides }: BoardLayout): View {
-  const view = { turn: 0, tilt: FLAT_TILT, zoom: 1, panX: 0, panY: 0 };
+/** Looks at most boards from (almost) straight above, and at bent ones from between their sides. */
+function getDefaultView({ sides, isFlat }: BoardLayout): View {
+  const view = { turn: 0, tilt: isFlat ? 0 : CUBES_TILT, zoom: 1, panX: 0, panY: 0 };
   if (sides.length === 1) return view;
   const middle = new THREE.Vector3();
   for (const side of sides) middle.add(side);
@@ -238,6 +247,11 @@ function getDefaultView({ sides }: BoardLayout): View {
     turn: sides.length === 2 ? FOLD_TURN : getTurnTowards(middle),
     tilt: middle.angleTo(THREE.Object3D.DEFAULT_UP),
   };
+}
+
+function getDistance({ sides, isFlat }: BoardLayout): number {
+  if (isFlat) return FLAT_DISTANCE;
+  return sides.length > 1 ? BENT_DISTANCE : DISTANCE;
 }
 
 function getUprightSides({ sides }: BoardLayout): THREE.Vector3[] {

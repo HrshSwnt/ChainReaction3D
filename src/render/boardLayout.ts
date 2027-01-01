@@ -28,11 +28,16 @@ export class BoardLayout {
   /** In cubes, like the box around the board. */
   private readonly box = new THREE.Box3();
 
-  constructor(board: Board) {
+  /** Drawn as a plain grid seen from straight above, instead of as cubes. */
+  readonly isFlat: boolean;
+
+  /** Boards that bend cannot be flat, so they ignore `preferFlat`. */
+  constructor(board: Board, preferFlat = false) {
     this.size = board.size;
     this.shape = board.shape;
     this.positions = allPositions(board);
     this.sides = getSides(board.shape).map(({ x, y, z }) => new THREE.Vector3(x, y, z));
+    this.isFlat = preferFlat && this.sides.length === 1;
     for (const position of this.positions) this.box.expandByPoint(this.toCube(position));
 
     const { x, y, z } = this.box.getSize(new THREE.Vector3());

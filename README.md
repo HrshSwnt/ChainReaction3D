@@ -19,6 +19,7 @@ A sleek 3D Chain Reaction board game built with Three.js and Vite.
 - ⏸️ **Pausing** - Take a break, on one device or online
 - 😂 **Messages and Emotes** - Cheer or tease the others, and watch the AI players answer back
 - 🧭 **Movable View** - Drag to turn and tilt the board, pinch or scroll to zoom in
+- ▦ **2D Grid** - Prefer it simple? Switch the cubes for a plain grid seen from straight above, at any time
 - ♾️ **Endless Finales** - The winning chain reaction carries on behind the result, often forever
 - 🌌 **Living Menu** - AI players battle it out behind the menus, blurred and in the distance
 - 🎨 **Themes** - Four dark and four light ones, including pure black for OLED displays. Switch at any time, even during a game

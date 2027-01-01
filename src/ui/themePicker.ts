@@ -1,8 +1,12 @@
 import { THEMES, THEME_IDS } from '../theme';
 import type { ThemeId } from '../theme';
 import { createElement, query } from './dom';
+import { createToggle } from './toggle';
 
-/** Lists the themes. Picking one applies it at once, and leaves the list open to compare. */
+/**
+ * Lists the themes, and offers a plain grid. Picking anything applies it at once, and leaves
+ * the list open to compare.
+ */
 export class ThemePicker {
   readonly element = createElement(`
     <dialog class="theme-picker" aria-labelledby="theme-title">
@@ -20,7 +24,11 @@ export class ThemePicker {
   `) as HTMLDialogElement;
   private readonly buttons = new Map<ThemeId, HTMLElement>();
 
-  constructor(onPick: (id: ThemeId) => void) {
+  private readonly flat: ReturnType<typeof createToggle>;
+
+  constructor(onPick: (id: ThemeId) => void, onFlat: (isFlat: boolean) => void) {
+    this.flat = createToggle('2D Grid', onFlat);
+    query(this.element, '.theme-content').append(this.flat.element);
     for (const id of THEME_IDS) {
       const button = createThemeButton(id);
       button.addEventListener('click', () => onPick(id));
@@ -35,6 +43,10 @@ export class ThemePicker {
 
   open() {
     this.element.showModal();
+  }
+
+  setFlat(isFlat: boolean) {
+    this.flat.input.checked = isFlat;
   }
 
   setSelected(selected: ThemeId) {

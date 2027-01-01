@@ -17,6 +17,7 @@ import type { ThemeId } from './theme';
 import { DomUI } from './ui/domUI';
 
 const THEME_KEY = 'chain-reaction-theme';
+const FLAT_KEY = 'chain-reaction-2d';
 
 const settings = { ...DEFAULT_SETTINGS, playerNames: generateNames(MAX_PLAYERS) };
 
@@ -32,7 +33,11 @@ const ui = new DomUI(app, settings, {
   onSettingsChange: (changed) => controller.applySettings(changed),
   onTheme: (id) => {
     setTheme(id);
-    saveTheme(id);
+    save(THEME_KEY, id);
+  },
+  onFlat: (isFlat) => {
+    setFlat(isFlat);
+    save(FLAT_KEY, String(isFlat));
   },
   onMenus: (open) => {
     renderer.setBackdrop(open);
@@ -79,7 +84,9 @@ const ui = new DomUI(app, settings, {
     onBack: () => ui.showSetup(),
   },
 });
-setTheme(loadTheme());
+const savedTheme = load(THEME_KEY);
+setTheme(isThemeId(savedTheme) ? savedTheme : DEFAULT_THEME);
+setFlat(load(FLAT_KEY) === 'true');
 const audio = new AudioManager();
 const controller = new GameController(renderer, ui, audio, settings);
 const tutorial = new Tutorial(renderer, ui, audio);
@@ -104,21 +111,26 @@ function setTheme(id: ThemeId) {
   ui.setTheme(id);
 }
 
-/** Browsers can be set to refuse storage. Then the theme lasts until the page is closed. */
-function saveTheme(id: ThemeId) {
+/** Whether to show a plain grid instead of cubes. */
+function setFlat(isFlat: boolean) {
+  renderer.setFlat(isFlat);
+  ui.setFlat(isFlat);
+}
+
+/** Browsers can be set to refuse storage. Then choices last until the page is closed. */
+function save(key: string, value: string) {
   try {
-    localStorage.setItem(THEME_KEY, id);
+    localStorage.setItem(key, value);
   } catch {
     // Nothing to do.
   }
 }
 
-function loadTheme(): ThemeId {
+function load(key: string): string | null {
   try {
-    const saved = localStorage.getItem(THEME_KEY);
-    return isThemeId(saved) ? saved : DEFAULT_THEME;
+    return localStorage.getItem(key);
   } catch {
-    return DEFAULT_THEME;
+    return null;
   }
 }
 

@@ -194,7 +194,6 @@ html, body {
   cursor: not-allowed;
 }
 
-/* Laid out like a toggle, with two choices in place of the switch. */
 .setting-label:has(.board-shape) {
   display: flex;
   align-items: center;
@@ -213,6 +212,7 @@ html, body {
   fill: var(--accent);
 }
 
+/* Laid out like a toggle, with two choices in place of the switch. */
 .timer-setting {
   display: flex;
   align-items: center;
@@ -423,6 +423,11 @@ button:focus-visible,
 
 .theme-list + .setting-label {
   margin-top: 14px;
+}
+
+.theme-content .toggle {
+  margin-top: 14px;
+  padding-bottom: 0;
 }
 
 /* Phones on their side */

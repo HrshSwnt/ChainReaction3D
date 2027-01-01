@@ -1,5 +1,5 @@
-import { Box3, Vector3 } from 'three';
-import type { BufferGeometry, Mesh, MeshStandardMaterial } from 'three';
+import { Box3, Color, Vector3 } from 'three';
+import type { BufferGeometry, Mesh, MeshStandardMaterial, Sprite } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { chooseMove } from '../game/ai';
 import { allPositions, createBoard, getCells, getCriticalMass } from '../game/board';
@@ -164,6 +164,56 @@ describe('BoardCamera', () => {
         expectToPickEveryBall(view, screen, layout);
       }
       expect(turns.size).toBeGreaterThan(3);
+    });
+  });
+
+  describe('with a plain grid', () => {
+    const setupFlat = (screen = screens[0], shape: BoardShape = 'square') => {
+      const layout = new BoardLayout(createBoard(7, shape), true);
+      const view = new BoardCamera();
+      view.fit(layout, screen);
+      return { layout, view, screen };
+    };
+
+    it.each(screens)('looks from straight above, with equal cells, on a $name', (screen) => {
+      const { layout, view } = setupFlat(screen);
+      expectToPickEveryBall(view, screen, layout);
+      const at = (x: number, y: number) => {
+        const point = layout.toWorld({ x, y });
+        return project(view, screen, point.x, point.y, point.z);
+      };
+      const width = at(1, 0).x - at(0, 0).x;
+      expect(at(6, 6).x - at(5, 6).x).toBeCloseTo(width);
+      expect(at(6, 6).y - at(6, 5).y).toBeCloseTo(width);
+      expect(at(0, 6).x).toBeCloseTo(at(0, 0).x);
+      expect(Math.min(...Object.values(measureGaps(view, screen, layout)))).toBeCloseTo(0);
+    });
+
+    it('does not turn, but dragging moves it once zoomed in', () => {
+      const { layout, view, screen } = setupFlat();
+      view.rotate(200, 100);
+      expect(view.isMoved).toBe(false);
+      view.zoom(2, 640, 400);
+      const before = project(view, screen, 0, 0, 0);
+      view.rotate(40, 30);
+      const after = project(view, screen, 0, 0, 0);
+      expect(after.x - before.x).toBeCloseTo(40);
+      expect(after.y - before.y).toBeCloseTo(30);
+      expectToPickEveryBall(view, screen, layout);
+    });
+
+    it('is not used for boards that bend', () => {
+      expect(setupFlat(screens[0], 'corner').layout.isFlat).toBe(false);
+      expect(setupFlat(screens[0], 'ring').layout.isFlat).toBe(true);
+    });
+
+    it('starts from the first view when switching to it and back', () => {
+      const { view, screen } = setup(7);
+      view.rotate(200, 0);
+      view.fit(new BoardLayout(createBoard(7), true), screen);
+      expect(view.isMoved).toBe(false);
+      view.fit(new BoardLayout(createBoard(7)), screen);
+      expect(view.camera.position.z).toBeGreaterThan(0);
     });
   });
 
@@ -357,6 +407,34 @@ describe('changing the theme', () => {
       return `#${material.color.getHexString()}`;
     });
     expect(new Set(colors)).toEqual(new Set([THEMES.paper.players[0]]));
+  });
+});
+
+describe('glowing', () => {
+  const getHalos = (layer: BallLayer) =>
+    layer.group.children.map((ball) => (ball.children[0] as Sprite).material);
+
+  it('uses halos in the colour of the balls on light boards only', () => {
+    const layer = new BallLayer();
+    layer.show(parseBoard('a1 b2 ..', '.. .. ..', '.. .. ..'));
+    expect(getHalos(layer).some(({ visible }) => visible)).toBe(false);
+    layer.setTheme(THEMES.daylight);
+    const halos = getHalos(layer);
+    expect(halos.every(({ visible }) => visible)).toBe(true);
+    const hue = (color: Color) => color.getHSL({ h: 0, s: 0, l: 0 }).h;
+    halos.forEach(({ color }, i) => {
+      const ball = new Color(THEMES.daylight.players[i === 0 ? 0 : 1]);
+      expect(hue(color)).toBeCloseTo(hue(ball), 1);
+      expect(color.getHSL({ h: 0, s: 0, l: 0 }).l).toBeGreaterThan(0.25);
+    });
+  });
+
+  it('is stronger for balls that are about to explode', () => {
+    const layer = new BallLayer();
+    layer.setTheme(THEMES.daylight);
+    layer.show(parseBoard('a1 .. ..', '.. b1 ..', '.. .. ..'));
+    const [critical, resting] = getHalos(layer);
+    expect(critical.opacity).toBeGreaterThan(resting.opacity);
   });
 });
 

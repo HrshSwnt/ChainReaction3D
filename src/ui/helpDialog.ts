@@ -32,6 +32,10 @@ const OPTIONS: readonly Explanation[] = [
     text: 'Colours for the board and menus. To switch during a game, tap 🎨. AMOLED is pure black, which saves power on OLED screens.',
   },
   {
+    name: '2D Grid',
+    text: 'Shows a plain grid from straight above instead of cubes. Dragging it only moves it, once zoomed in. To switch during a game, tap 🎨. Fold and Corner always stay in 3D.',
+  },
+  {
     name: 'Tap to Confirm',
     text: 'Tap a cell once to pick it and again to place the ball, so a slip does not cost a turn.',
     isLocal: true,

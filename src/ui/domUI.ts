@@ -26,6 +26,8 @@ interface UIHandlers {
   onStart(settings: GameSettings): void;
   onSettingsChange(settings: GameSettings): void;
   onTheme(id: ThemeId): void;
+  /** Chose between a plain grid and cubes. */
+  onFlat(isFlat: boolean): void;
   /** The menus, which show the board only as a background, opened or closed. */
   onMenus(open: boolean): void;
   /** Puts the view of the board back to how it was. */
@@ -69,7 +71,7 @@ export class DomUI implements GameUI, OnlineUI, TutorialUI {
     private readonly handlers: UIHandlers,
   ) {
     this.help = new HelpDialog(handlers.onLearn);
-    this.themes = new ThemePicker(handlers.onTheme);
+    this.themes = new ThemePicker(handlers.onTheme, handlers.onFlat);
     const onOpenThemes = () => this.themes.open();
     this.online = new OnlinePanel(
       handlers.online,
@@ -80,6 +82,7 @@ export class DomUI implements GameUI, OnlineUI, TutorialUI {
       onStart: handlers.onStart,
       onHelp: () => this.help.open({ inRoom: false }),
       onOpenThemes,
+      onFlat: handlers.onFlat,
       onPlayOnline: ({ playerNames }) => this.openOnline(playerNames[0]),
       onChange: handlers.onSettingsChange,
     });
@@ -158,6 +161,11 @@ export class DomUI implements GameUI, OnlineUI, TutorialUI {
     applyPageTheme(THEMES[id]);
     this.setup.setThemeName(THEMES[id].name);
     this.themes.setSelected(id);
+  }
+
+  setFlat(isFlat: boolean) {
+    this.setup.setFlat(isFlat);
+    this.themes.setFlat(isFlat);
   }
 
   /** Offers to put the view of the board back while it is changed. */

@@ -13,6 +13,7 @@ interface SetupPanelHandlers {
   onPlayOnline(settings: GameSettings): void;
   onHelp(): void;
   onOpenThemes(): void;
+  onFlat(isFlat: boolean): void;
   /** Called on every change, so preferences can be previewed immediately. */
   onChange(settings: GameSettings): void;
 }
@@ -33,6 +34,7 @@ export class SetupPanel {
     </div>
   `);
   private readonly themeButton = query(this.themeSetting, 'button');
+  private readonly flat = createToggle('2D Grid', (isFlat) => this.handlers.onFlat(isFlat));
   private readonly nameRows: { row: HTMLElement; suffix: HTMLElement }[];
 
   constructor(
@@ -76,6 +78,7 @@ export class SetupPanel {
     query(this.element, '.toggles').append(
       timer.element,
       this.themeSetting,
+      this.flat.element,
       this.createToggle('Tap to Confirm', 'tapToConfirm', 'Accessibility'),
       this.createToggle('Sound Effects', 'soundEnabled'),
     );
@@ -93,6 +96,10 @@ export class SetupPanel {
   setThemeName(name: string) {
     this.themeButton.textContent = `🎨 ${name}`;
     this.themeButton.ariaLabel = `Theme: ${name}`;
+  }
+
+  setFlat(isFlat: boolean) {
+    this.flat.input.checked = isFlat;
   }
 
   private changeOptions(options: Partial<GameSettings>) {
