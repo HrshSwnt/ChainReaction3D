@@ -43,6 +43,28 @@ html, body {
   left: 0;
 }
 
+/* Behind the menus, the board is a blurred background that covers the whole screen. */
+.in-menus #game-canvas {
+  top: 50%;
+  left: 50%;
+  width: max(100vw, 100vh);
+  height: max(100vw, 100vh);
+  padding: 0;
+  filter: blur(4px);
+  transform: translate(-50%, -50%);
+}
+
+/* This is about the board, and would show around the edges of the menu. */
+.in-menus .connection-notice {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .in-menus #game-canvas {
+    visibility: hidden;
+  }
+}
+
 /* Menus */
 .menu-panel {
   position: absolute;
@@ -54,7 +76,7 @@ html, body {
   align-items: center;
   justify-content: center;
   z-index: 100;
-  background: var(--bg-primary);
+  background: color-mix(in srgb, var(--bg-primary) 45%, transparent);
 }
 
 .menu-content {

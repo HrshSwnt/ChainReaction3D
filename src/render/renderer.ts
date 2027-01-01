@@ -13,6 +13,9 @@ import { BOARD_WORLD_SIZE, BoardLayout } from './boardLayout';
 /** Longest step fed to animations, so they resume smoothly after a hidden tab. */
 const MAX_FRAME_SECONDS = 0.25;
 
+const BACKDROP_PIXEL_RATIO = 0.5;
+const getPixelRatio = () => Math.min(window.devicePixelRatio, 2);
+
 /** Dark boards are lit softly because the balls glow. Without glow they need more light. */
 const LIGHT = {
   dark: { key: 1.7, ambient: 0.35 },
@@ -47,7 +50,7 @@ export class Renderer implements BoardView {
     this.camera.lookAt(0, 0, 0);
 
     this.renderer = new THREE.WebGLRenderer({ powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.renderer.setPixelRatio(getPixelRatio());
     container.appendChild(this.renderer.domElement);
 
     // Post-processing bypasses the canvas's own antialiasing, so multisample here.
@@ -130,6 +133,14 @@ export class Renderer implements BoardView {
     this.ambientLight.intensity = ambient;
   }
 
+  /** Saves power while the board is only a blurred background, where detail would not show. */
+  setBackdrop(isBackdrop: boolean) {
+    const ratio = isBackdrop ? BACKDROP_PIXEL_RATIO : getPixelRatio();
+    this.renderer.setPixelRatio(ratio);
+    this.composer.setPixelRatio(ratio);
+    this.resize();
+  }
+
   /** Finds the cell under a point given in viewport coordinates. */
   pickCell(clientX: number, clientY: number): Position | null {
     const rect = this.container.getBoundingClientRect();
@@ -187,6 +198,8 @@ export class Renderer implements BoardView {
 
     this.renderer.setSize(width, height);
     this.composer.setSize(width, height);
+    // Resizing clears the canvas, which would show until the next frame.
+    this.composer.render();
   }
 }
 

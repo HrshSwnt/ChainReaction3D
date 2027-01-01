@@ -26,6 +26,8 @@ interface UIHandlers {
   onStart(settings: GameSettings): void;
   onSettingsChange(settings: GameSettings): void;
   onTheme(id: ThemeId): void;
+  /** The menus, which show the board only as a background, opened or closed. */
+  onMenus(open: boolean): void;
   onEmote(emote: Emote): void;
   onMute(muted: boolean): void;
   onPause(): void;
@@ -59,7 +61,7 @@ export class DomUI implements GameUI, OnlineUI, TutorialUI {
   constructor(
     private readonly container: HTMLElement,
     settings: GameSettings,
-    handlers: UIHandlers,
+    private readonly handlers: UIHandlers,
   ) {
     this.help = new HelpDialog(handlers.onLearn);
     this.themes = new ThemePicker(handlers.onTheme);
@@ -177,5 +179,9 @@ export class DomUI implements GameUI, OnlineUI, TutorialUI {
     this.tutorial.element.hidden = !tutorial;
     // The board leaves room for the tutorial instead of the HUD.
     this.container.classList.toggle('in-tutorial', tutorial);
+    const inMenus = setup || online;
+    if (inMenus === this.container.classList.contains('in-menus')) return;
+    this.container.classList.toggle('in-menus', inMenus);
+    this.handlers.onMenus(inMenus);
   }
 }

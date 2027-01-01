@@ -1,5 +1,6 @@
 import './ui/styles.css';
 import { GameController } from './app/controller';
+import { DemoGame } from './app/demoGame';
 import { OnlinePlay } from './app/online';
 import { DEFAULT_SETTINGS } from './app/settings';
 import { Tutorial } from './app/tutorial';
@@ -24,12 +25,19 @@ canvasContainer.id = 'game-canvas';
 app.append(canvasContainer);
 
 const renderer = new Renderer(canvasContainer);
+const demo = new DemoGame(renderer);
+const prefersStillness = matchMedia('(prefers-reduced-motion: reduce)');
 const ui = new DomUI(app, settings, {
   onStart: (chosen) => controller.startGame(chosen),
   onSettingsChange: (changed) => controller.applySettings(changed),
   onTheme: (id) => {
     setTheme(id);
     saveTheme(id);
+  },
+  onMenus: (open) => {
+    renderer.setBackdrop(open);
+    if (open && !prefersStillness.matches) demo.start();
+    else demo.stop();
   },
   onEmote: (emote) => controller.sendEmote(emote),
   onMute: (muted) => controller.setOthersMuted(muted),
@@ -81,7 +89,10 @@ attachBoardInput(canvasContainer, {
   onHover: (position) => (tutorial.isActive ? tutorial : controller).hoverCell(position),
 });
 
-document.addEventListener('visibilitychange', () => controller.setHidden(document.hidden));
+document.addEventListener('visibilitychange', () => {
+  controller.setHidden(document.hidden);
+  demo.setHidden(document.hidden);
+});
 
 function setTheme(id: ThemeId) {
   renderer.setTheme(THEMES[id]);

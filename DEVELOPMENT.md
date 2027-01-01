@@ -22,6 +22,7 @@ src/
 │   ├── controller.ts     # Runs a game: turns, when input counts, what is shown
 │   ├── session.ts        # Where moves come from: this device, the AI or the network
 │   ├── tutorial.ts       # Steps through the lessons
+│   ├── demoGame.ts       # The AI game behind the menus
 │   ├── lessons.ts        # Text and starting board of each lesson
 │   ├── online.ts         # Entering rooms, starting games in them, leaving
 │   ├── turnClock.ts      # Countdown for one turn
@@ -232,6 +233,7 @@ They do not cover layout, appearance or real WebRTC connections, so check these 
 - [ ] The setup menu fits without scrolling on desktop and upright phones, with 6 players
 - [ ] The HUD does not cover the board, in wide, square and tall windows
 - [ ] Every theme, on the board and in the menus
+- [ ] The game behind the menus is not shown if the device asks for reduced motion
 - [ ] Sound effects
 - [ ] Touch input
 
@@ -239,6 +241,7 @@ They do not cover layout, appearance or real WebRTC connections, so check these 
 
 - Three.js uses orthographic camera (faster than perspective)
 - Bloom pass can be expensive on mobile
+- Behind the menus, the board is drawn at low resolution, since it is blurred anyway
 - Ball count is limited by board size
 - Consider reducing bloom on low-end devices
 
