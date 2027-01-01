@@ -1,17 +1,10 @@
-import { TURN_MS } from '../app/session';
 import type { GameSession } from '../app/session';
-import { isLegalMove } from '../game/engine';
-import type { GameState, Position } from '../game/types';
+import { playAction } from '../game/engine';
+import type { Action, GameState } from '../game/types';
 import { RoomError, keepAlive } from './connection';
 import type { Connection, RoomErrorReason, Transport } from './connection';
-import {
-  PROTOCOL_VERSION,
-  fromCellNumber,
-  parseHostMessage,
-  restoreGame,
-  toCellNumber,
-} from './protocol';
-import type { GameSnapshot, GuestMessage, Lobby } from './protocol';
+import { PROTOCOL_VERSION, fromWire, parseHostMessage, restoreGame, toWire } from './protocol';
+import type { GameSnapshot, GuestMessage, Lobby, WireAction } from './protocol';
 
 const WELCOME_TIMEOUT_MS = 10_000;
 const RETRY_MS = 2000;
@@ -33,9 +26,9 @@ interface GuestRoomEvents {
 interface RunningGame {
   snapshot: GameSnapshot;
   away: Set<number>;
-  /** Cells by move number, held until the game gets to them. */
-  moves: Map<number, number>;
-  /** Delivers a move to the game if it is the one being waited for. */
+  /** By position in the game, held until the game gets to them. */
+  actions: Map<number, WireAction>;
+  /** Delivers an action to the game if it is the one being waited for. */
   recheck: (() => void) | null;
 }
 
@@ -135,13 +128,13 @@ export class GuestRoom {
       case 'game':
         this.startGame(message.game);
         break;
-      case 'move':
+      case 'action':
         if (message.gameId !== this.game?.snapshot.gameId) break;
-        if ((this.game.moves.get(message.index) ?? message.cell) !== message.cell) {
+        if ((this.game.actions.get(message.index) ?? message.action) !== message.action) {
           this.resync();
           break;
         }
-        this.game.moves.set(message.index, message.cell);
+        this.game.actions.set(message.index, message.action);
         this.game.recheck?.();
         break;
       case 'away':
@@ -168,7 +161,7 @@ export class GuestRoom {
     const game: RunningGame = {
       snapshot,
       away: new Set(snapshot.away),
-      moves: new Map(),
+      actions: new Map(),
       recheck: null,
     };
     this.game = game;
@@ -176,39 +169,40 @@ export class GuestRoom {
   }
 
   private createSession(game: RunningGame): GameSession {
-    const { you, gameId, boardSize, moves, turnMsLeft } = game.snapshot;
+    const { you, gameId, boardSize, actions, turnSeconds, timeUp, turnMsLeft } = game.snapshot;
     return {
       online: true,
       you,
       away: game.away,
+      timeUp,
       startTurn: (state) => {
-        if (turnMsLeft === null) return null;
+        if (!turnSeconds) return null;
         // Part of the first turn may have passed before this device joined in.
-        const isFirst = state.moves.length === moves.length;
-        return Date.now() + (isFirst ? turnMsLeft : TURN_MS);
+        const isFirst = state.actions.length === actions.length;
+        return Date.now() + (isFirst ? turnMsLeft : turnSeconds * 1000);
       },
-      isLocalTurn: (state) => state.currentPlayerId === you && this.connection !== null,
-      nextMove: (state) => this.waitForMove(game, state),
+      isLocalTurn: (state) => state.moverId === you && this.connection !== null,
+      nextAction: (state) => this.waitForAction(game, state),
       canUndo: () => false,
-      movePlayed: ({ move, state }) => {
-        if (move.playerId !== you) return;
-        const index = state.moves.length - 1;
-        const cell = toCellNumber(move, boardSize);
+      actionPlayed: (played, before) => {
+        if (before.moverId !== you) return;
+        const index = before.actions.length;
+        const action = toWire(played, boardSize);
         // Shown here at once; the host sends the game again if it disagrees.
-        game.moves.set(index, cell);
-        this.connection?.send({ type: 'move', gameId, index, cell } satisfies GuestMessage);
+        game.actions.set(index, action);
+        this.connection?.send({ type: 'action', gameId, index, action } satisfies GuestMessage);
       },
     };
   }
 
-  private waitForMove(game: RunningGame, state: GameState): Promise<Position> {
+  private waitForAction(game: RunningGame, state: GameState): Promise<Action> {
     return new Promise((resolve) => {
       game.recheck = () => {
-        const cell = game.moves.get(state.moves.length);
-        if (cell === undefined) return;
+        const received = game.actions.get(state.actions.length);
+        if (received === undefined) return;
         game.recheck = null;
-        const position = fromCellNumber(cell, state.board.size);
-        if (isLegalMove(state, position)) resolve(position);
+        const action = fromWire(received, state.board.size);
+        if (playAction(state, action)) resolve(action);
         else this.resync();
       };
       game.recheck();

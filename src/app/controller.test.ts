@@ -2,11 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GameState } from '../game/types';
 import { GameController } from './controller';
 import type { BoardView, GameAudio, GameUI, HudStatus } from './controller';
-import { AI_THINK_MS, TURN_MS } from './session';
+import { AI_THINK_MS } from './session';
 import { DEFAULT_SETTINGS } from './settings';
 import type { GameSettings } from './settings';
 
 const ANIMATION_MS = 100;
+const TURN_MS = 30_000;
 
 function setup() {
   const view = {
@@ -34,7 +35,7 @@ function setup() {
   };
   const controller = new GameController(view, ui, audio, DEFAULT_SETTINGS);
   const start = (settings: Partial<GameSettings>) =>
-    controller.startGame({ ...DEFAULT_SETTINGS, boardSize: 5, turnTimer: false, ...settings });
+    controller.startGame({ ...DEFAULT_SETTINGS, boardSize: 5, turnSeconds: 0, ...settings });
   const hud = (): [GameState, HudStatus] => ui.updateHud.mock.lastCall!;
   return { controller, view, ui, audio, start, hud };
 }
@@ -93,7 +94,7 @@ describe('AI turns', () => {
 describe('turn timer', () => {
   it('has the AI move when time runs out, then times the next player', async () => {
     const { view, start, hud } = setup();
-    start({ playerCount: 2, turnTimer: true });
+    start({ playerCount: 2, turnSeconds: 30 });
     expect(hud()[1].turnEndsAt).toBe(Date.now() + TURN_MS);
     await vi.advanceTimersByTimeAsync(TURN_MS - 1);
     expect(view.animateMove).not.toHaveBeenCalled();
@@ -108,7 +109,7 @@ describe('turn timer', () => {
 
   it('gives a full turn to each person, and does not time AI players', async () => {
     const { controller, view, start, hud } = setup();
-    start({ playerCount: 2, aiCount: 1, turnTimer: true });
+    start({ playerCount: 2, aiCount: 1, turnSeconds: 30 });
     await vi.advanceTimersByTimeAsync(TURN_MS - 1);
     controller.tapCell({ x: 0, y: 0 });
     await settle();
@@ -120,14 +121,14 @@ describe('turn timer', () => {
 
   it('plays a whole game if nobody does anything', async () => {
     const { ui, start } = setup();
-    start({ playerCount: 3, turnTimer: true });
+    start({ playerCount: 3, turnSeconds: 30 });
     await vi.runAllTimersAsync();
     expect(ui.showGameOver).toHaveBeenCalledOnce();
   });
 
   it('waits forever when turned off', async () => {
     const { view, start, hud } = setup();
-    start({ playerCount: 2, turnTimer: false });
+    start({ playerCount: 2, turnSeconds: 0 });
     expect(hud()[1].turnEndsAt).toBeNull();
     await vi.advanceTimersByTimeAsync(TURN_MS * 10);
     expect(view.animateMove).not.toHaveBeenCalled();
@@ -135,7 +136,7 @@ describe('turn timer', () => {
 
   it('starts again after an undo, and stops when leaving the game', async () => {
     const { controller, view, start, hud } = setup();
-    start({ playerCount: 2, turnTimer: true });
+    start({ playerCount: 2, turnSeconds: 30 });
     controller.tapCell({ x: 0, y: 0 });
     await settle();
     await vi.advanceTimersByTimeAsync(TURN_MS / 2);
@@ -149,7 +150,7 @@ describe('turn timer', () => {
 
   it('pauses while the page is out of sight', async () => {
     const { controller, view, start, hud } = setup();
-    start({ playerCount: 2, turnTimer: true });
+    start({ playerCount: 2, turnSeconds: 30 });
     await vi.advanceTimersByTimeAsync(TURN_MS - 5000);
     controller.setHidden(true);
     await vi.advanceTimersByTimeAsync(TURN_MS * 10);
@@ -159,6 +160,81 @@ describe('turn timer', () => {
     expect(hud()[1].turnEndsAt).toBe(Date.now() + 5000);
     await vi.advanceTimersByTimeAsync(5000);
     expect(view.animateMove).toHaveBeenCalledOnce();
+  });
+});
+
+describe('when time runs out', () => {
+  const firstRound = async ({ controller }: ReturnType<typeof setup>) => {
+    controller.tapCell({ x: 0, y: 0 });
+    await settle();
+    controller.tapCell({ x: 4, y: 4 });
+    await settle();
+  };
+
+  it.each([15, 60, 90])('allows the chosen %i seconds', async (turnSeconds) => {
+    const { view, start } = setup();
+    start({ playerCount: 2, turnSeconds });
+    await vi.advanceTimersByTimeAsync(turnSeconds * 1000 - 1);
+    expect(view.animateMove).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(view.animateMove).toHaveBeenCalledOnce();
+  });
+
+  it('can skip the turn, but places a first ball for everyone', async () => {
+    const game = setup();
+    const { view, start, hud } = game;
+    start({ playerCount: 2, turnSeconds: 30, timeUp: 'skip' });
+    await vi.advanceTimersByTimeAsync(TURN_MS + ANIMATION_MS);
+    expect(hud()[0].moves).toHaveLength(1);
+
+    start({ playerCount: 2, turnSeconds: 30, timeUp: 'skip' });
+    await firstRound(game);
+    view.animateMove.mockClear();
+    await vi.advanceTimersByTimeAsync(TURN_MS);
+    expect(view.animateMove).not.toHaveBeenCalled();
+    expect(hud()[0]).toMatchObject({ currentPlayerId: 1, moverId: 1 });
+    expect(hud()[1].turnEndsAt).toBe(Date.now() + TURN_MS);
+  });
+
+  it('can have the next person move, with time of their own', async () => {
+    const game = setup();
+    const { controller, view, start, hud } = game;
+    start({ playerCount: 2, turnSeconds: 30, timeUp: 'next' });
+    await firstRound(game);
+    await vi.advanceTimersByTimeAsync(TURN_MS);
+    expect(hud()[0]).toMatchObject({ currentPlayerId: 0, moverId: 1 });
+    expect(hud()[1]).toMatchObject({ waiting: false, turnEndsAt: Date.now() + TURN_MS });
+
+    controller.tapCell({ x: 4, y: 4 }); // Their own cell, but not their own turn
+    expect(view.animateMove).toHaveBeenCalledTimes(2);
+    controller.tapCell({ x: 2, y: 2 });
+    await settle();
+    expect(view.animateMove.mock.lastCall![0].move).toEqual({ x: 2, y: 2, playerId: 0 });
+    expect(hud()[0]).toMatchObject({ currentPlayerId: 1, moverId: 1 });
+  });
+
+  it('has the AI move if the next person runs out of time too', async () => {
+    const game = setup();
+    const { view, start, hud } = game;
+    start({ playerCount: 2, turnSeconds: 30, timeUp: 'next' });
+    await firstRound(game);
+    await vi.advanceTimersByTimeAsync(TURN_MS * 2 + ANIMATION_MS);
+    expect(view.animateMove.mock.lastCall![0].move.playerId).toBe(0);
+    expect(hud()[0]).toMatchObject({ currentPlayerId: 1, moverId: 1 });
+  });
+
+  it('has a next player who is an AI move by itself', async () => {
+    const { controller, view, start, hud } = setup();
+    start({ playerCount: 2, aiCount: 1, turnSeconds: 30, timeUp: 'next' });
+    controller.tapCell({ x: 0, y: 0 });
+    await settle();
+    await oneAITurn();
+    await vi.advanceTimersByTimeAsync(TURN_MS);
+    expect(hud()[1]).toMatchObject({ waiting: true, turnEndsAt: null });
+    await oneAITurn();
+    await oneAITurn();
+    expect(view.animateMove.mock.calls.map(([r]) => r.move.playerId)).toEqual([0, 1, 0, 1]);
+    expect(hud()[0].moverId).toBe(0);
   });
 });
 

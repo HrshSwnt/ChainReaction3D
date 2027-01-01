@@ -33,8 +33,8 @@ const ui = new DomUI(app, settings, {
   },
   online: {
     onCreate: (name) => {
-      const { boardSize, turnTimer } = DEFAULT_SETTINGS;
-      void online.create(name, { boardSize, aiCount: 0, turnTimer });
+      const { boardSize, turnSeconds, timeUp } = DEFAULT_SETTINGS;
+      void online.create(name, { boardSize, aiCount: 0, turnSeconds, timeUp });
     },
     onJoin: (code, name) => {
       // Keep the code in the address, so that reloading the page can return to the game.

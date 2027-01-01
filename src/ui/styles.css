@@ -187,6 +187,43 @@ html, body {
   cursor: not-allowed;
 }
 
+/* Laid out like a toggle, with two choices in place of the switch. */
+.timer-setting {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.timer-setting span {
+  margin-right: auto;
+}
+
+.timer-setting select {
+  min-width: 0;
+  padding: 5px 6px;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text-primary);
+  /* Makes the browser's own list and arrow dark too. */
+  color-scheme: dark;
+  font: inherit;
+  font-size: 0.9rem;
+  letter-spacing: 0;
+  cursor: pointer;
+}
+
+.timer-setting select:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
 .toggle {
   display: flex;
   align-items: center;
@@ -233,7 +270,8 @@ html, body {
 }
 
 button:focus-visible,
-.toggle input:focus-visible {
+.toggle input:focus-visible,
+.timer-setting select:focus-visible {
   outline: 2px solid var(--text-primary);
   outline-offset: 2px;
 }
@@ -407,7 +445,7 @@ button:focus-visible,
 }
 
 /* The start button follows directly. */
-.host-options .toggle {
+.host-options .timer-setting {
   margin-bottom: 8px;
 }
 
@@ -467,6 +505,22 @@ button:focus-visible,
 .current-player .player-label {
   font-weight: 600;
   font-size: 1rem;
+}
+
+.current-text {
+  min-width: 0;
+}
+
+.turn-note {
+  display: flex;
+  margin-top: 2px;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  white-space: pre;
+}
+
+.turn-note .player-name {
+  color: var(--player-color);
 }
 
 /* The name shortens with an ellipsis when space runs out; "(AI)" never does. */
@@ -761,7 +815,7 @@ button:focus-visible,
 }
 
 /* Small phones stack the names under the other settings, so save height elsewhere. */
-@media (max-width: 759px) and (max-height: 720px) {
+@media (max-width: 759px) and (max-height: 730px) {
   .subtitle {
     display: none;
   }
@@ -774,12 +828,11 @@ button:focus-visible,
     gap: 6px;
   }
 
-  .name-row input {
-    padding: 6px 0;
+  .button-group button {
+    padding-top: 5px;
+    padding-bottom: 5px;
   }
-}
 
-@media (max-width: 759px) and (max-height: 700px) {
   .room-players .name-row {
     padding-top: 4px;
     padding-bottom: 4px;
@@ -808,6 +861,20 @@ button:focus-visible,
     display: grid;
     grid-template-columns: repeat(2, 1fr);
     gap: 8px 16px;
+  }
+
+  .toggles .timer-setting {
+    grid-column: 1 / -1;
+  }
+
+  .timer-setting {
+    padding: 0;
+    font-size: 0.75rem;
+  }
+
+  .timer-setting select {
+    padding: 3px 4px;
+    font-size: 0.8rem;
   }
 
   .toggles .toggle {

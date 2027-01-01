@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { chooseMove } from './ai';
 import { getValidMoves } from './board';
-import { createGame, isLegalMove, playMove } from './engine';
+import { createGame, isLegalMove, playAction, playMove } from './engine';
 import { parseBoard, seededRandom } from './testing';
-import type { GameState } from './types';
+import { chooseTimeUpAction } from './timeUp';
+import type { GameState, Position } from './types';
 
 const onePlayedRound = [
   { x: 0, y: 0, playerId: 0 },
@@ -33,6 +34,48 @@ describe('chooseMove', () => {
       moves: onePlayedRound,
     };
     expect(chooseMove(state, seededRandom(1))).toEqual({ x: 0, y: 0 });
+  });
+
+  it('works against a player it is moving for', () => {
+    const state: GameState = {
+      ...createGame(2, 1, 5),
+      board: parseBoard(
+        '.. .. .. .. ..',
+        '.. .. b2 .. ..',
+        '.. b2 a3 b2 ..',
+        '.. .. b2 .. ..',
+        '.. .. .. .. b1',
+      ),
+      moves: onePlayedRound,
+    };
+    const ballsOf = (owner: number, move: Position) =>
+      playMove(state, move)!
+        .state.board.cells.flat()
+        .reduce((sum, cell) => sum + (cell.owner === owner ? cell.count : 0), 0);
+
+    const handed = playAction(state, 'handOver')!.state;
+    for (let seed = 1; seed <= 10; seed++) {
+      const spiteful = chooseMove(handed, seededRandom(seed))!;
+      const helpful = chooseMove(handed, seededRandom(seed), 0)!;
+      expect(isLegalMove(handed, spiteful)).toBe(true);
+      expect(ballsOf(1, spiteful)).toBeGreaterThan(ballsOf(1, helpful));
+    }
+
+    // Once they have run out of time as well, the AI is on the player's side again.
+    const settled = chooseTimeUpAction(handed, 'next') as Position;
+    expect(ballsOf(1, settled)).toBe(ballsOf(1, { x: 2, y: 2 }));
+  });
+
+  it('does not hand over the win when it has any other choice', () => {
+    const state: GameState = {
+      ...createGame(2, 1, 3),
+      board: parseBoard('a1 b1 ..', '.. .. ..', '.. .. ..'),
+      moves: onePlayedRound,
+    };
+    const handed = playAction(state, 'handOver')!.state;
+    for (let seed = 1; seed <= 10; seed++) {
+      expect(playMove(handed, chooseMove(handed, seededRandom(seed))!)!.state.winnerId).toBeNull();
+    }
   });
 
   it.each([2, 4, 6])('finishes a %i-player AI game using only legal moves', (playerCount) => {

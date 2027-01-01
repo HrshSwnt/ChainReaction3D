@@ -1,3 +1,5 @@
+import type { TimeUpRule } from '../game/timeUp';
+
 export interface GameSettings {
   boardSize: number;
   playerCount: number;
@@ -6,8 +8,9 @@ export interface GameSettings {
   playerNames: string[];
   amoledMode: boolean;
   tapToConfirm: boolean;
-  /** Whether the AI moves for anyone who takes longer than `TURN_SECONDS`. */
-  turnTimer: boolean;
+  /** One of `TURN_LENGTHS`. */
+  turnSeconds: number;
+  timeUp: TimeUpRule;
   soundEnabled: boolean;
 }
 
@@ -15,7 +18,8 @@ export const BOARD_SIZES = [5, 7, 9, 11];
 export const PLAYER_COUNTS = [2, 3, 4, 5, 6];
 export const AI_COUNTS = [0, 1, 2, 3, 4, 5, 6];
 
-export const TURN_SECONDS = 30;
+/** In seconds. 0 means no limit. */
+export const TURN_LENGTHS = [0, 15, 30, 60, 90];
 
 export const DEFAULT_SETTINGS: Readonly<GameSettings> = {
   boardSize: 7,
@@ -24,6 +28,7 @@ export const DEFAULT_SETTINGS: Readonly<GameSettings> = {
   playerNames: [],
   amoledMode: false,
   tapToConfirm: false,
-  turnTimer: true,
+  turnSeconds: 30,
+  timeUp: 'ai',
   soundEnabled: true,
 };

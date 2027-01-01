@@ -7,8 +7,10 @@ const game = {
   you: 1,
   boardSize: 5,
   aiCount: 1,
+  turnSeconds: 30,
+  timeUp: 'next' as const,
   names: ['A', 'B', 'C'],
-  moves: [0, 1],
+  actions: [0, 1, 'handOver' as const, 2],
   away: [],
   turnMsLeft: 30_000,
 };
@@ -31,10 +33,10 @@ describe('room codes', () => {
 });
 
 describe('messages from a host', () => {
-  it('accepts a valid game and replays its moves', () => {
+  it('accepts a valid game and replays it', () => {
     const message = parseHostMessage({ type: 'game', game });
     expect(message).toEqual({ type: 'game', game });
-    expect(restoreGame(game)!.moves).toHaveLength(2);
+    expect(restoreGame(game)!.moves).toHaveLength(3);
   });
 
   it.each([
@@ -45,8 +47,11 @@ describe('messages from a host', () => {
     { you: 2 }, // An AI seat
     { aiCount: -1 },
     { aiCount: 9 },
-    { moves: [0.5] },
-    { moves: 'none' },
+    { actions: [0.5] },
+    { actions: ['win'] },
+    { actions: 'none' },
+    { turnSeconds: 31 },
+    { timeUp: 'explode' },
     { away: [40] },
     { turnMsLeft: 31_000 },
     { turnMsLeft: -1 },
@@ -56,7 +61,7 @@ describe('messages from a host', () => {
   });
 
   it('does not replay a game that breaks the rules', () => {
-    expect(restoreGame({ ...game, moves: [0, 0] })).toBeNull();
-    expect(restoreGame({ ...game, moves: [99] })).toBeNull();
+    expect(restoreGame({ ...game, actions: [0, 0] })).toBeNull();
+    expect(restoreGame({ ...game, actions: [99] })).toBeNull();
   });
 });

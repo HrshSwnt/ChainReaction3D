@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { allPositions, getCriticalMass, getValidMoves } from './board';
-import { canUndo, createGame, isAlive, playMove, undo } from './engine';
+import { canUndo, createGame, isAlive, playAction, playMove, undo } from './engine';
 import { formatBoard, parseBoard, seededRandom } from './testing';
-import type { GameState, Move, Position } from './types';
+import type { Action, GameState, Move, Position } from './types';
 
 function play(state: GameState, ...moves: [number, number][]): GameState {
   return moves.reduce((current, [x, y]) => {
@@ -73,7 +73,62 @@ describe('playMove', () => {
   });
 });
 
+const act = (state: GameState, ...actions: Action[]) =>
+  actions.reduce((current, action) => playAction(current, action)!.state, state);
+
+describe('skipping a turn', () => {
+  it('passes the turn on and leaves the board alone', () => {
+    const before = play(createGame(3, 0, 5), [0, 0], [1, 1], [2, 2]);
+    const after = act(before, 'skip');
+    expect(after).toMatchObject({ currentPlayerId: 1, moverId: 1, phase: 'playing' });
+    expect(after.board).toEqual(before.board);
+    expect(isAlive(after, 0)).toBe(true);
+  });
+
+  it('needs a first ball on the board, and a game in progress', () => {
+    expect(playAction(createGame(2, 0, 5), 'skip')).toBeNull();
+    const over = play(createGame(2, 0, 5), [0, 0], [1, 0], [0, 0]);
+    expect(playAction(over, 'skip')).toBeNull();
+    expect(playAction(over, 'handOver')).toBeNull();
+  });
+});
+
+describe('handing over a turn', () => {
+  it("has the next player place the current player's ball, then take their own turn", () => {
+    const before = play(createGame(3, 0, 5), [0, 0], [1, 1], [2, 2]);
+    const handed = act(before, 'handOver');
+    expect(handed).toMatchObject({ currentPlayerId: 0, moverId: 1 });
+    expect(playMove(handed, { x: 1, y: 1 })).toBeNull();
+
+    const after = play(handed, [4, 4]);
+    expect(after.board.cells[4][4]).toEqual({ owner: 0, count: 1 });
+    expect(after).toMatchObject({ currentPlayerId: 1, moverId: 1 });
+  });
+
+  it('goes past eliminated players, and only happens once a turn', () => {
+    const state = play(midGame(3, 0, 'a1 b1 ..', '.. .. ..', '.. .. c1'), [0, 0], [2, 2]);
+    const handed = act(state, 'handOver');
+    expect(handed.moverId).toBe(2);
+    expect(playAction(handed, 'handOver')).toBeNull();
+    expect(playAction(handed, 'skip')).toBeNull();
+  });
+});
+
 describe('undo', () => {
+  it('takes back a skipped or handed over turn', () => {
+    const before = play(createGame(2, 0, 5), [0, 0], [1, 1]);
+    expect(undo(act(before, 'skip'))).toEqual(before);
+    const handed = act(before, 'handOver');
+    expect(undo(act(handed, { x: 4, y: 4 }))).toEqual(handed);
+    expect(undo(handed)).toEqual(before);
+  });
+
+  it('goes back past an AI that moved for someone', () => {
+    const before = play(createGame(2, 1, 5), [0, 0], [1, 1]);
+    const after = act(before, 'handOver', { x: 4, y: 4 }, { x: 3, y: 3 });
+    expect(undo(after)).toEqual(before);
+  });
+
   it('takes back one move between humans, including its chain reaction', () => {
     const before = play(createGame(2, 0, 5), [0, 0], [1, 0]);
     const after = play(before, [0, 0]);

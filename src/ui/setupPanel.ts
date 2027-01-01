@@ -1,9 +1,10 @@
-import { AI_COUNTS, BOARD_SIZES, PLAYER_COUNTS, TURN_SECONDS } from '../app/settings';
+import { AI_COUNTS, BOARD_SIZES, PLAYER_COUNTS } from '../app/settings';
 import type { GameSettings } from '../app/settings';
 import { MAX_NAME_LENGTH } from '../game/names';
 import { PLAYER_COLORS } from '../theme';
 import { ChoiceGroup, formatBoardSize } from './choiceGroup';
 import { createElement, query } from './dom';
+import { TimerSetting } from './timerSetting';
 import { createToggle } from './toggle';
 
 interface SetupPanelHandlers {
@@ -14,7 +15,7 @@ interface SetupPanelHandlers {
 }
 
 type NumberSetting = 'boardSize' | 'playerCount' | 'aiCount';
-type ToggleSetting = 'amoledMode' | 'tapToConfirm' | 'turnTimer' | 'soundEnabled';
+type ToggleSetting = 'amoledMode' | 'tapToConfirm' | 'soundEnabled';
 
 /** The pre-game menu. */
 export class SetupPanel {
@@ -61,10 +62,15 @@ export class SetupPanel {
     );
     this.nameRows = initial.playerNames.map((name, seat) => this.createNameRow(name, seat));
     query(this.element, '.name-list').append(...this.nameRows.map(({ row }) => row));
+    const timer = new TimerSetting((options) => {
+      Object.assign(this.settings, options);
+      this.handlers.onChange(this.copySettings());
+    });
+    timer.update(initial);
     query(this.element, '.toggles').append(
+      timer.element,
       this.createToggle('AMOLED Black Mode', 'amoledMode'),
       this.createToggle('Tap to Confirm', 'tapToConfirm', 'Accessibility'),
-      this.createToggle(`Turn Timer (${TURN_SECONDS}s)`, 'turnTimer'),
       this.createToggle('Sound Effects', 'soundEnabled'),
     );
     query(this.element, '.start-btn').addEventListener('click', () =>

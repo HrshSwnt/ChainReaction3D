@@ -1,5 +1,5 @@
 import type { HudStatus } from '../app/controller';
-import { getCurrentPlayer, isAlive } from '../game/engine';
+import { getCurrentPlayer, getMover, isAlive } from '../game/engine';
 import { nameSuffix } from '../game/names';
 import type { GameState, Player } from '../game/types';
 import { PLAYER_COLORS } from '../theme';
@@ -19,6 +19,7 @@ export class Hud {
   readonly element: HTMLElement;
   private readonly currentPlayer: HTMLElement;
   private readonly currentName: HTMLElement;
+  private readonly note: HTMLElement;
   private readonly thinking: HTMLElement;
   private readonly countdown: HTMLElement;
   private turnEndsAt: number | null = null;
@@ -36,7 +37,10 @@ export class Hud {
         <div class="hud-top">
           <div class="current-player">
             <span class="player-dot"></span>
-            <span class="player-label" aria-live="polite"></span>
+            <div class="current-text" aria-live="polite">
+              <span class="player-label"></span>
+              <span class="turn-note"></span>
+            </div>
             <span class="ai-thinking" role="img" aria-label="Thinking">
               <span class="thinking-dot"></span>
               <span class="thinking-dot"></span>
@@ -54,6 +58,7 @@ export class Hud {
     `);
     this.currentPlayer = query(this.element, '.current-player');
     this.currentName = query(this.element, '.current-player .player-label');
+    this.note = query(this.element, '.turn-note');
     this.thinking = query(this.element, '.ai-thinking');
     this.countdown = query(this.element, '.countdown');
     this.undoButton = query<HTMLButtonElement>(this.element, '.undo-btn');
@@ -66,14 +71,16 @@ export class Hud {
 
   update(state: GameState, { waiting, canUndo, online, you, away, turnEndsAt }: HudStatus) {
     const current = getCurrentPlayer(state);
-    this.currentPlayer.style.setProperty('--player-color', PLAYER_COLORS[current.id].hex);
+    const mover = getMover(state);
+    this.currentPlayer.style.setProperty('--player-color', PLAYER_COLORS[mover.id].hex);
     const suffix = (player: Player) => {
       if (away.has(player.id)) return ' (Away)';
       return player.id === you ? ' (You)' : nameSuffix(player);
     };
-    setPlayerLabel(this.currentName, current.name, suffix(current));
+    setPlayerLabel(this.currentName, mover.name, suffix(mover));
+    this.showNote(state);
     // Someone who has gone is played by the AI, so their time does not matter.
-    this.setCountdown(away.has(current.id) ? null : turnEndsAt);
+    this.setCountdown(away.has(mover.id) ? null : turnEndsAt);
     this.thinking.hidden = !waiting || !this.countdown.hidden;
     this.undoButton.hidden = online;
     this.undoButton.disabled = !canUndo;
@@ -94,6 +101,23 @@ export class Hud {
         return item;
       }),
     );
+  }
+
+  /** Explains a turn that did not simply pass to the next player. */
+  private showNote(state: GameState) {
+    const current = getCurrentPlayer(state);
+    const last = state.actions.at(-1);
+    let about: Player | null = null;
+    if (state.moverId !== current.id) about = current;
+    else if (last?.action === 'skip') about = state.players[last.moverId];
+
+    this.note.hidden = about === null;
+    if (!about) return;
+    this.note.style.setProperty('--player-color', PLAYER_COLORS[about.id].hex);
+    const name = document.createElement('span');
+    name.className = 'player-name';
+    name.textContent = about.name;
+    this.note.replaceChildren(about === current ? 'Moving for ' : 'Skipped ', name);
   }
 
   private setCountdown(turnEndsAt: number | null) {

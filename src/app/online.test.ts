@@ -7,16 +7,18 @@ import type { RoomErrorReason } from '../net/connection';
 import { RECONNECT_FOR_MS } from '../net/guestRoom';
 import { LATE_MOVE_MS, RETURN_GRACE_MS } from '../net/hostRoom';
 import { PROTOCOL_VERSION } from '../net/protocol';
+import type { RoomOptions } from '../net/protocol';
 import { MemoryTransport } from '../net/testing';
 import { GameController } from './controller';
 import type { HudStatus } from './controller';
 import { OnlinePlay } from './online';
 import type { RoomView } from './online';
-import { AI_THINK_MS, TURN_MS } from './session';
+import { AI_THINK_MS } from './session';
 import { DEFAULT_SETTINGS } from './settings';
 
-const UNTIMED = { boardSize: 5, aiCount: 0, turnTimer: false };
-const TIMED = { ...UNTIMED, turnTimer: true };
+const TURN_MS = 30_000;
+const UNTIMED: RoomOptions = { boardSize: 5, aiCount: 0, turnSeconds: 0, timeUp: 'ai' };
+const TIMED: RoomOptions = { ...UNTIMED, turnSeconds: 30 };
 const LONG_ENOUGH_TO_NOTICE = PING_MS * (MAX_MISSED + 2);
 
 let transport: MemoryTransport;
@@ -90,7 +92,7 @@ class Device {
     return (
       this.screen === 'game' &&
       state?.phase === 'playing' &&
-      state.currentPlayerId === status?.you &&
+      state.moverId === status?.you &&
       !status.waiting
     );
   }
@@ -120,7 +122,7 @@ async function playOn(devices: Device[], random: () => number, until = () => fal
     if (until() || devices.every((device) => device.winner !== null)) return;
     for (const device of devices) {
       if (!device.canMove) continue;
-      const moves = getValidMoves(device.state!.board, device.status!.you!);
+      const moves = getValidMoves(device.state!.board, device.state!.currentPlayerId);
       device.tap(moves[Math.floor(random() * moves.length)]);
     }
     await wait(50);
@@ -251,12 +253,15 @@ describe('playing online', () => {
     await wait(200);
     const [link] = transport.links;
     const forged = [
-      { type: 'move', gameId: 1, index: 1, cell: 0 }, // The host's own cell
-      { type: 'move', gameId: 1, index: 1, cell: 999 },
-      { type: 'move', gameId: 1, index: 7, cell: 3 },
-      { type: 'move', gameId: 9, index: 1, cell: 3 },
-      { type: 'move', gameId: 1, index: 1, cell: '3' },
-      { type: 'move' },
+      { type: 'action', gameId: 1, index: 1, action: 0 }, // The host's own cell
+      { type: 'action', gameId: 1, index: 1, action: 999 },
+      { type: 'action', gameId: 1, index: 7, action: 3 },
+      { type: 'action', gameId: 9, index: 1, action: 3 },
+      { type: 'action', gameId: 1, index: 1, action: '3' },
+      { type: 'action' },
+      { type: 'action', gameId: 1, index: 1, action: 'skip' },
+      { type: 'action', gameId: 1, index: 1, action: 'handOver' },
+      { type: 'action', gameId: 1, index: 1, action: 'win' },
       { type: 'constructor' },
       null,
       'hello',
@@ -294,10 +299,10 @@ describe('playing online', () => {
 describe('turn timer online', () => {
   it('tells everyone whether turns are timed', async () => {
     const { host, guests } = await openRoom(['Ada'], TIMED);
-    expect(guests[0].room!.lobby.turnTimer).toBe(true);
+    expect(guests[0].room!.lobby.turnSeconds).toBe(30);
     host.online.setOptions(UNTIMED);
     await wait(50);
-    expect(guests[0].room!.lobby.turnTimer).toBe(false);
+    expect(guests[0].room!.lobby.turnSeconds).toBe(0);
 
     host.online.start();
     await wait(TURN_MS * 3);
@@ -395,6 +400,111 @@ describe('turn timer online', () => {
     const difference = guests[0].status!.turnEndsAt! - host.status!.turnEndsAt!;
     expect(Math.abs(difference)).toBeLessThan(200);
     expect(guests[0].status!.turnEndsAt! - Date.now()).toBeLessThan(TURN_MS - 8000);
+  });
+});
+
+describe('what happens when time runs out online', () => {
+  /** Everyone places a first ball, ending back on the host's turn. */
+  async function playFirstRound(devices: Device[]) {
+    for (const [i, device] of devices.entries()) {
+      device.tap({ x: i, y: i });
+      await wait(300);
+    }
+  }
+
+  it('skips the turn of whoever is late', async () => {
+    const { host, guests, devices } = await openRoom(['Ada'], { ...TIMED, timeUp: 'skip' });
+    host.online.start();
+    await wait(100);
+    await playFirstRound(devices);
+    await wait(TURN_MS);
+    for (const device of devices) expect(device.state!.moverId).toBe(1);
+    await wait(TURN_MS + 100);
+    for (const device of devices) expect(device.state!.moverId).toBe(0);
+    expect(moveCount(host)).toBe(2);
+    expect(guests[0].board).toEqual(host.board);
+  });
+
+  it('lets the next player move for whoever is late, on either side', async () => {
+    const { host, guests, devices } = await openRoom(['Ada'], { ...TIMED, timeUp: 'next' });
+    host.online.start();
+    await wait(100);
+    await playFirstRound(devices);
+
+    await wait(TURN_MS);
+    expect(host.canMove).toBe(false);
+    expect(guests[0].canMove).toBe(true);
+    guests[0].tap({ x: 3, y: 0 });
+    await wait(300);
+    for (const { state } of devices) {
+      expect(state!.board.cells[0][3]).toEqual({ owner: 0, count: 1 });
+      expect(state).toMatchObject({ currentPlayerId: 1, moverId: 1 });
+    }
+
+    await wait(TURN_MS + 100);
+    expect(guests[0].canMove).toBe(false);
+    host.tap({ x: 4, y: 0 });
+    await wait(300);
+    for (const { state } of devices) {
+      expect(state!.board.cells[0][4]).toEqual({ owner: 1, count: 1 });
+      expect(state).toMatchObject({ currentPlayerId: 0, moverId: 0 });
+    }
+  });
+
+  it.each(['skip', 'next'] as const)('applies "%s" to a device that falls behind', async (timeUp) => {
+    const { host, guests, devices } = await openRoom(['Ada'], { ...TIMED, timeUp });
+    host.online.start();
+    await wait(100);
+    await playFirstRound(devices);
+    guests[0].animationMs = LATE_MOVE_MS * 2;
+    host.tap({ x: 0, y: 1 });
+    await wait(TURN_MS + LATE_MOVE_MS + 500);
+    expect(host.state!.actions.at(-1)!.action).toBe(timeUp === 'skip' ? 'skip' : 'handOver');
+    expect(guests[0].state!.actions).toEqual(host.state!.actions);
+    expect(host.canMove).toBe(true);
+    expect(guests[0]).toMatchObject({ canMove: false, reconnecting: false });
+  });
+
+  it('returns a guest to a handed over turn', async () => {
+    const { host, guests, devices } = await openRoom(['Ada'], { ...TIMED, timeUp: 'next' });
+    host.online.start();
+    await wait(100);
+    await playFirstRound(devices);
+    await wait(TURN_MS);
+    transport.links[0].peer.close();
+    transport.links[0].onClose!();
+    await wait(4000);
+    expect(guests[0]).toMatchObject({ canMove: true, state: { currentPlayerId: 0, moverId: 1 } });
+    guests[0].tap({ x: 3, y: 0 });
+    await wait(300);
+    expect(guests[0].board).toEqual(host.board);
+    expect(moveCount(host)).toBe(3);
+  });
+
+  it.each(['skip', 'next'] as const)('keeps boards the same for a whole "%s" game', async (timeUp) => {
+    const { host, devices } = await openRoom(['Ada', 'Joe'], {
+      ...TIMED,
+      turnSeconds: 15,
+      aiCount: 1,
+      timeUp,
+    });
+    const random = seededRandom(12);
+    host.online.start();
+    let late = 0;
+    while (devices.some((device) => device.winner === null)) {
+      // Every few moves, everyone stops for long enough to miss a turn.
+      const target = moveCount(host) + 4;
+      await playOn(devices, random, () => moveCount(host) >= target);
+      await wait(16_000);
+      late++;
+    }
+    const kinds = host.state!.actions.map(({ action }) => action);
+    expect(kinds).toContain(timeUp === 'skip' ? 'skip' : 'handOver');
+    expect(late).toBeGreaterThan(2);
+    for (const device of devices) {
+      expect(device.state!.actions).toEqual(host.state!.actions);
+      expect(device.winner).toBe(host.winner);
+    }
   });
 });
 

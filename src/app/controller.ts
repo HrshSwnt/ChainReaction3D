@@ -1,7 +1,7 @@
-import { chooseMove } from '../game/ai';
-import { createGame, getCurrentPlayer, isLegalMove, playMove, undo } from '../game/engine';
+import { createGame, getMover, isLegalMove, playAction, undo } from '../game/engine';
 import { displayName } from '../game/names';
-import type { Board, GameState, MoveResult, Position, Wave } from '../game/types';
+import { chooseTimeUpAction } from '../game/timeUp';
+import type { Action, Board, GameState, MoveResult, Position, Wave } from '../game/types';
 import { createLocalSession } from './session';
 import type { GameSession } from './session';
 import type { GameSettings } from './settings';
@@ -19,13 +19,13 @@ export interface BoardView {
 }
 
 export interface HudStatus {
-  /** Whether the current player is an AI or someone on another device. */
+  /** Whether the move is up to an AI or someone on another device. */
   waiting: boolean;
   canUndo: boolean;
   online: boolean;
   you: number | null;
   away: ReadonlySet<number>;
-  /** When the current player's time runs out, or null if it is not limited. */
+  /** When the time to move runs out, or null if it is not limited. */
   turnEndsAt: number | null;
 }
 
@@ -48,7 +48,7 @@ export interface GameAudio {
 /** Runs a game: whose turn it is, when input is accepted, and what is shown. */
 export class GameController {
   private state: GameState | null = null;
-  private session: GameSession = createLocalSession(false);
+  private session: GameSession = createLocalSession(0, 'ai');
   /** True while a move is animating or someone else's move is awaited. */
   private busy = false;
   private waiting = false;
@@ -77,9 +77,9 @@ export class GameController {
   /** Starts a game shared on this device. */
   startGame(settings: GameSettings) {
     this.applySettings(settings);
-    const { playerCount, aiCount, boardSize, playerNames, turnTimer } = settings;
+    const { playerCount, aiCount, boardSize, playerNames, turnSeconds, timeUp } = settings;
     const state = createGame(playerCount, aiCount, boardSize, playerNames);
-    this.play(state, createLocalSession(turnTimer));
+    this.play(state, createLocalSession(turnSeconds, timeUp));
   }
 
   /** Shows a game, which may already be under way, and plays it from there. */
@@ -157,7 +157,7 @@ export class GameController {
   }
 
   private startClock(state: GameState) {
-    this.clock.start(getCurrentPlayer(state).isAI ? null : this.session.startTurn(state));
+    this.clock.start(getMover(state).isAI ? null : this.session.startTurn(state));
   }
 
   /** Online, other people are waiting, so looking away does not stop the clock. */
@@ -168,8 +168,7 @@ export class GameController {
   private handleTimeUp() {
     // Someone on another device is timed there. Here, the clock is only for show.
     if (!this.state || this.busy || !this.session.isLocalTurn(this.state)) return;
-    const move = chooseMove(this.state);
-    if (move) void this.takeTurns(this.state, move);
+    void this.takeTurns(this.state, chooseTimeUpAction(this.state, this.session.timeUp));
   }
 
   private canTap(position: Position): boolean {
@@ -181,8 +180,8 @@ export class GameController {
     );
   }
 
-  /** Plays `localMove` if given, then every turn up to the next local one. */
-  private async takeTurns(state: GameState, localMove?: Position) {
+  /** Plays `localAction` if given, then every turn up to the next local one. */
+  private async takeTurns(state: GameState, localAction?: Action) {
     const { signal } = this.game;
     const { session } = this;
 
@@ -190,31 +189,33 @@ export class GameController {
     this.select(null);
     this.view.setHoverCell(null);
 
-    let move = localMove ?? null;
+    let action = localAction ?? null;
     while (state.phase === 'playing') {
-      if (!move) {
+      if (!action) {
         this.startClock(state);
         if (session.isLocalTurn(state)) break;
         this.waiting = true;
         this.refreshHud();
-        move = await session.nextMove(state, signal);
+        action = await session.nextAction(state, signal);
         if (signal.aborted) return;
         this.waiting = false;
       }
 
-      const result = playMove(state, move);
-      if (!result) throw new Error(`Illegal move by player ${state.currentPlayerId}`);
-      move = null;
+      const result = playAction(state, action);
+      if (!result) throw new Error(`Illegal action by player ${state.moverId}`);
 
       this.clock.stop();
-      session.movePlayed(result);
-      this.refreshHud();
-      this.audio.playPlace();
-      await this.view.animateMove(result, (wave) => {
-        this.audio.playExplosion();
-        if (wave.captured) this.audio.playCapture();
-      });
-      if (signal.aborted) return;
+      session.actionPlayed(action, state, result.state);
+      action = null;
+      if (result.move) {
+        this.refreshHud();
+        this.audio.playPlace();
+        await this.view.animateMove(result.move, (wave) => {
+          this.audio.playExplosion();
+          if (wave.captured) this.audio.playCapture();
+        });
+        if (signal.aborted) return;
+      }
       this.state = state = result.state;
     }
 

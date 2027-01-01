@@ -12,6 +12,7 @@ src/
 │   ├── reaction.ts       # Chain reactions, resolved in waves
 │   ├── engine.ts         # Turns, elimination, winning, undo
 │   ├── ai.ts             # Move choice
+│   ├── timeUp.ts         # What happens when time runs out
 │   ├── names.ts          # Random names and the "(AI)" label
 │   └── testing.ts        # Board notation and seeded random for tests
 ├── app/
@@ -19,7 +20,7 @@ src/
 │   ├── session.ts        # Where moves come from: this device, the AI or the network
 │   ├── online.ts         # Entering rooms, starting games in them, leaving
 │   ├── turnClock.ts      # Countdown for one turn
-│   └── settings.ts       # Options, their defaults and the turn length
+│   └── settings.ts       # Options, and their defaults
 ├── net/                  # Online play. No DOM
 │   ├── hostRoom.ts       # Host's side: seats, checking and passing on moves
 │   ├── guestRoom.ts      # Guest's side: following the host, reconnecting
@@ -41,6 +42,7 @@ src/
 │   ├── onlinePanel.ts    # Online menu and room
 │   ├── choiceGroup.ts    # Row of buttons with one selected
 │   ├── toggle.ts         # On/off switch
+│   ├── timerSetting.ts   # Turn length and time-out choices
 │   ├── hud.ts
 │   ├── gameOverPanel.ts
 │   ├── dom.ts            # Small DOM helpers
@@ -54,7 +56,7 @@ Tests sit next to the code they cover, as `*.test.ts`.
 ## How a Move Flows
 
 1. `boardInput` turns a tap into a cell and calls `GameController.tapCell`.
-2. The controller calls `playMove`, which returns the next `GameState` and the list of
+2. The controller calls `playAction`, which returns the next `GameState` and the list of
    explosion waves. The previous state is never modified.
 3. `BallLayer.animateMove` plays the waves, moving the existing meshes from cell to cell.
 4. When it finishes, the controller adopts the new state and continues with any AI turns.
@@ -65,25 +67,26 @@ The controller knows the board, UI and audio only through the `BoardView`, `Game
 Starting or leaving a game aborts the previous one's `AbortSignal`. Anything still waiting on
 an animation or someone's move checks it afterwards and stops.
 
-The controller starts a `TurnClock` for each person's turn and plays the AI's choice if it runs
-out. The session decides how long the turn is. AI turns are not timed.
+The controller starts a `TurnClock` whenever a person has to move, and plays the result of
+`chooseTimeUpAction` if it runs out. The session decides how long they get. AI players are not
+timed.
 
 ## Online Play
 
 The host's browser is the referee. Every guest connects to the host, not to each other.
 
-- Moves are deterministic, so only moves are sent and every device works out the same board.
+- Actions are deterministic, so only actions are sent and every device works out the same board.
 - A guest's own move shows at once and goes to the host, which checks it is legal and that
   guest's turn before passing it on. If it does not fit, the host sends that guest the whole
   game again.
-- Each device times its own player and moves for them when time runs out. If the host hears
-  nothing for another 5 seconds (`LATE_MOVE_MS`), it moves for that guest and sends them the
-  game again. Everyone else's countdown is only for show.
+- Each device times its own player and acts when time runs out. If the host hears nothing for
+  another 5 seconds (`LATE_MOVE_MS`), it acts for that guest and sends them the game again.
+  Everyone else's countdown is only for show.
 - AI players' moves are chosen by the host, because the AI breaks ties at random.
 - Both sides ping every 3 seconds. After about 15 seconds of silence a connection counts as
   lost, and the guest keeps trying to return for a minute.
 - A guest's seat is tied to a secret kept in their browser tab, so reloading and joining the
-  same room again returns them to it. They are sent the moves so far and replay them.
+  same room again returns them to it. They are sent everything so far and replay it.
 - `GameSession` hides all this from the controller, which only asks for the next move.
 
 Increase `PROTOCOL_VERSION` in `src/net/protocol.ts` when changing messages **or game rules**.
@@ -127,6 +130,11 @@ so its final position may show cells above their limit. During play, no cell at 
 
 ### Turns and Winning
 - A player with no balls is out, once they have had their first turn. Their turns are skipped.
+- A turn can also be skipped or handed over to the next player. After a hand-over, `moverId` is
+  whoever chooses the cell and `currentPlayerId` is still whose ball it is. Everything that asks
+  "who are we waiting for?" should use `moverId`.
+- `actions` records all of this and can be replayed. `moves` lists only the balls placed.
+- A first turn cannot be skipped, because a player with no balls could never be knocked out.
 - The last player left wins. Draws cannot happen, because balls never leave the board.
 
 ## Customizing

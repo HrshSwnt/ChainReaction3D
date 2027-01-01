@@ -1,17 +1,22 @@
-import { TURN_MS } from '../app/session';
-import { BOARD_SIZES } from '../app/settings';
-import { MAX_PLAYERS, MIN_PLAYERS, createGame, playMove } from '../game/engine';
+import { BOARD_SIZES, TURN_LENGTHS } from '../app/settings';
+import { MAX_PLAYERS, MIN_PLAYERS, createGame, playAction } from '../game/engine';
 import { MAX_NAME_LENGTH } from '../game/names';
-import type { GameState, Position } from '../game/types';
+import { TIME_UP_RULES } from '../game/timeUp';
+import type { TimeUpRule } from '../game/timeUp';
+import type { Action, GameState } from '../game/types';
 
 /** Increase when a change would stop older pages from playing with newer ones. */
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
+
+/** An action as sent. Cells are numbered y * boardSize + x. */
+export type WireAction = number | 'skip' | 'handOver';
 
 /** What the host chooses for the next game. */
 export interface RoomOptions {
   boardSize: number;
   aiCount: number;
-  turnTimer: boolean;
+  turnSeconds: number;
+  timeUp: TimeUpRule;
 }
 
 export interface Lobby extends RoomOptions {
@@ -23,19 +28,16 @@ export interface Lobby extends RoomOptions {
   inGame: boolean;
 }
 
-/** A whole game so far. Moves are deterministic, so replaying them gives the board. */
-export interface GameSnapshot {
+/** A whole game so far. Actions are deterministic, so replaying them gives the board. */
+export interface GameSnapshot extends RoomOptions {
   /** Tells apart messages from different games in the same room. */
   gameId: number;
   you: number;
-  boardSize: number;
-  aiCount: number;
   names: string[];
-  /** Each move as a cell number: y * boardSize + x. */
-  moves: number[];
+  actions: WireAction[];
   away: number[];
-  /** How long the current player has left, or null if turns are not timed. */
-  turnMsLeft: number | null;
+  /** How much of the current turn is left. Means nothing if turns are not timed. */
+  turnMsLeft: number;
 }
 
 export type RejectReason = 'full' | 'started' | 'version' | 'replaced';
@@ -43,22 +45,23 @@ export type RejectReason = 'full' | 'started' | 'version' | 'replaced';
 export type GuestMessage =
   /** `token` is a secret that lets the same guest reclaim their seat. */
   | { type: 'hello'; version: number; name: string; token: string }
-  | { type: 'move'; gameId: number; index: number; cell: number }
+  | { type: 'action'; gameId: number; index: number; action: WireAction }
   | { type: 'leave' };
 
 export type HostMessage =
   | { type: 'lobby'; lobby: Lobby }
   | { type: 'game'; game: GameSnapshot }
-  | { type: 'move'; gameId: number; index: number; cell: number }
+  | { type: 'action'; gameId: number; index: number; action: WireAction }
   | { type: 'away'; players: number[] }
   | { type: 'rejected'; reason: RejectReason }
   | { type: 'closed' };
 
-export const toCellNumber = ({ x, y }: Position, boardSize: number) => y * boardSize + x;
-export const fromCellNumber = (cell: number, boardSize: number): Position => ({
-  x: cell % boardSize,
-  y: Math.floor(cell / boardSize),
-});
+export const toWire = (action: Action, boardSize: number): WireAction =>
+  typeof action === 'object' ? action.y * boardSize + action.x : action;
+export const fromWire = (action: WireAction, boardSize: number): Action =>
+  typeof action === 'number'
+    ? { x: action % boardSize, y: Math.floor(action / boardSize) }
+    : action;
 
 /** Trims a name to what the game allows, or returns `fallback` if nothing is left. */
 export function cleanName(name: string, fallback: string): string {
@@ -70,11 +73,11 @@ export function restoreGame({
   names,
   aiCount,
   boardSize,
-  moves,
-}: Pick<GameSnapshot, 'names' | 'aiCount' | 'boardSize' | 'moves'>): GameState | null {
+  actions,
+}: Pick<GameSnapshot, 'names' | 'aiCount' | 'boardSize' | 'actions'>): GameState | null {
   let state = createGame(names.length, aiCount, boardSize, names);
-  for (const cell of moves) {
-    const result = playMove(state, fromCellNumber(cell, boardSize));
+  for (const action of actions) {
+    const result = playAction(state, fromWire(action, boardSize));
     if (!result) return null;
     state = result.state;
   }
@@ -92,8 +95,8 @@ export function parseGuestMessage(data: unknown): GuestMessage | null {
       const isValid = isCount(version) && isString(name, 100) && isString(token, 100) && token;
       return isValid ? { type: 'hello', version, name, token } : null;
     }
-    case 'move':
-      return parseMove(data);
+    case 'action':
+      return parseAction(data);
     case 'leave':
       return { type: 'leave' };
     default:
@@ -112,8 +115,8 @@ export function parseHostMessage(data: unknown): HostMessage | null {
       const game = parseSnapshot(data.game);
       return game && { type: 'game', game };
     }
-    case 'move':
-      return parseMove(data);
+    case 'action':
+      return parseAction(data);
     case 'away':
       return isSeatList(data.players) ? { type: 'away', players: data.players } : null;
     case 'rejected': {
@@ -129,32 +132,39 @@ export function parseHostMessage(data: unknown): HostMessage | null {
   }
 }
 
-function parseMove(data: Record<string, unknown>) {
-  const { gameId, index, cell } = data;
-  if (!isCount(gameId) || !isCount(index) || !isCount(cell)) return null;
-  return { type: 'move' as const, gameId, index, cell };
+function parseAction(data: Record<string, unknown>) {
+  const { gameId, index, action } = data;
+  if (!isCount(gameId) || !isCount(index) || !isWireAction(action)) return null;
+  return { type: 'action' as const, gameId, index, action };
+}
+
+function parseOptions(data: Record<string, unknown>): RoomOptions | null {
+  const { boardSize, aiCount, turnSeconds, timeUp } = data;
+  if (!isOneOf(BOARD_SIZES, boardSize) || !isCount(aiCount)) return null;
+  if (!isOneOf(TURN_LENGTHS, turnSeconds) || !isOneOf(TIME_UP_RULES, timeUp)) return null;
+  return { boardSize, aiCount, turnSeconds, timeUp };
 }
 
 function parseLobby(data: unknown): Lobby | null {
   if (!isRecord(data)) return null;
-  const { players, you, boardSize, aiCount, turnTimer, inGame } = data;
+  const { players, you, inGame } = data;
+  const options = parseOptions(data);
+  if (!options || typeof inGame !== 'boolean') return null;
   if (!isNameList(players) || !isCount(you) || you >= players.length) return null;
-  if (!isBoardSize(boardSize) || !isCount(aiCount)) return null;
-  if (typeof turnTimer !== 'boolean' || typeof inGame !== 'boolean') return null;
-  if (players.length + aiCount > MAX_PLAYERS) return null;
-  return { players, you, boardSize, aiCount, turnTimer, inGame };
+  if (players.length + options.aiCount > MAX_PLAYERS) return null;
+  return { ...options, players, you, inGame };
 }
 
 function parseSnapshot(data: unknown): GameSnapshot | null {
   if (!isRecord(data)) return null;
-  const { gameId, you, boardSize, aiCount, names, moves, away, turnMsLeft } = data;
+  const { gameId, you, names, actions, away, turnMsLeft } = data;
+  const options = parseOptions(data);
+  if (!options || !isCount(gameId) || !isCount(you)) return null;
   if (!isNameList(names) || names.length < MIN_PLAYERS) return null;
-  if (!isCount(gameId) || !isCount(aiCount) || !isCount(you)) return null;
-  if (you >= names.length - aiCount) return null;
-  if (!isBoardSize(boardSize) || !isSeatList(away)) return null;
-  if (!Array.isArray(moves) || !moves.every(isCount)) return null;
-  if (turnMsLeft !== null && !(isCount(turnMsLeft) && turnMsLeft <= TURN_MS)) return null;
-  return { gameId, you, boardSize, aiCount, names, moves, away, turnMsLeft };
+  if (you >= names.length - options.aiCount || !isSeatList(away)) return null;
+  if (!Array.isArray(actions) || !actions.every(isWireAction)) return null;
+  if (!isCount(turnMsLeft) || turnMsLeft > options.turnSeconds * 1000) return null;
+  return { ...options, gameId, you, names, actions, away, turnMsLeft };
 }
 
 function isRecord(data: unknown): data is Record<string, unknown> {
@@ -169,8 +179,12 @@ function isString(value: unknown, maxLength: number): value is string {
   return typeof value === 'string' && value.length <= maxLength;
 }
 
-function isBoardSize(value: unknown): value is number {
-  return BOARD_SIZES.includes(value as number);
+function isOneOf<T>(known: readonly T[], value: unknown): value is T {
+  return known.includes(value as T);
+}
+
+function isWireAction(value: unknown): value is WireAction {
+  return isCount(value) || value === 'skip' || value === 'handOver';
 }
 
 function isNameList(value: unknown): value is string[] {

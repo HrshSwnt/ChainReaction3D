@@ -1,6 +1,6 @@
 import { canPlace, cloneBoard, countBalls, createBoard } from './board';
 import { placeAndReact } from './reaction';
-import type { GameState, MoveResult, Player, Position } from './types';
+import type { Action, ActionResult, GameState, MoveResult, Player, Position } from './types';
 
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 6;
@@ -32,8 +32,10 @@ export function createGame(
     board: createBoard(boardSize),
     players,
     currentPlayerId: 0,
+    moverId: 0,
     phase: 'playing',
     moves: [],
+    actions: [],
     winnerId: null,
   };
 }
@@ -42,14 +44,22 @@ export function getCurrentPlayer(state: GameState): Player {
   return state.players[state.currentPlayerId];
 }
 
+/** Whoever decides the current move, who may be standing in for the current player. */
+export function getMover(state: GameState): Player {
+  return state.players[state.moverId];
+}
+
 export function isLegalMove(state: GameState, position: Position): boolean {
   return state.phase === 'playing' && canPlace(state.board, position, state.currentPlayerId);
 }
 
 /** A player is out once they have had a turn and own no balls. */
 export function isAlive(state: GameState, playerId: number): boolean {
-  const hasMoved = state.moves.some((move) => move.playerId === playerId);
-  return !hasMoved || countBalls(state.board, playerId) > 0;
+  return !hasMoved(state, playerId) || countBalls(state.board, playerId) > 0;
+}
+
+export function hasMoved(state: GameState, playerId: number): boolean {
+  return state.moves.some((move) => move.playerId === playerId);
 }
 
 /** Plays the current player's move without mutating `state`. Returns null if it is illegal. */
@@ -59,7 +69,12 @@ export function playMove(state: GameState, { x, y }: Position): MoveResult | nul
   const move = { x, y, playerId: state.currentPlayerId };
   const board = cloneBoard(state.board);
   const waves = placeAndReact(board, move, move.playerId);
-  const next: GameState = { ...state, board, moves: [...state.moves, move] };
+  const next: GameState = {
+    ...state,
+    board,
+    moves: [...state.moves, move],
+    actions: logAction(state, { x, y }),
+  };
 
   const alive = next.players.filter((player) => isAlive(next, player.id));
   if (alive.length === 1) {
@@ -67,9 +82,30 @@ export function playMove(state: GameState, { x, y }: Position): MoveResult | nul
     next.winnerId = alive[0].id;
   } else {
     next.currentPlayerId = nextAlivePlayer(next);
+    next.moverId = next.currentPlayerId;
   }
 
   return { move, waves, state: next };
+}
+
+/** Plays any kind of action without mutating `state`. Returns null if it is not allowed. */
+export function playAction(state: GameState, action: Action): ActionResult | null {
+  if (typeof action === 'object') {
+    const move = playMove(state, action);
+    return move && { move, state: move.state };
+  }
+
+  const isOwnTurn = state.phase === 'playing' && state.moverId === state.currentPlayerId;
+  if (!isOwnTurn) return null;
+  const actions = logAction(state, action);
+  const nextId = nextAlivePlayer(state);
+  if (action === 'handOver') return { move: null, state: { ...state, actions, moverId: nextId } };
+  if (!hasMoved(state, state.currentPlayerId)) return null;
+  return { move: null, state: { ...state, actions, currentPlayerId: nextId, moverId: nextId } };
+}
+
+function logAction({ actions, moverId }: GameState, action: Action) {
+  return [...actions, { action, moverId }];
 }
 
 function nextAlivePlayer(state: GameState): number {
@@ -81,28 +117,33 @@ function nextAlivePlayer(state: GameState): number {
 }
 
 export function canUndo(state: GameState): boolean {
-  return lastHumanMoveIndex(state) >= 0;
+  return lastHumanActionIndex(state) >= 0;
 }
 
 /**
- * Returns to just before the most recent human move, also taking back any AI
- * replies to it. Stopping on an AI's turn would only have it move again.
+ * Returns to just before the last thing a human did, or that was done because they
+ * ran out of time. This also takes back any AI replies to it, because stopping on an
+ * AI's turn would only have it move again.
  */
 export function undo(state: GameState): GameState {
-  const index = lastHumanMoveIndex(state);
+  const index = lastHumanActionIndex(state);
   if (index < 0) return state;
 
   const start: GameState = {
     ...state,
     board: createBoard(state.board.size),
     currentPlayerId: 0,
+    moverId: 0,
     phase: 'playing',
     moves: [],
+    actions: [],
     winnerId: null,
   };
-  return state.moves.slice(0, index).reduce((current, move) => playMove(current, move)!.state, start);
+  return state.actions
+    .slice(0, index)
+    .reduce((current, { action }) => playAction(current, action)!.state, start);
 }
 
-function lastHumanMoveIndex(state: GameState): number {
-  return state.moves.findLastIndex((move) => !state.players[move.playerId].isAI);
+function lastHumanActionIndex(state: GameState): number {
+  return state.actions.findLastIndex(({ moverId }) => !state.players[moverId].isAI);
 }

@@ -1,26 +1,35 @@
-import { AI_THINK_MS, TURN_MS, thinkAndChoose } from '../app/session';
+import { AI_THINK_MS, thinkAndChoose } from '../app/session';
 import type { GameSession } from '../app/session';
 import { chooseMove } from '../game/ai';
-import { MAX_PLAYERS, MIN_PLAYERS, getCurrentPlayer, isLegalMove } from '../game/engine';
+import { MAX_PLAYERS, MIN_PLAYERS, getMover, playAction } from '../game/engine';
 import { MAX_NAME_LENGTH, generateNames } from '../game/names';
-import type { GameState, MoveResult, Position } from '../game/types';
+import { chooseTimeUpAction } from '../game/timeUp';
+import type { TimeUpRule } from '../game/timeUp';
+import type { Action, GameState } from '../game/types';
 import { keepAlive } from './connection';
 import type { Connection } from './connection';
 import {
   PROTOCOL_VERSION,
   cleanName,
-  fromCellNumber,
+  fromWire,
   parseGuestMessage,
   restoreGame,
-  toCellNumber,
+  toWire,
 } from './protocol';
-import type { GameSnapshot, HostMessage, Lobby, RejectReason, RoomOptions } from './protocol';
+import type {
+  GameSnapshot,
+  HostMessage,
+  Lobby,
+  RejectReason,
+  RoomOptions,
+  WireAction,
+} from './protocol';
 
 /** How long a disconnected player has to return before the AI plays for them. */
 export const RETURN_GRACE_MS = 20_000;
 /**
- * A guest's own device moves for them when their time is up. This is how much longer
- * to wait for that move, in case their device is behind or has stopped responding.
+ * A guest's own device acts when their time is up. This is how much longer to wait
+ * to hear from it, in case their device is behind or has stopped responding.
  */
 export const LATE_MOVE_MS = 5000;
 /** How long a new connection has to introduce itself. */
@@ -35,13 +44,12 @@ interface Guest {
   connection: Connection | null;
   /** When the AI may play for them; only meaningful while disconnected. */
   aiTakesOverAt: number;
-  /** The last move they sent, held until the game gets to it. */
-  move: { index: number; cell: number } | null;
+  /** The last action they sent, held until the game gets to it. */
+  sent: { index: number; action: WireAction } | null;
 }
 
 interface RunningGame {
   snapshot: Omit<GameSnapshot, 'you' | 'away' | 'turnMsLeft'>;
-  turnTimer: boolean;
   /** When the current turn ends, or null if it is not timed or has yet to begin. */
   turnEndsAt: number | null;
   /** Guests by seat. Seat 0 is the host, so the first guest is at index 1. */
@@ -50,7 +58,7 @@ interface RunningGame {
   away: Set<number>;
   /** Re-examines whether the awaited player can move now. */
   recheck: (() => void) | null;
-  /** A connected guest the AI just moved for, whose device does not know that yet. */
+  /** A connected guest who was just too late, whose device does not know that yet. */
   overruled: Guest | null;
 }
 
@@ -113,18 +121,15 @@ export class HostRoom {
   start(): { state: GameState; session: GameSession } {
     if (!this.canStart) throw new Error('Not ready to start');
     const names = this.lobby.players;
-    const { boardSize, aiCount, turnTimer } = this.options;
-    const ais = pickAINames(aiCount, names);
+    const ais = pickAINames(this.options.aiCount, names);
     const snapshot = {
+      ...this.options,
       gameId: ++this.lastGameId,
-      boardSize,
-      aiCount,
       names: [...names, ...ais],
-      moves: [],
+      actions: [],
     };
     const game: RunningGame = {
       snapshot,
-      turnTimer,
       turnEndsAt: null,
       seats: [null, ...this.guests],
       away: new Set(),
@@ -133,7 +138,7 @@ export class HostRoom {
     };
     this.game = game;
     this.guests.forEach((guest) => {
-      guest.move = null;
+      guest.sent = null;
       this.sendGame(guest, game);
     });
     const state = restoreGame(snapshot)!;
@@ -153,73 +158,78 @@ export class HostRoom {
   }
 
   private createSession(game: RunningGame): GameSession {
+    const { turnSeconds, timeUp } = game.snapshot;
     return {
       online: true,
       you: HOST_SEAT,
       away: game.away,
-      startTurn: () => (game.turnEndsAt = game.turnTimer ? Date.now() + TURN_MS : null),
-      isLocalTurn: (state) => state.currentPlayerId === HOST_SEAT,
-      nextMove: (state, signal) =>
-        getCurrentPlayer(state).isAI
-          ? thinkAndChoose(state)
-          : this.waitForGuest(game, state, signal),
+      timeUp,
+      startTurn: () => (game.turnEndsAt = turnSeconds ? Date.now() + turnSeconds * 1000 : null),
+      isLocalTurn: (state) => state.moverId === HOST_SEAT,
+      nextAction: (state, signal) =>
+        getMover(state).isAI ? thinkAndChoose(state) : this.waitForGuest(game, state, signal),
       canUndo: () => false,
-      movePlayed: (result) => this.recordMove(game, result),
+      actionPlayed: (action, _before, after) => this.recordAction(game, action, after),
     };
   }
 
-  private waitForGuest(game: RunningGame, state: GameState, signal: AbortSignal): Promise<Position> {
-    const guest = game.seats[state.currentPlayerId]!;
+  private waitForGuest(game: RunningGame, state: GameState, signal: AbortSignal): Promise<Action> {
+    const guest = game.seats[state.moverId]!;
+    const { timeUp } = game.snapshot;
     return new Promise((resolve) => {
       let takeover: ReturnType<typeof setTimeout> | undefined;
-      const finish = (move: Position) => {
+      const finish = (action: Action) => {
         clearTimeout(takeover);
         game.recheck = null;
-        resolve(move);
+        resolve(action);
       };
       game.recheck = () => {
         clearTimeout(takeover);
-        const { move } = guest;
-        guest.move = null;
-        if (move?.index === state.moves.length) {
-          const position = fromCellNumber(move.cell, state.board.size);
-          if (isLegalMove(state, position)) {
-            finish(position);
+        const { sent } = guest;
+        guest.sent = null;
+        if (sent?.index === state.actions.length) {
+          const action = fromWire(sent.action, state.board.size);
+          if (isAllowed(state, action, timeUp)) {
+            finish(action);
             return;
           }
         }
-        // They made a move that does not fit the game, so their board is out of step.
-        if (move) this.sendGame(guest, game);
-        const waits: number[] = [];
-        if (game.turnEndsAt !== null) waits.push(game.turnEndsAt + LATE_MOVE_MS - Date.now());
-        if (!guest.connection) {
-          waits.push(Math.max(AI_THINK_MS, guest.aiTakesOverAt - Date.now()));
+        // What they did does not fit the game, so their board is out of step.
+        if (sent) this.sendGame(guest, game);
+
+        const { turnEndsAt } = game;
+        const lateIn = turnEndsAt === null ? Infinity : turnEndsAt + LATE_MOVE_MS - Date.now();
+        const goneIn = guest.connection
+          ? Infinity
+          : Math.max(AI_THINK_MS, guest.aiTakesOverAt - Date.now());
+        if (lateIn < goneIn) {
+          takeover = setTimeout(() => {
+            if (guest.connection) game.overruled = guest;
+            finish(chooseTimeUpAction(state, timeUp));
+          }, lateIn);
+        } else if (goneIn < Infinity) {
+          takeover = setTimeout(() => finish(chooseMove(state)!), goneIn);
         }
-        if (!waits.length) return;
-        takeover = setTimeout(() => {
-          if (guest.connection) game.overruled = guest;
-          finish(chooseMove(state)!);
-        }, Math.min(...waits));
       };
       signal.addEventListener('abort', () => clearTimeout(takeover), { once: true });
       game.recheck();
     });
   }
 
-  private recordMove(game: RunningGame, { move, state }: MoveResult) {
+  private recordAction(game: RunningGame, played: Action, after: GameState) {
     if (this.game !== game) return;
-    const { snapshot } = game;
-    const cell = toCellNumber(move, snapshot.boardSize);
-    const index = snapshot.moves.length;
-    snapshot.moves.push(cell);
+    const { gameId, boardSize, actions } = game.snapshot;
+    const action = toWire(played, boardSize);
+    const index = actions.length;
+    actions.push(action);
     game.turnEndsAt = null;
     for (const guest of this.guests) {
       // Their device still shows it as their turn, so it needs the whole game again.
       if (guest === game.overruled) this.sendGame(guest, game);
-      else guest.connection?.send({ type: 'move', gameId: snapshot.gameId, index, cell });
+      else guest.connection?.send({ type: 'action', gameId, index, action });
     }
     game.overruled = null;
-    if (state.phase === 'gameover') this.finishGame();
+    if (after.phase === 'gameover') this.finishGame();
   }
 
   /** Reopens the room. Anyone who never came back loses their place. */
@@ -246,7 +256,7 @@ export class HostRoom {
         name: this.uniqueName(cleanName(name, 'Guest')),
         connection,
         aiTakesOverAt: 0,
-        move: null,
+        sent: null,
       };
       this.guests.push(guest);
       this.options = this.fitOptions(this.options);
@@ -267,18 +277,18 @@ export class HostRoom {
     if (message?.type === 'leave') {
       guest.connection?.close();
       this.handleDisconnect(guest, 0);
-    } else if (message?.type === 'move' && message.gameId === this.game?.snapshot.gameId) {
-      // Too late: the AI has made this move, and the guest has been sent the result.
-      if (message.index < this.game.snapshot.moves.length) return;
-      guest.move = message;
-      // If the game is not waiting for this guest yet, their move keeps until it is.
+    } else if (message?.type === 'action' && message.gameId === this.game?.snapshot.gameId) {
+      // Too late: this has been settled, and the guest has been sent the result.
+      if (message.index < this.game.snapshot.actions.length) return;
+      guest.sent = message;
+      // If the game is not waiting for this guest yet, this keeps until it is.
       this.game.recheck?.();
     }
   }
 
   private handleDisconnect(guest: Guest, graceMs: number) {
     guest.connection = null;
-    guest.move = null;
+    guest.sent = null;
     guest.aiTakesOverAt = Date.now() + graceMs;
     if (this.game) {
       this.updateAway(this.game);
@@ -308,9 +318,8 @@ export class HostRoom {
 
   /** Leaves room for everyone who is here. */
   private fitOptions(options: RoomOptions): RoomOptions {
-    const { boardSize, aiCount, turnTimer } = options;
     const freeSeats = MAX_PLAYERS - 1 - this.guests.length;
-    return { boardSize, aiCount: Math.min(aiCount, freeSeats), turnTimer };
+    return { ...options, aiCount: Math.min(options.aiCount, freeSeats) };
   }
 
   private lobbyFor(you: number): Lobby {
@@ -319,13 +328,13 @@ export class HostRoom {
   }
 
   private sendGame(guest: Guest, game: RunningGame) {
-    const { turnTimer, turnEndsAt } = game;
-    const msLeft = turnEndsAt === null ? TURN_MS : Math.max(0, turnEndsAt - Date.now());
-    const snapshot = {
+    const { turnEndsAt } = game;
+    const turnMs = game.snapshot.turnSeconds * 1000;
+    const snapshot: GameSnapshot = {
       ...game.snapshot,
       you: game.seats.indexOf(guest),
       away: [...game.away],
-      turnMsLeft: turnTimer ? msLeft : null,
+      turnMsLeft: turnEndsAt === null ? turnMs : Math.max(0, turnEndsAt - Date.now()),
     };
     guest.connection?.send({ type: 'game', game: snapshot } satisfies HostMessage);
   }
@@ -344,6 +353,13 @@ export class HostRoom {
     }
     return candidate;
   }
+}
+
+/** Guests place balls. Anything else is only allowed as the agreed result of running late. */
+function isAllowed(state: GameState, action: Action, rule: TimeUpRule): boolean {
+  const isAgreed =
+    typeof action === 'object' || (action === 'skip' ? rule === 'skip' : rule === 'next');
+  return isAgreed && playAction(state, action) !== null;
 }
 
 function reject(connection: Connection, reason: RejectReason) {

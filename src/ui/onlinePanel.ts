@@ -1,5 +1,5 @@
 import type { RoomView } from '../app/online';
-import { AI_COUNTS, BOARD_SIZES, TURN_SECONDS } from '../app/settings';
+import { AI_COUNTS, BOARD_SIZES } from '../app/settings';
 import { MAX_PLAYERS } from '../game/engine';
 import { MAX_NAME_LENGTH } from '../game/names';
 import type { RoomErrorReason } from '../net/connection';
@@ -8,7 +8,7 @@ import { createRoomLink, parseRoomCode } from '../net/roomCode';
 import { PLAYER_COLORS } from '../theme';
 import { ChoiceGroup, formatBoardSize } from './choiceGroup';
 import { createElement, query } from './dom';
-import { createToggle } from './toggle';
+import { TimerSetting, describeTimer } from './timerSetting';
 
 const ERROR_TEXT: Record<RoomErrorReason, string> = {
   'code-taken': 'Could not find a free room code. Please try again.',
@@ -44,9 +44,7 @@ export class OnlinePanel {
   private readonly startButton: HTMLButtonElement;
   private readonly boardSize: ChoiceGroup;
   private readonly aiCount: ChoiceGroup;
-  private readonly turnTimer = createToggle(`Turn Timer (${TURN_SECONDS}s)`, (turnTimer) =>
-    this.changeOptions({ turnTimer }),
-  );
+  private readonly timer = new TimerSetting((options) => this.changeOptions(options));
   private room: RoomView | null = null;
   private connecting = false;
 
@@ -114,7 +112,7 @@ export class OnlinePanel {
     query(this.element, '.host-options').append(
       this.boardSize.element,
       this.aiCount.element,
-      this.turnTimer.element,
+      this.timer.element,
     );
 
     query(this.element, '.join-form').addEventListener('submit', (event) => {
@@ -174,13 +172,12 @@ export class OnlinePanel {
     this.startButton.hidden = !isHost;
     this.boardSize.update(lobby.boardSize);
     this.aiCount.update(lobby.aiCount, (count) => lobby.players.length + count <= MAX_PLAYERS);
-    this.turnTimer.input.checked = lobby.turnTimer;
+    this.timer.update(lobby);
     this.startButton.disabled = !canStart;
     this.startButton.textContent = canStart ? 'Start Game' : 'Waiting for Players…';
-    const limit = lobby.turnTimer ? `${TURN_SECONDS} seconds a turn` : 'no time limit';
     query(this.roomView, '.guest-options').textContent = lobby.inGame
       ? 'A game is still being played.'
-      : `${formatBoardSize(lobby.boardSize)} board, ${limit}. Waiting for the host to start…`;
+      : `${formatBoardSize(lobby.boardSize)} board, ${describeTimer(lobby)}. Waiting for the host to start…`;
   }
 
   private join() {
@@ -195,8 +192,8 @@ export class OnlinePanel {
 
   private changeOptions(change: Partial<RoomOptions>) {
     if (!this.room) return;
-    const { boardSize, aiCount, turnTimer } = this.room.lobby;
-    this.handlers.onOptions({ boardSize, aiCount, turnTimer, ...change });
+    const { boardSize, aiCount, turnSeconds, timeUp } = this.room.lobby;
+    this.handlers.onOptions({ boardSize, aiCount, turnSeconds, timeUp, ...change });
   }
 
   private async copyLink() {
