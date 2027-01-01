@@ -455,15 +455,43 @@ button:focus-visible,
   text-align: center;
 }
 
-/* Covers the board, but not the HUD, so it is still possible to leave. */
-.connection-notice {
+/* These cover the board, but not the HUD, so it is still possible to leave. */
+.connection-notice,
+.pause-panel {
   position: absolute;
   inset: 0;
   z-index: 40;
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.connection-notice {
   background: rgba(0, 0, 0, 0.6);
+}
+
+.pause-panel {
+  background: var(--bg-primary);
+}
+
+.pause-content {
+  width: 90%;
+  max-width: 360px;
+  padding: 32px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  text-align: center;
+}
+
+.pause-content p {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+  color: var(--text-secondary);
+}
+
+.pause-content button {
+  margin-top: 24px;
 }
 
 .connection-notice p {
@@ -536,8 +564,12 @@ button:focus-visible,
 }
 
 .hud-controls {
+  position: absolute;
+  top: 16px;
+  right: 16px;
   display: flex;
   flex: none;
+  flex-direction: column;
   gap: 8px;
   pointer-events: auto;
 }
@@ -551,6 +583,11 @@ button:focus-visible,
   cursor: pointer;
   font-size: 0.9rem;
   transition: all 0.2s;
+}
+
+.hud-btn svg {
+  height: 0.75em;
+  fill: currentColor;
 }
 
 .hud-btn:disabled {
@@ -698,6 +735,11 @@ button:focus-visible,
 
 /* Tall screens have room above the board instead of beside it. */
 @media (max-aspect-ratio: 7/5) {
+  .hud-controls {
+    position: static;
+    flex-direction: row;
+  }
+
   #game-canvas {
     padding: 156px 12px 24px;
   }
@@ -772,6 +814,11 @@ button:focus-visible,
 
   .current-player {
     padding: 10px 14px;
+  }
+
+  /* Only the icons fit beside the current player. */
+  .hud-controls .btn-label {
+    display: none;
   }
 
   .player-item {

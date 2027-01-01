@@ -1,8 +1,7 @@
 /** Counts down one turn at a time. */
 export class TurnClock {
   private deadline: number | null = null;
-  /** Time remaining while paused. */
-  private msLeft: number | null = null;
+  private msLeftWhenPaused: number | null = null;
   private paused = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -13,13 +12,18 @@ export class TurnClock {
     return this.deadline;
   }
 
+  /** How long is left, paused or not, or null if there is no limit. */
+  get msLeft(): number | null {
+    return this.deadline === null ? this.msLeftWhenPaused : this.deadline - Date.now();
+  }
+
   /** Replaces the previous turn, if any. Null means the new turn has no limit. */
   start(endsAt: number | null) {
     this.stop();
     if (endsAt === null) return;
     const msLeft = endsAt - Date.now();
     if (this.paused) {
-      this.msLeft = msLeft;
+      this.msLeftWhenPaused = msLeft;
     } else {
       this.deadline = endsAt;
       this.timer = setTimeout(this.onTimeUp, msLeft);
@@ -29,13 +33,13 @@ export class TurnClock {
   stop() {
     clearTimeout(this.timer);
     this.deadline = null;
-    this.msLeft = null;
+    this.msLeftWhenPaused = null;
   }
 
   setPaused(paused: boolean) {
     if (paused === this.paused) return;
+    const { msLeft } = this;
     this.paused = paused;
-    if (this.deadline !== null) this.start(this.deadline);
-    else if (this.msLeft !== null) this.start(Date.now() + this.msLeft);
+    this.start(msLeft === null ? null : Date.now() + msLeft);
   }
 }

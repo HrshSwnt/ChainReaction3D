@@ -12,6 +12,7 @@ A sleek 3D Chain Reaction board game built with Three.js and Vite.
 - 🌐 **Online Multiplayer** - Share a room code or link and play from your own devices
 - ✏️ **Player Names** - Everyone gets a random name, which you can change before starting
 - ⏱️ **Turn Timer** - 15 to 90 seconds a turn or no limit, with a choice of what happens when time runs out
+- ⏸️ **Pausing** - Take a break, on one device or online
 - 🌑 **AMOLED Mode** - Pure black background for OLED displays
 - ♿ **Accessibility** - Tap-to-confirm mode for users who need extra confirmation
 - ↶ **Undo** - Take back moves if you play accidentally
@@ -57,6 +58,9 @@ out of time, one of these happens:
 
 In games on one device, the timer pauses while the page is out of sight.
 
+**Pause** stops the timer and the AI players, and hides the board so that nobody gets extra time
+to plan. Undo is not available until the game resumes.
+
 ## Playing Online
 
 1. Choose **Play Online**, then **Create a Room**
@@ -66,6 +70,9 @@ In games on one device, the timer pauses while the page is out of sight.
 If someone loses their connection, the game tries to put them back in their seat. After
 20 seconds away, the AI plays for them until they return. The host's browser runs the game,
 so the room closes if the host leaves or reloads. There is no undo online.
+
+Anyone can pause the game, up to 3 times each per game. Whoever paused it or the host can resume
+it, and it resumes by itself after 2 minutes.
 
 Browsers connect directly to each other using WebRTC. That means players in a room can see
 each other's IP addresses. PeerJS's free public server introduces the browsers, and its relay
@@ -88,7 +95,6 @@ This project is configured for GitHub Pages deployment via GitHub Actions. Push 
 
 ### Up next
 
-- [ ] Pausing, in games on one device and online
 - [ ] Tutorial that teaches the rules to new players
 - [ ] Quick messages and emotes from a fixed set, which AI players use too
 - [ ] Changing hosts without ending the game. The host can hand over the room or choose a co-host. If the host leaves, the co-host takes over, or else whoever joined first

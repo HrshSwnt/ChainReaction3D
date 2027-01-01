@@ -1,5 +1,7 @@
+import { Gate } from '../app/gate';
 import { AI_THINK_MS, thinkAndChoose } from '../app/session';
 import type { GameSession } from '../app/session';
+import { TurnClock } from '../app/turnClock';
 import { chooseMove } from '../game/ai';
 import { MAX_PLAYERS, MIN_PLAYERS, getMover, playAction } from '../game/engine';
 import { MAX_NAME_LENGTH, generateNames } from '../game/names';
@@ -9,6 +11,8 @@ import type { Action, GameState } from '../game/types';
 import { keepAlive } from './connection';
 import type { Connection } from './connection';
 import {
+  MAX_PAUSE_MS,
+  PAUSES_PER_PLAYER,
   PROTOCOL_VERSION,
   cleanName,
   fromWire,
@@ -20,6 +24,7 @@ import type {
   GameSnapshot,
   HostMessage,
   Lobby,
+  PauseStatus,
   RejectReason,
   RoomOptions,
   WireAction,
@@ -49,9 +54,9 @@ interface Guest {
 }
 
 interface RunningGame {
-  snapshot: Omit<GameSnapshot, 'you' | 'away' | 'turnMsLeft'>;
-  /** When the current turn ends, or null if it is not timed or has yet to begin. */
-  turnEndsAt: number | null;
+  snapshot: Omit<GameSnapshot, 'you' | 'away' | 'turnMsLeft' | keyof PauseStatus>;
+  /** Stopped when the turn is not timed or has yet to begin. */
+  clock: TurnClock;
   /** Guests by seat. Seat 0 is the host, so the first guest is at index 1. */
   seats: (Guest | null)[];
   /** Live view of who is disconnected, shared with the session. */
@@ -60,11 +65,17 @@ interface RunningGame {
   recheck: (() => void) | null;
   /** A connected guest who was just too late, whose device does not know that yet. */
   overruled: Guest | null;
+  pause: { by: number; endsAt: number; timer: ReturnType<typeof setTimeout> } | null;
+  /** By seat. */
+  pausesUsed: number[];
+  /** Keeps AI players waiting during a pause. */
+  gate: Gate;
 }
 
 interface HostRoomEvents {
   onLobby(lobby: Lobby): void;
-  onPresence(): void;
+  /** Who is away, or whether the game is paused, has changed. */
+  onStatus(): void;
 }
 
 /**
@@ -130,11 +141,15 @@ export class HostRoom {
     };
     const game: RunningGame = {
       snapshot,
-      turnEndsAt: null,
+      // Only keeps time. `waitForGuest` decides what happens when it runs out.
+      clock: new TurnClock(() => {}),
       seats: [null, ...this.guests],
       away: new Set(),
       recheck: null,
       overruled: null,
+      pause: null,
+      pausesUsed: snapshot.names.map(() => 0),
+      gate: new Gate(),
     };
     this.game = game;
     this.guests.forEach((guest) => {
@@ -154,7 +169,7 @@ export class HostRoom {
       if (connection) setTimeout(() => connection.close(), 500);
     }
     this.guests = [];
-    this.game = null;
+    this.endGame();
   }
 
   private createSession(game: RunningGame): GameSession {
@@ -164,10 +179,25 @@ export class HostRoom {
       you: HOST_SEAT,
       away: game.away,
       timeUp,
-      startTurn: () => (game.turnEndsAt = turnSeconds ? Date.now() + turnSeconds * 1000 : null),
+      get pause() {
+        return game.pause && { by: game.pause.by, endsAt: game.pause.endsAt, canResume: true };
+      },
+      get pausesLeft() {
+        return PAUSES_PER_PLAYER - game.pausesUsed[HOST_SEAT];
+      },
+      setPaused: (paused) => this.setPaused(game, HOST_SEAT, paused),
+      startTurn: () => {
+        const endsAt = turnSeconds ? Date.now() + turnSeconds * 1000 : null;
+        game.clock.start(endsAt);
+        return endsAt;
+      },
       isLocalTurn: (state) => state.moverId === HOST_SEAT,
-      nextAction: (state, signal) =>
-        getMover(state).isAI ? thinkAndChoose(state) : this.waitForGuest(game, state, signal),
+      nextAction: async (state, signal) => {
+        if (!getMover(state).isAI) return this.waitForGuest(game, state, signal);
+        const move = await thinkAndChoose(state);
+        await game.gate.pass();
+        return move;
+      },
       canUndo: () => false,
       actionPlayed: (action, _before, after) => this.recordAction(game, action, after),
     };
@@ -197,8 +227,11 @@ export class HostRoom {
         // What they did does not fit the game, so their board is out of step.
         if (sent) this.sendGame(guest, game);
 
-        const { turnEndsAt } = game;
-        const lateIn = turnEndsAt === null ? Infinity : turnEndsAt + LATE_MOVE_MS - Date.now();
+        // Nobody is late during a pause. This is called again when it ends.
+        if (game.pause) return;
+
+        const { msLeft } = game.clock;
+        const lateIn = msLeft === null ? Infinity : msLeft + LATE_MOVE_MS;
         const goneIn = guest.connection
           ? Infinity
           : Math.max(AI_THINK_MS, guest.aiTakesOverAt - Date.now());
@@ -222,7 +255,7 @@ export class HostRoom {
     const action = toWire(played, boardSize);
     const index = actions.length;
     actions.push(action);
-    game.turnEndsAt = null;
+    game.clock.stop();
     for (const guest of this.guests) {
       // Their device still shows it as their turn, so it needs the whole game again.
       if (guest === game.overruled) this.sendGame(guest, game);
@@ -234,9 +267,38 @@ export class HostRoom {
 
   /** Reopens the room. Anyone who never came back loses their place. */
   private finishGame() {
-    this.game = null;
+    this.endGame();
     this.guests = this.guests.filter((guest) => guest.connection);
     this.announceLobby();
+  }
+
+  private endGame() {
+    if (this.game?.pause) clearTimeout(this.game.pause.timer);
+    this.game = null;
+  }
+
+  /** Anyone may pause. Only they or the host may resume, until the time limit. */
+  private setPaused(game: RunningGame, seat: number, paused: boolean) {
+    if (this.game !== game || paused === (game.pause !== null)) return;
+    if (paused) {
+      if (game.pausesUsed[seat] >= PAUSES_PER_PLAYER) return;
+      game.pausesUsed[seat]++;
+      const timer = setTimeout(() => this.setPaused(game, HOST_SEAT, false), MAX_PAUSE_MS);
+      game.pause = { by: seat, endsAt: Date.now() + MAX_PAUSE_MS, timer };
+    } else {
+      if (seat !== HOST_SEAT && seat !== game.pause!.by) return;
+      clearTimeout(game.pause!.timer);
+      game.pause = null;
+    }
+    game.clock.setPaused(paused);
+    game.gate.setClosed(paused);
+    const { gameId } = game.snapshot;
+    for (const guest of this.guests) {
+      const status = pauseStatusFor(game, game.seats.indexOf(guest));
+      guest.connection?.send({ type: 'pause', gameId, ...status } satisfies HostMessage);
+    }
+    this.events.onStatus();
+    game.recheck?.();
   }
 
   private seat(connection: Connection, token: string, name: string) {
@@ -277,6 +339,11 @@ export class HostRoom {
     if (message?.type === 'leave') {
       guest.connection?.close();
       this.handleDisconnect(guest, 0);
+      // Nobody should have to wait for someone who has gone for good.
+      const { game } = this;
+      if (game?.pause && game.seats[game.pause.by] === guest) this.setPaused(game, HOST_SEAT, false);
+    } else if (message?.type === 'pause' && message.gameId === this.game?.snapshot.gameId) {
+      this.setPaused(this.game, this.game.seats.indexOf(guest), message.paused);
     } else if (message?.type === 'action' && message.gameId === this.game?.snapshot.gameId) {
       // Too late: this has been settled, and the guest has been sent the result.
       if (message.index < this.game.snapshot.actions.length) return;
@@ -304,7 +371,7 @@ export class HostRoom {
       if (guest && !guest.connection) game.away.add(seat);
     });
     this.broadcast({ type: 'away', players: [...game.away] });
-    this.events.onPresence();
+    this.events.onStatus();
     game.recheck?.();
   }
 
@@ -328,13 +395,14 @@ export class HostRoom {
   }
 
   private sendGame(guest: Guest, game: RunningGame) {
-    const { turnEndsAt } = game;
+    const you = game.seats.indexOf(guest);
     const turnMs = game.snapshot.turnSeconds * 1000;
     const snapshot: GameSnapshot = {
       ...game.snapshot,
-      you: game.seats.indexOf(guest),
+      ...pauseStatusFor(game, you),
+      you,
       away: [...game.away],
-      turnMsLeft: turnEndsAt === null ? turnMs : Math.max(0, turnEndsAt - Date.now()),
+      turnMsLeft: Math.max(0, game.clock.msLeft ?? turnMs),
     };
     guest.connection?.send({ type: 'game', game: snapshot } satisfies HostMessage);
   }
@@ -353,6 +421,14 @@ export class HostRoom {
     }
     return candidate;
   }
+}
+
+function pauseStatusFor({ pause, pausesUsed }: RunningGame, seat: number): PauseStatus {
+  return {
+    pausedBy: pause?.by ?? null,
+    pauseMsLeft: pause ? Math.max(0, pause.endsAt - Date.now()) : 0,
+    pausesLeft: PAUSES_PER_PLAYER - pausesUsed[seat],
+  };
 }
 
 /** Guests place balls. Anything else is only allowed as the agreed result of running late. */

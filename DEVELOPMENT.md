@@ -20,6 +20,7 @@ src/
 │   ├── session.ts        # Where moves come from: this device, the AI or the network
 │   ├── online.ts         # Entering rooms, starting games in them, leaving
 │   ├── turnClock.ts      # Countdown for one turn
+│   ├── gate.ts           # Keeps AI players waiting during a pause
 │   └── settings.ts       # Options, and their defaults
 ├── net/                  # Online play. No DOM
 │   ├── hostRoom.ts       # Host's side: seats, checking and passing on moves
@@ -44,6 +45,8 @@ src/
 │   ├── toggle.ts         # On/off switch
 │   ├── timerSetting.ts   # Turn length and time-out choices
 │   ├── hud.ts
+│   ├── pausePanel.ts     # Covers the board during a pause
+│   ├── countdown.ts      # Keeps a time left on screen up to date
 │   ├── gameOverPanel.ts
 │   ├── dom.ts            # Small DOM helpers
 │   └── styles.css
@@ -71,6 +74,9 @@ The controller starts a `TurnClock` whenever a person has to move, and plays the
 `chooseTimeUpAction` if it runs out. The session decides how long they get. AI players are not
 timed.
 
+The session also decides whether the game is paused. Meanwhile the controller stops the clock and
+ignores taps, and the session holds back AI moves. A move already being animated still finishes.
+
 ## Online Play
 
 The host's browser is the referee. Every guest connects to the host, not to each other.
@@ -83,6 +89,9 @@ The host's browser is the referee. Every guest connects to the host, not to each
   another 5 seconds (`LATE_MOVE_MS`), it acts for that guest and sends them the game again.
   Everyone else's countdown is only for show.
 - AI players' moves are chosen by the host, because the AI breaks ties at random.
+- The host decides about pauses too. Guests ask, and the host tells everyone how long is left and
+  how many pauses they still have. A move that was already on its way when the game was paused
+  still counts.
 - Both sides ping every 3 seconds. After about 15 seconds of silence a connection counts as
   lost, and the guest keeps trying to return for a minute.
 - A guest's seat is tied to a secret kept in their browser tab, so reloading and joining the

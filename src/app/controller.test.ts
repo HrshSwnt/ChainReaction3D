@@ -238,6 +238,75 @@ describe('when time runs out', () => {
   });
 });
 
+describe('pausing', () => {
+  it('stops taps, undo and the clock, and keeps the time that was left', async () => {
+    const { controller, view, start, hud } = setup();
+    start({ playerCount: 2, turnSeconds: 30 });
+    controller.tapCell({ x: 0, y: 0 });
+    await settle();
+    await vi.advanceTimersByTimeAsync(TURN_MS - 5000);
+    controller.setPaused(true);
+    expect(hud()[1]).toMatchObject({ canUndo: false, canPause: false, turnEndsAt: null });
+    expect(hud()[1].pause).toEqual({ by: null, endsAt: null, canResume: true });
+
+    controller.tapCell({ x: 1, y: 1 });
+    controller.undo();
+    await vi.advanceTimersByTimeAsync(TURN_MS * 100);
+    expect(view.animateMove).toHaveBeenCalledTimes(1);
+    expect(hud()[0].moves).toHaveLength(1);
+
+    controller.setPaused(false);
+    expect(hud()[1]).toMatchObject({ pause: null, canPause: true, canUndo: true });
+    expect(hud()[1].turnEndsAt).toBe(Date.now() + 5000);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(view.animateMove).toHaveBeenCalledTimes(2);
+  });
+
+  it('holds back AI players, including one already thinking', async () => {
+    const { controller, view, start } = setup();
+    start({ playerCount: 2, aiCount: 2 });
+    await vi.advanceTimersByTimeAsync(AI_THINK_MS / 2);
+    controller.setPaused(true);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(view.animateMove).not.toHaveBeenCalled();
+    controller.setPaused(false);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(view.animateMove).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays paused when the page is hidden and shown again', async () => {
+    const { controller, view, start, hud } = setup();
+    start({ playerCount: 2, turnSeconds: 30 });
+    controller.setPaused(true);
+    controller.setHidden(true);
+    controller.setHidden(false);
+    await vi.advanceTimersByTimeAsync(TURN_MS * 2);
+    expect(hud()[1].pause).not.toBeNull();
+    expect(view.animateMove).not.toHaveBeenCalled();
+  });
+
+  it('does not carry over into the next game', async () => {
+    const { controller, view, start, hud } = setup();
+    start({ playerCount: 2, aiCount: 2, turnSeconds: 30 });
+    controller.setPaused(true);
+    controller.openSetup();
+    start({ playerCount: 2, turnSeconds: 30 });
+    expect(hud()[1]).toMatchObject({ pause: null, turnEndsAt: Date.now() + TURN_MS });
+    controller.tapCell({ x: 0, y: 0 });
+    await settle();
+    expect(view.animateMove).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not possible once the game is over', async () => {
+    const { controller, ui, start, hud } = setup();
+    start({ playerCount: 2, aiCount: 2 });
+    await vi.runAllTimersAsync();
+    expect(ui.showGameOver).toHaveBeenCalledOnce();
+    controller.setPaused(true);
+    expect(hud()[1]).toMatchObject({ pause: null, canPause: false });
+  });
+});
+
 describe('leaving a game mid-turn', () => {
   it('drops the pending AI move when returning to the menu', async () => {
     const { controller, view, ui, start } = setup();

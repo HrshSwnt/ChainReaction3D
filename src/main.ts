@@ -22,6 +22,8 @@ const renderer = new Renderer(canvasContainer);
 const ui = new DomUI(app, settings, {
   onStart: (chosen) => controller.startGame(chosen),
   onSettingsChange: (changed) => controller.applySettings(changed),
+  onPause: () => controller.setPaused(true),
+  onResume: () => controller.setPaused(false),
   onUndo: () => controller.undo(),
   onQuit: () => {
     if (online.isInRoom) leaveRoom();

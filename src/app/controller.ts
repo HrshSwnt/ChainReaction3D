@@ -3,7 +3,7 @@ import { displayName } from '../game/names';
 import { chooseTimeUpAction } from '../game/timeUp';
 import type { Action, Board, GameState, MoveResult, Position, Wave } from '../game/types';
 import { createLocalSession } from './session';
-import type { GameSession } from './session';
+import type { GameSession, Pause } from './session';
 import type { GameSettings } from './settings';
 import { TurnClock } from './turnClock';
 
@@ -27,6 +27,10 @@ export interface HudStatus {
   away: ReadonlySet<number>;
   /** When the time to move runs out, or null if it is not limited. */
   turnEndsAt: number | null;
+  /** Null while the game is running. */
+  pause: Pause | null;
+  canPause: boolean;
+  pausesLeft: number;
 }
 
 /** The menus and heads-up display. */
@@ -111,7 +115,7 @@ export class GameController {
   }
 
   undo() {
-    if (!this.state || this.busy || !this.session.canUndo(this.state)) return;
+    if (!this.state || !this.canUndo(this.state)) return;
     this.state = undo(this.state);
     this.select(null);
     this.view.showBoard(this.state.board);
@@ -120,11 +124,16 @@ export class GameController {
     this.refreshHud();
   }
 
+  setPaused(paused: boolean) {
+    if (!this.state) return;
+    this.session.setPaused(paused);
+    this.sessionChanged();
+  }
+
   /** Call when the page goes out of sight or comes back. */
   setHidden(hidden: boolean) {
     this.hidden = hidden;
-    this.updatePaused();
-    this.refreshHud();
+    this.sessionChanged();
   }
 
   hoverCell(position: Position | null) {
@@ -143,26 +152,42 @@ export class GameController {
   }
 
   /** Call when something the session reports, such as who is away, has changed. */
-  refreshHud() {
+  sessionChanged() {
+    this.updatePaused();
+    if (this.session.pause) this.view.setHoverCell(null);
+    this.refreshHud();
+  }
+
+  private refreshHud() {
     if (!this.state) return;
-    const { online, you, away } = this.session;
+    const { online, you, away, pausesLeft } = this.session;
+    const isPlaying = this.state.phase === 'playing';
+    const pause = isPlaying ? this.session.pause : null;
     this.ui.updateHud(this.state, {
       waiting: this.waiting,
-      canUndo: !this.busy && this.session.canUndo(this.state),
+      canUndo: this.canUndo(this.state),
       online,
       you,
       away,
       turnEndsAt: this.clock.endsAt,
+      pause,
+      canPause: isPlaying && !pause && pausesLeft > 0,
+      pausesLeft,
     });
+  }
+
+  private canUndo(state: GameState): boolean {
+    return !this.busy && !this.session.pause && this.session.canUndo(state);
   }
 
   private startClock(state: GameState) {
     this.clock.start(getMover(state).isAI ? null : this.session.startTurn(state));
   }
 
-  /** Online, other people are waiting, so looking away does not stop the clock. */
   private updatePaused() {
-    this.clock.setPaused(this.hidden && !this.session.online);
+    const { pause, online } = this.session;
+    // Online, other people are waiting, so looking away does not stop the clock.
+    this.clock.setPaused(pause !== null || (this.hidden && !online));
   }
 
   private handleTimeUp() {
@@ -175,6 +200,7 @@ export class GameController {
     return (
       this.state !== null &&
       !this.busy &&
+      !this.session.pause &&
       this.session.isLocalTurn(this.state) &&
       isLegalMove(this.state, position)
     );

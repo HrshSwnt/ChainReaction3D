@@ -60,7 +60,7 @@ export class OnlinePlay {
     const attempt = this.beginAttempt();
     const room = new HostRoom(cleanName(name, 'Host'), options, {
       onLobby: () => this.refreshRoom(),
-      onPresence: () => this.controller.refreshHud(),
+      onStatus: () => this.controller.sessionChanged(),
     });
     try {
       const { code, listener } = await this.openRoom(room);
@@ -98,7 +98,7 @@ export class OnlinePlay {
         this.ui.setReconnecting(false);
         this.controller.play(state, session);
       }),
-      onPresence: ifCurrent(() => this.controller.refreshHud()),
+      onStatus: ifCurrent(() => this.controller.sessionChanged()),
       onReconnecting: ifCurrent(() => this.ui.setReconnecting(true)),
       onReconnected: ifCurrent((gameOver) => {
         this.ui.setReconnecting(false);

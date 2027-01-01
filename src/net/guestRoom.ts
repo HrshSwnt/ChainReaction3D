@@ -1,10 +1,10 @@
-import type { GameSession } from '../app/session';
+import type { GameSession, Pause } from '../app/session';
 import { playAction } from '../game/engine';
 import type { Action, GameState } from '../game/types';
 import { RoomError, keepAlive } from './connection';
 import type { Connection, RoomErrorReason, Transport } from './connection';
 import { PROTOCOL_VERSION, fromWire, parseHostMessage, restoreGame, toWire } from './protocol';
-import type { GameSnapshot, GuestMessage, Lobby, WireAction } from './protocol';
+import type { GameSnapshot, GuestMessage, Lobby, PauseStatus, WireAction } from './protocol';
 
 const WELCOME_TIMEOUT_MS = 10_000;
 const RETRY_MS = 2000;
@@ -15,7 +15,8 @@ interface GuestRoomEvents {
   onLobby(lobby: Lobby): void;
   /** A game started, or this device needs to catch up with one. */
   onGame(state: GameState, session: GameSession): void;
-  onPresence(): void;
+  /** Who is away, or whether the game is paused, has changed. */
+  onStatus(): void;
   onReconnecting(): void;
   /** Back in the room. `gameOver` means the game finished in the meantime. */
   onReconnected(gameOver: boolean): void;
@@ -26,6 +27,8 @@ interface GuestRoomEvents {
 interface RunningGame {
   snapshot: GameSnapshot;
   away: Set<number>;
+  pause: Pause | null;
+  pausesLeft: number;
   /** By position in the game, held until the game gets to them. */
   actions: Map<number, WireAction>;
   /** Delivers an action to the game if it is the one being waited for. */
@@ -141,7 +144,13 @@ export class GuestRoom {
         if (!this.game) break;
         this.game.away.clear();
         message.players.forEach((seat) => this.game!.away.add(seat));
-        this.events.onPresence();
+        this.events.onStatus();
+        break;
+      case 'pause':
+        if (message.gameId !== this.game?.snapshot.gameId) break;
+        if ((message.pausedBy ?? 0) >= this.game.snapshot.names.length) break;
+        Object.assign(this.game, readPause(message, this.game.snapshot.you));
+        this.events.onStatus();
         break;
       case 'rejected':
         this.end(message.reason);
@@ -161,6 +170,7 @@ export class GuestRoom {
     const game: RunningGame = {
       snapshot,
       away: new Set(snapshot.away),
+      ...readPause(snapshot, snapshot.you),
       actions: new Map(),
       recheck: null,
     };
@@ -175,6 +185,15 @@ export class GuestRoom {
       you,
       away: game.away,
       timeUp,
+      get pause() {
+        return game.pause;
+      },
+      get pausesLeft() {
+        return game.pausesLeft;
+      },
+      setPaused: (paused) => {
+        this.connection?.send({ type: 'pause', gameId, paused } satisfies GuestMessage);
+      },
       startTurn: (state) => {
         if (!turnSeconds) return null;
         // Part of the first turn may have passed before this device joined in.
@@ -226,6 +245,14 @@ export class GuestRoom {
     this.connection = null;
     this.game = null;
   }
+}
+
+function readPause({ pausedBy, pauseMsLeft, pausesLeft }: PauseStatus, you: number) {
+  const pause: Pause | null =
+    pausedBy === null
+      ? null
+      : { by: pausedBy, endsAt: Date.now() + pauseMsLeft, canResume: pausedBy === you };
+  return { pause, pausesLeft };
 }
 
 function hangUp(connection: Connection) {

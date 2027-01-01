@@ -6,7 +6,7 @@ import { MAX_MISSED, PING_MS } from '../net/connection';
 import type { RoomErrorReason } from '../net/connection';
 import { RECONNECT_FOR_MS } from '../net/guestRoom';
 import { LATE_MOVE_MS, RETURN_GRACE_MS } from '../net/hostRoom';
-import { PROTOCOL_VERSION } from '../net/protocol';
+import { MAX_PAUSE_MS, PAUSES_PER_PLAYER, PROTOCOL_VERSION } from '../net/protocol';
 import type { RoomOptions } from '../net/protocol';
 import { MemoryTransport } from '../net/testing';
 import { GameController } from './controller';
@@ -505,6 +505,184 @@ describe('what happens when time runs out online', () => {
       expect(device.state!.actions).toEqual(host.state!.actions);
       expect(device.winner).toBe(host.winner);
     }
+  });
+});
+
+describe('pausing online', () => {
+  const isPaused = (device: Device) => device.status!.pause !== null;
+
+  it('pauses for everyone, and keeps the time that was left', async () => {
+    const { host, guests, devices } = await openRoom(['Ada', 'Joe'], TIMED);
+    host.online.start();
+    await wait(10_000);
+    guests[0].controller.setPaused(true);
+    await wait(100);
+    for (const device of devices) {
+      expect(device.status!.pause).toMatchObject({ by: 1, canResume: device !== guests[1] });
+      expect(device.status!.turnEndsAt).toBeNull();
+    }
+    host.tap({ x: 0, y: 0 });
+    await wait(60_000);
+    expect(moveCount(host)).toBe(0);
+
+    guests[0].controller.setPaused(false);
+    await wait(100);
+    for (const device of devices) {
+      expect(isPaused(device)).toBe(false);
+      const msLeft = device.status!.turnEndsAt! - Date.now();
+      expect(Math.abs(msLeft - 20_000)).toBeLessThan(300);
+    }
+  });
+
+  it('can be ended by the host, but not by the other guests', async () => {
+    const { host, guests, devices } = await openRoom(['Ada', 'Joe'], TIMED);
+    host.online.start();
+    await wait(100);
+    guests[0].controller.setPaused(true);
+    await wait(100);
+    guests[1].controller.setPaused(false);
+    await wait(100);
+    expect(devices.every(isPaused)).toBe(true);
+    host.controller.setPaused(false);
+    await wait(100);
+    expect(devices.some(isPaused)).toBe(false);
+  });
+
+  it('ends by itself, and can only be used a few times each', async () => {
+    const { host, guests, devices } = await openRoom(['Ada'], UNTIMED);
+    host.online.start();
+    await wait(100);
+    for (let used = 1; used <= PAUSES_PER_PLAYER; used++) {
+      guests[0].controller.setPaused(true);
+      await wait(MAX_PAUSE_MS - 1000);
+      expect(devices.every(isPaused)).toBe(true);
+      expect(guests[0].status!.pausesLeft).toBe(PAUSES_PER_PLAYER - used);
+      await wait(1500);
+      expect(devices.some(isPaused)).toBe(false);
+    }
+    expect(guests[0].status!.canPause).toBe(false);
+    expect(host.status!.canPause).toBe(true);
+    guests[0].controller.setPaused(true);
+    await wait(100);
+    expect(devices.some(isPaused)).toBe(false);
+  });
+
+  it('gives every pause its full time, even soon after another', async () => {
+    const { host, devices } = await openRoom(['Ada'], UNTIMED);
+    host.online.start();
+    await wait(100);
+    host.controller.setPaused(true);
+    await wait(MAX_PAUSE_MS - 5000);
+    host.controller.setPaused(false);
+    await wait(1000);
+    host.controller.setPaused(true);
+    await wait(MAX_PAUSE_MS - 1000);
+    expect(devices.every(isPaused)).toBe(true);
+  });
+
+  it('gives a slow guest the time that was left once it ends', async () => {
+    const { host, guests } = await openRoom(['Ada'], TIMED);
+    // Still busy showing the first move when their own time is up.
+    guests[0].animationMs = TURN_MS * 10;
+    host.online.start();
+    host.tap({ x: 0, y: 0 });
+    await wait(1000);
+    host.controller.setPaused(true);
+    await wait(60_000);
+    host.controller.setPaused(false);
+    await wait(TURN_MS);
+    expect(moveCount(host)).toBe(1);
+    await wait(LATE_MOVE_MS);
+    expect(moveCount(host)).toBe(2);
+  });
+
+  it('does not move for a guest who is slow or away until it ends', async () => {
+    const { host, guests } = await openRoom(['Ada'], TIMED);
+    host.online.start();
+    host.tap({ x: 0, y: 0 });
+    await wait(200);
+    host.controller.setPaused(true);
+    vi.spyOn(transport, 'join').mockRejectedValue(new Error('offline'));
+    transport.cut(transport.links[0]);
+    await wait(MAX_PAUSE_MS - 1000);
+    expect(guests[0].state!.moves).toHaveLength(1);
+    expect([...host.status!.away]).toEqual([1]);
+    expect(moveCount(host)).toBe(1);
+    host.controller.setPaused(false);
+    await wait(AI_THINK_MS + 200);
+    expect(moveCount(host)).toBe(2);
+  });
+
+  it('holds back AI players on the host', async () => {
+    const { host, guests } = await openRoom(['Ada'], { ...UNTIMED, aiCount: 1 });
+    host.online.start();
+    host.tap({ x: 0, y: 0 });
+    await wait(200);
+    guests[0].tap({ x: 4, y: 4 });
+    await wait(200);
+    guests[0].controller.setPaused(true);
+    await wait(20_000);
+    expect(moveCount(host)).toBe(2);
+    guests[0].controller.setPaused(false);
+    await wait(300);
+    expect(moveCount(host)).toBe(3);
+    expect(guests[0].board).toEqual(host.board);
+  });
+
+  it('is still paused, with the same time left, for a guest who reconnects', async () => {
+    const { host, guests } = await openRoom(['Ada'], TIMED);
+    host.online.start();
+    host.tap({ x: 0, y: 0 });
+    await wait(10_000);
+    host.controller.setPaused(true);
+    await wait(1000);
+    transport.links[0].peer.close();
+    transport.links[0].onClose!();
+    await wait(4000);
+    expect(guests[0]).toMatchObject({ reconnecting: false });
+    const { pause } = guests[0].status!;
+    expect(pause).toMatchObject({ by: 0, canResume: false });
+    expect(Math.abs(pause!.endsAt! - host.status!.pause!.endsAt!)).toBeLessThan(200);
+
+    host.controller.setPaused(false);
+    await wait(100);
+    const difference = guests[0].status!.turnEndsAt! - host.status!.turnEndsAt!;
+    expect(Math.abs(difference)).toBeLessThan(200);
+    expect(guests[0].canMove).toBe(true);
+  });
+
+  it('ends when whoever paused leaves for good', async () => {
+    const { host, guests } = await openRoom(['Ada', 'Joe'], UNTIMED);
+    host.online.start();
+    await wait(100);
+    guests[0].controller.setPaused(true);
+    await wait(100);
+    guests[0].online.leave();
+    await wait(100);
+    expect([host, guests[1]].some(isPaused)).toBe(false);
+  });
+
+  it('copes with a guest moving just as someone pauses', async () => {
+    const { host, guests, devices } = await openRoom(['Ada'], TIMED);
+    host.online.start();
+    host.tap({ x: 0, y: 0 });
+    await wait(200);
+    host.controller.setPaused(true);
+    guests[0].tap({ x: 4, y: 4 });
+    await wait(500);
+    expect(devices.every(isPaused)).toBe(true);
+    expect(guests[0].board).toEqual(host.board);
+    host.tap({ x: 2, y: 2 });
+    await wait(200);
+    expect(moveCount(host)).toBe(2);
+
+    host.controller.setPaused(false);
+    await wait(100);
+    for (const device of devices) {
+      expect(Math.abs(device.status!.turnEndsAt! - Date.now() - TURN_MS)).toBeLessThan(300);
+    }
+    await playOn(devices, seededRandom(13));
+    expect(guests[0].board).toEqual(host.board);
   });
 });
 

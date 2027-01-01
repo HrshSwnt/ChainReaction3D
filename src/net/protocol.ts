@@ -6,7 +6,11 @@ import type { TimeUpRule } from '../game/timeUp';
 import type { Action, GameState } from '../game/types';
 
 /** Increase when a change would stop older pages from playing with newer ones. */
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
+
+/** An online game resumes by itself after this long, so nobody can hold it up forever. */
+export const MAX_PAUSE_MS = 120_000;
+export const PAUSES_PER_PLAYER = 3;
 
 /** An action as sent. Cells are numbered y * boardSize + x. */
 export type WireAction = number | 'skip' | 'handOver';
@@ -28,8 +32,17 @@ export interface Lobby extends RoomOptions {
   inGame: boolean;
 }
 
+export interface PauseStatus {
+  /** The seat of whoever paused, or null while the game is running. */
+  pausedBy: number | null;
+  /** How long until it resumes by itself. */
+  pauseMsLeft: number;
+  /** How many more times whoever receives this may pause. */
+  pausesLeft: number;
+}
+
 /** A whole game so far. Actions are deterministic, so replaying them gives the board. */
-export interface GameSnapshot extends RoomOptions {
+export interface GameSnapshot extends RoomOptions, PauseStatus {
   /** Tells apart messages from different games in the same room. */
   gameId: number;
   you: number;
@@ -46,6 +59,7 @@ export type GuestMessage =
   /** `token` is a secret that lets the same guest reclaim their seat. */
   | { type: 'hello'; version: number; name: string; token: string }
   | { type: 'action'; gameId: number; index: number; action: WireAction }
+  | { type: 'pause'; gameId: number; paused: boolean }
   | { type: 'leave' };
 
 export type HostMessage =
@@ -53,6 +67,7 @@ export type HostMessage =
   | { type: 'game'; game: GameSnapshot }
   | { type: 'action'; gameId: number; index: number; action: WireAction }
   | { type: 'away'; players: number[] }
+  | ({ type: 'pause'; gameId: number } & PauseStatus)
   | { type: 'rejected'; reason: RejectReason }
   | { type: 'closed' };
 
@@ -97,6 +112,11 @@ export function parseGuestMessage(data: unknown): GuestMessage | null {
     }
     case 'action':
       return parseAction(data);
+    case 'pause': {
+      const { gameId, paused } = data;
+      const isValid = isCount(gameId) && typeof paused === 'boolean';
+      return isValid ? { type: 'pause', gameId, paused } : null;
+    }
     case 'leave':
       return { type: 'leave' };
     default:
@@ -119,6 +139,12 @@ export function parseHostMessage(data: unknown): HostMessage | null {
       return parseAction(data);
     case 'away':
       return isSeatList(data.players) ? { type: 'away', players: data.players } : null;
+    case 'pause': {
+      const status = parsePauseStatus(data);
+      return status && isCount(data.gameId)
+        ? { type: 'pause', gameId: data.gameId, ...status }
+        : null;
+    }
     case 'rejected': {
       const reason = (['full', 'started', 'version', 'replaced'] as const).find(
         (known) => known === data.reason,
@@ -155,16 +181,25 @@ function parseLobby(data: unknown): Lobby | null {
   return { ...options, players, you, inGame };
 }
 
+function parsePauseStatus(data: Record<string, unknown>): PauseStatus | null {
+  const { pausedBy, pauseMsLeft, pausesLeft } = data;
+  if (pausedBy !== null && !(isCount(pausedBy) && pausedBy < MAX_PLAYERS)) return null;
+  if (!isCount(pauseMsLeft) || pauseMsLeft > MAX_PAUSE_MS || !isCount(pausesLeft)) return null;
+  return { pausedBy, pauseMsLeft, pausesLeft };
+}
+
 function parseSnapshot(data: unknown): GameSnapshot | null {
   if (!isRecord(data)) return null;
   const { gameId, you, names, actions, away, turnMsLeft } = data;
   const options = parseOptions(data);
-  if (!options || !isCount(gameId) || !isCount(you)) return null;
+  const pause = parsePauseStatus(data);
+  if (!options || !pause || !isCount(gameId) || !isCount(you)) return null;
   if (!isNameList(names) || names.length < MIN_PLAYERS) return null;
+  if (pause.pausedBy !== null && pause.pausedBy >= names.length) return null;
   if (you >= names.length - options.aiCount || !isSeatList(away)) return null;
   if (!Array.isArray(actions) || !actions.every(isWireAction)) return null;
   if (!isCount(turnMsLeft) || turnMsLeft > options.turnSeconds * 1000) return null;
-  return { ...options, gameId, you, names, actions, away, turnMsLeft };
+  return { ...options, ...pause, gameId, you, names, actions, away, turnMsLeft };
 }
 
 function isRecord(data: unknown): data is Record<string, unknown> {

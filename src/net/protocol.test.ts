@@ -13,6 +13,9 @@ const game = {
   actions: [0, 1, 'handOver' as const, 2],
   away: [],
   turnMsLeft: 30_000,
+  pausedBy: 1,
+  pauseMsLeft: 5000,
+  pausesLeft: 2,
 };
 
 describe('room codes', () => {
@@ -55,6 +58,10 @@ describe('messages from a host', () => {
     { away: [40] },
     { turnMsLeft: 31_000 },
     { turnMsLeft: -1 },
+    { pausedBy: 3 },
+    { pausedBy: '1' },
+    { pauseMsLeft: 1e9 },
+    { pausesLeft: -1 },
     { turnMsLeft: undefined },
   ])('ignores a game with %j', (change) => {
     expect(parseHostMessage({ type: 'game', game: { ...game, ...change } })).toBeNull();

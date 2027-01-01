@@ -8,11 +8,14 @@ import { GameOverPanel } from './gameOverPanel';
 import { Hud } from './hud';
 import { OnlinePanel } from './onlinePanel';
 import type { OnlinePanelHandlers } from './onlinePanel';
+import { PausePanel } from './pausePanel';
 import { SetupPanel } from './setupPanel';
 
 interface UIHandlers {
   onStart(settings: GameSettings): void;
   onSettingsChange(settings: GameSettings): void;
+  onPause(): void;
+  onResume(): void;
   onUndo(): void;
   /** The player chose to end the game early. */
   onQuit(): void;
@@ -26,6 +29,7 @@ export class DomUI implements GameUI, OnlineUI {
   private readonly setup: SetupPanel;
   private readonly online: OnlinePanel;
   private readonly hud: Hud;
+  private readonly pause: PausePanel;
   private readonly gameOver: GameOverPanel;
   private readonly notice = createElement(
     '<div class="connection-notice" role="status"><p>Connection lost. Reconnecting…</p></div>',
@@ -42,10 +46,12 @@ export class DomUI implements GameUI, OnlineUI {
       },
     });
     this.hud = new Hud(handlers);
+    this.pause = new PausePanel(handlers.onResume);
     this.gameOver = new GameOverPanel(handlers.onContinue);
     container.append(
       this.setup.element,
       this.online.element,
+      this.pause.element,
       this.notice,
       this.hud.element,
       this.gameOver.element,
@@ -86,6 +92,7 @@ export class DomUI implements GameUI, OnlineUI {
 
   updateHud(state: GameState, status: HudStatus) {
     this.hud.update(state, status);
+    this.pause.update(state, status);
   }
 
   setReconnecting(reconnecting: boolean) {
@@ -96,6 +103,7 @@ export class DomUI implements GameUI, OnlineUI {
     this.setup.element.hidden = !setup;
     this.online.element.hidden = !online;
     this.hud.element.hidden = !hud;
+    if (!hud) this.pause.hide();
     this.gameOver.element.hidden = !gameOver;
   }
 }
