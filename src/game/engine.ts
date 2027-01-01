@@ -133,7 +133,7 @@ export function getAIMove(state: GameState): { x: number; y: number } | null {
     const cell = getCell(state.board, move.x, move.y);
     if (!cell) continue;
 
-    const threshold = getThreshold(state.board.size);
+    const threshold = getThreshold(state.board.size, move.x, move.y);
 
     // Bonus for completing a detonation
     if (cell.owner === state.currentPlayerIndex && cell.count + 1 >= threshold) {

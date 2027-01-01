@@ -11,11 +11,15 @@ interface BallMesh {
   currentScale: number;
   targetScale: number;
   glowIntensity: number;
+  baseY: number;
+  swivelPhase: number;
+  swivelSpeed: number;
 }
 
 interface CellGroup {
   balls: BallMesh[];
   glowSprite: THREE.Sprite | null;
+  threshold: number;
 }
 
 export class Renderer {
@@ -146,6 +150,13 @@ export class Renderer {
   setAmoledMode(enabled: boolean) {
     this.amoledMode = enabled;
     this.scene.background = new THREE.Color(enabled ? 0x000000 : 0x0a0a0f);
+    
+    // Update grid line color for better visibility in AMOLED mode
+    if (this.gridLines) {
+      const material = this.gridLines.material as THREE.LineBasicMaterial;
+      material.color = new THREE.Color(enabled ? 0x555555 : 0x333344);
+      material.opacity = enabled ? 0.8 : 0.5;
+    }
   }
 
   setBoardSize(size: number) {
@@ -261,8 +272,13 @@ export class Renderer {
         const colorInfo = this.getPlayerColor(cell.owner!);
         const key = `${x},${y}`;
 
+        // Calculate threshold for this cell
+        const isCorner = (x === 0 || x === board.size - 1) && (y === 0 || y === board.size - 1);
+        const isEdge = x === 0 || x === board.size - 1 || y === 0 || y === board.size - 1;
+        const threshold = isCorner ? 2 : isEdge ? 3 : 4;
+
         if (!this.cellGroups.has(key)) {
-          this.cellGroups.set(key, { balls: [], glowSprite: null });
+          this.cellGroups.set(key, { balls: [], glowSprite: null, threshold });
         }
         const group = this.cellGroups.get(key)!;
 
@@ -295,6 +311,9 @@ export class Renderer {
             currentScale: 0,
             targetScale: 1,
             glowIntensity: 0.5,
+            baseY: this.ballRadius + offsetY,
+            swivelPhase: Math.random() * Math.PI * 2,
+            swivelSpeed: 1.0,
           });
         }
       }
@@ -306,30 +325,51 @@ export class Renderer {
     return PLAYER_COLORS[colors[owner % colors.length]];
   }
 
-  animateExplosion(cells: { x: number; y: number }[], duration: number = 500) {
+  animateExplosion(cells: { x: number; y: number }[], duration: number = 800) {
     const startTime = Date.now();
     const halfSize = (this.boardSize * this.cellSize) / 2;
+
+    // Calculate directions for each cell to neighbors
+    const directions = [
+      [-1, 0], [1, 0], [0, -1], [0, 1], // up, down, left, right
+    ];
 
     const animate = () => {
       const elapsed = Date.now() - startTime;
       const progress = Math.min(elapsed / duration, 1);
 
-      cells.forEach((cell, index) => {
+      cells.forEach((cell, cellIndex) => {
         const key = `${cell.x},${cell.y}`;
         const group = this.cellGroups.get(key);
         if (!group) return;
 
         group.balls.forEach((ball, ballIndex) => {
-          const delay = index * 50;
+          const delay = cellIndex * 80;
           const ballProgress = Math.max(0, Math.min(1, (elapsed - delay) / (duration - delay)));
 
           if (ballProgress > 0) {
-            const scale = 1 + ballProgress * 0.5;
+            // Easing function for smooth motion
+            const easeOutCubic = 1 - Math.pow(1 - ballProgress, 3);
+            
+            // Scale up then down (explosion effect)
+            const scalePhase = ballProgress < 0.3 
+              ? ballProgress / 0.3 
+              : 1 - (ballProgress - 0.3) / 0.7;
+            const scale = 1 + easeOutCubic * scalePhase * 0.8;
             ball.mesh.scale.setScalar(scale);
-            ball.mesh.position.y += 0.02;
 
+            // Move balls outward in directions
+            const neighborIndex = ballIndex % directions.length;
+            const [dx, dy] = directions[neighborIndex];
+            const moveDistance = this.cellSize * 0.3 * easeOutCubic;
+            
+            ball.mesh.position.x = ball.targetPos.x + dx * moveDistance;
+            ball.mesh.position.z = ball.targetPos.z + dy * moveDistance;
+            ball.mesh.position.y = ball.baseY + Math.sin(ballProgress * Math.PI) * 0.3;
+
+            // Increase glow during explosion
             const material = ball.mesh.material as THREE.MeshStandardMaterial;
-            material.emissiveIntensity = 0.5 + ballProgress * 2;
+            material.emissiveIntensity = 0.5 + easeOutCubic * 2.5;
           }
         });
       });
@@ -351,12 +391,43 @@ export class Renderer {
       if (this.disposed) return;
       requestAnimationFrame(animate);
 
+      const time = Date.now() * 0.001;
+
       // Animate balls
-      this.cellGroups.forEach((group) => {
-        group.balls.forEach((ball) => {
+      this.cellGroups.forEach((group, key) => {
+        const [x, y] = key.split(',').map(Number);
+        
+        group.balls.forEach((ball, ballIndex) => {
           // Smooth scale animation
           ball.currentScale += (ball.targetScale - ball.currentScale) * 0.1;
           ball.mesh.scale.setScalar(ball.currentScale);
+
+          // Calculate proximity to detonation (0 = far, 1 = about to explode)
+          // We need to get the current count from the board, but we don't have direct access
+          // So we'll use the number of balls in this cell as a proxy
+          const cellCount = group.balls.length;
+          const proximity = cellCount / group.threshold;
+          
+          // Swivel speed increases as we get closer to detonation
+          // At 1 sphere in corner (threshold 2), swivel speed = 1.0
+          // At 1 sphere in middle (threshold 4), swivel speed = 1.0
+          // The key is: corners at 1 ball should feel same as middle at 3 balls
+          const normalizedProximity = (cellCount - 1) / (group.threshold - 1);
+          ball.swivelSpeed = 1.0 + normalizedProximity * 3.0;
+          
+          // Add swivel motion
+          const swivelAmount = 0.05 + normalizedProximity * 0.15;
+          const swivel = Math.sin(time * ball.swivelSpeed + ball.swivelPhase) * swivelAmount;
+          
+          // Apply swivel to Y position (bobbing up and down)
+          ball.mesh.position.y = ball.baseY + swivel;
+          
+          // Add slight rotation for more dynamic feel
+          ball.mesh.rotation.y += 0.01 * ball.swivelSpeed;
+          
+          // Increase glow intensity as we approach detonation
+          const material = ball.mesh.material as THREE.MeshStandardMaterial;
+          material.emissiveIntensity = 0.5 + normalizedProximity * 0.5;
         });
       });
 

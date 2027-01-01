@@ -186,13 +186,25 @@ class ChainReactionGame {
     const currentPlayer = this.state.players[this.state.currentPlayerIndex];
     if (!currentPlayer.isAI) return;
 
+    // Show AI thinking indicator
+    this.ui.showAIThinking(true);
     this.isAnimating = true;
-    await this.delay(500); // Think time
+    await this.delay(800); // Think time with visual feedback
 
     const move = getAIMove(this.state);
+    this.ui.showAIThinking(false);
+    
     if (move) {
       await this.executeMove(move.x, move.y);
+    } else {
+      // AI has no valid moves, skip to next player
+      this.state = {
+        ...this.state,
+        currentPlayerIndex: (this.state.currentPlayerIndex + 1) % this.state.players.length,
+      };
+      this.ui.update(this.state);
     }
+    
     this.isAnimating = false;
   }
 

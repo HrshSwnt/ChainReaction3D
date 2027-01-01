@@ -193,6 +193,11 @@ export class GameUI {
           <span class="player-indicator"></span>
           <span class="player-name">Player 1</span>
         </div>
+        <div class="ai-thinking" id="ai-thinking" style="display: none;">
+          <span class="thinking-dot"></span>
+          <span class="thinking-dot"></span>
+          <span class="thinking-dot"></span>
+        </div>
         <div class="hud-controls">
           <button class="hud-btn" id="undo-btn" title="Undo last move">↶ Undo</button>
           <button class="hud-btn" id="new-game-btn" title="New game">⟳ New</button>
@@ -296,5 +301,12 @@ export class GameUI {
 
   hideGameOver() {
     this.gameOverPanel.style.display = 'none';
+  }
+
+  showAIThinking(show: boolean) {
+    const aiThinking = this.hudPanel.querySelector('#ai-thinking') as HTMLElement;
+    if (aiThinking) {
+      aiThinking.style.display = show ? 'flex' : 'none';
+    }
   }
 }

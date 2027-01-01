@@ -35,18 +35,21 @@ export function placeBall(board: BoardState, x: number, y: number, playerId: num
   cell.owner = playerId;
   cell.count++;
 
-  const threshold = getThreshold(board.size);
+  const threshold = getThreshold(board.size, x, y);
   if (cell.count >= threshold) {
     return detonate(board, x, y, playerId);
   }
   return 1;
 }
 
-export function getThreshold(size: number): number {
-  if (size <= 4) return 2;
-  if (size <= 6) return 3;
-  if (size <= 8) return 4;
-  return 5;
+export function getThreshold(size: number, x: number, y: number): number {
+  // Corners have 2 neighbors, edges have 3, interior has 4
+  const isCorner = (x === 0 || x === size - 1) && (y === 0 || y === size - 1);
+  const isEdge = x === 0 || x === size - 1 || y === 0 || y === size - 1;
+  
+  if (isCorner) return 2;
+  if (isEdge) return 3;
+  return 4;
 }
 
 function detonate(board: BoardState, x: number, y: number, playerId: number): number {
@@ -54,9 +57,6 @@ function detonate(board: BoardState, x: number, y: number, playerId: number): nu
   if (!cell) return 0;
 
   const capturedCells: { x: number; y: number }[] = [];
-
-  // Collect all cells that will be captured
-  const toCapture: { x: number; y: number }[] = [];
   const visited = new Set<string>();
   const queue: { x: number; y: number }[] = [{ x, y }];
 
@@ -95,7 +95,7 @@ function detonate(board: BoardState, x: number, y: number, playerId: number): nu
       capturedCells.push({ x: pos.x, y: pos.y });
 
       // Check if this captured cell now meets threshold
-      const threshold = getThreshold(board.size);
+      const threshold = getThreshold(board.size, pos.x, pos.y);
       if (c.count >= threshold) {
         // This cell will detonate - add its neighbors
         for (const [dx, dy] of DIRS) {
@@ -110,8 +110,6 @@ function detonate(board: BoardState, x: number, y: number, playerId: number): nu
           }
         }
       }
-    } else {
-      // Empty cell - nothing to capture
     }
   }
 
@@ -128,7 +126,7 @@ export function findDetonationCells(board: BoardState, x: number, y: number, pla
   testCell.owner = playerId;
   testCell.count++;
 
-  const threshold = getThreshold(testBoard.size);
+  const threshold = getThreshold(testBoard.size, x, y);
   if (testCell.count < threshold) return [];
 
   const detonating: { x: number; y: number }[] = [];
