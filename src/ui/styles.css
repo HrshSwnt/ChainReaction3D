@@ -23,6 +23,10 @@
   box-sizing: border-box;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 html, body {
   width: 100%;
   height: 100%;
@@ -45,6 +49,16 @@ html, body {
   width: 100%;
   height: 100%;
   z-index: 1;
+  /* Let taps reach the game instead of scrolling or zooming the page. */
+  touch-action: none;
+  /* Space the HUD needs; the renderer fits the board inside the rest. */
+  padding: 24px 196px;
+}
+
+#game-canvas canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
 }
 
 /* Setup Panel */
@@ -65,10 +79,10 @@ html, body {
   background: var(--bg-secondary);
   border: 1px solid var(--border);
   border-radius: 16px;
-  padding: 40px;
+  padding: 32px 40px;
   max-width: 450px;
   width: 90%;
-  max-height: 90vh;
+  max-height: 94vh;
   overflow-y: auto;
 }
 
@@ -83,32 +97,34 @@ html, body {
 
 .subtitle {
   color: var(--text-secondary);
-  margin-bottom: 32px;
-}
-
-.setting-group {
   margin-bottom: 24px;
 }
 
-.setting-group label {
-  display: block;
-  margin-bottom: 12px;
+.setting-group {
+  margin-bottom: 20px;
+}
+
+.setting-label,
+.toggle {
   color: var(--text-secondary);
   font-size: 0.9rem;
   text-transform: uppercase;
   letter-spacing: 0.5px;
 }
 
+.setting-label {
+  margin-bottom: 10px;
+}
+
 .button-group {
   display: flex;
   gap: 8px;
-  flex-wrap: wrap;
 }
 
 .button-group button {
   flex: 1;
-  min-width: 50px;
-  padding: 12px 16px;
+  min-width: 0;
+  padding: 12px 4px;
   border: 1px solid var(--border);
   background: var(--bg-tertiary);
   color: var(--text-primary);
@@ -118,7 +134,7 @@ html, body {
   transition: all 0.2s;
 }
 
-.button-group button:hover {
+.button-group button:hover:not(:disabled, .active) {
   border-color: var(--accent);
   background: rgba(0, 229, 255, 0.1);
 }
@@ -134,78 +150,59 @@ html, body {
   cursor: not-allowed;
 }
 
-.toggle-row {
+.toggle {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-}
-
-.toggle-text {
-  color: var(--text-secondary);
-  font-size: 0.9rem;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  flex: 1;
-}
-
-.toggle-label {
-  display: flex;
-  align-items: center;
-  gap: 12px;
+  padding: 8px 0;
   cursor: pointer;
   user-select: none;
-  flex-wrap: nowrap;
-  white-space: nowrap;
 }
 
-.toggle-label input {
-  display: none;
-}
-
-.toggle-slider {
+/* The checkbox itself is drawn as the switch, so it keeps native keyboard
+   and screen reader behaviour. */
+.toggle input {
+  appearance: none;
+  flex: none;
   width: 48px;
   height: 24px;
-  min-width: 48px;
+  padding: 2px;
   background: var(--bg-tertiary);
   border: 1px solid var(--border);
   border-radius: 12px;
-  position: relative;
-  transition: all 0.3s;
-  flex-shrink: 0;
+  cursor: pointer;
+  transition: background 0.3s, border-color 0.3s;
 }
 
-.toggle-slider::after {
+.toggle input::before {
   content: '';
-  position: absolute;
-  top: 2px;
-  left: 2px;
+  display: block;
   width: 18px;
   height: 18px;
   background: var(--text-secondary);
   border-radius: 50%;
-  transition: all 0.3s;
+  transition: transform 0.3s, background 0.3s;
 }
 
-.toggle-label input:checked + .toggle-slider {
+.toggle input:checked {
   background: var(--accent);
   border-color: var(--accent);
 }
 
-.toggle-label input:checked + .toggle-slider::after {
-  left: 26px;
+.toggle input:checked::before {
+  transform: translateX(24px);
   background: var(--bg-primary);
 }
 
-.toggle-label span:last-child {
-  white-space: nowrap;
-  font-size: 0.9rem;
-  flex-shrink: 0;
+button:focus-visible,
+.toggle input:focus-visible {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 2px;
 }
 
-.start-btn {
-  width: 100%;
-  padding: 16px;
+.primary-btn {
+  padding: 16px 32px;
   border: none;
   background: linear-gradient(135deg, var(--accent), #00b8d4);
   color: var(--bg-primary);
@@ -214,12 +211,16 @@ html, body {
   border-radius: 8px;
   cursor: pointer;
   transition: all 0.3s;
-  margin-top: 8px;
 }
 
-.start-btn:hover {
+.primary-btn:hover {
   transform: translateY(-2px);
   box-shadow: 0 8px 20px rgba(0, 229, 255, 0.3);
+}
+
+.start-btn {
+  width: 100%;
+  margin-top: 16px;
 }
 
 /* HUD Panel */
@@ -248,17 +249,9 @@ html, body {
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 12px 20px;
-  pointer-events: auto;
 }
 
-.player-indicator {
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--accent);
-}
-
-.player-name {
+.current-name {
   font-weight: 600;
   font-size: 1rem;
 }
@@ -280,16 +273,22 @@ html, body {
   transition: all 0.2s;
 }
 
-.hud-btn:hover {
+.hud-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.hud-btn:hover:not(:disabled) {
   border-color: var(--accent);
   background: rgba(0, 229, 255, 0.1);
 }
 
+/* A column beside the board, so it never covers cells. */
 .hud-players {
   display: flex;
-  gap: 12px;
-  flex-wrap: wrap;
-  pointer-events: auto;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
 }
 
 .player-item {
@@ -301,33 +300,36 @@ html, body {
   border-radius: 8px;
   padding: 8px 12px;
   font-size: 0.85rem;
+  font-weight: 500;
   transition: all 0.2s;
 }
 
 .player-item.active {
-  border-color: var(--accent);
-  background: rgba(0, 229, 255, 0.1);
+  border-color: var(--player-color);
 }
 
 .player-item.eliminated {
   opacity: 0.4;
+  text-decoration: line-through;
 }
 
 .player-dot {
   width: 10px;
   height: 10px;
   border-radius: 50%;
+  background: var(--player-color);
+  box-shadow: 0 0 8px var(--player-color);
 }
 
-.player-item-name {
-  font-weight: 500;
+.current-player .player-dot {
+  width: 16px;
+  height: 16px;
 }
 
 .ai-thinking {
   display: flex;
   align-items: center;
   gap: 4px;
-  margin-left: 12px;
 }
 
 .thinking-dot {
@@ -391,44 +393,79 @@ html, body {
   background-clip: text;
 }
 
-.play-again-btn {
-  padding: 16px 32px;
-  border: none;
-  background: linear-gradient(135deg, var(--accent), #00b8d4);
-  color: var(--bg-primary);
-  font-size: 1.1rem;
-  font-weight: 600;
-  border-radius: 8px;
-  cursor: pointer;
-  transition: all 0.3s;
+/* Tall screens have room above the board instead of beside it. */
+@media (max-aspect-ratio: 5/4) {
+  #game-canvas {
+    padding: 140px 12px 24px;
+  }
+
+  .hud-players {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
 }
 
-.play-again-btn:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 8px 20px rgba(0, 229, 255, 0.3);
-}
-
-/* Responsive */
 @media (max-width: 600px) {
   .setup-content {
-    padding: 24px;
+    padding: 20px 24px;
   }
 
   .setup-content h1 {
     font-size: 1.5rem;
   }
 
+  .subtitle {
+    margin-bottom: 16px;
+  }
+
+  .setting-group {
+    margin-bottom: 14px;
+  }
+
+  .hud-panel {
+    padding: 12px;
+  }
+
   .hud-top {
-    flex-direction: column;
-    gap: 12px;
-    align-items: flex-start;
+    margin-bottom: 12px;
   }
 
-  .hud-controls {
-    width: 100%;
+  .current-player {
+    padding: 10px 14px;
   }
 
-  .hud-btn {
-    flex: 1;
+  .player-item {
+    padding: 5px 10px;
+  }
+}
+
+/* Short screens, such as laptops with browser chrome and phones on their side. */
+@media (max-height: 700px) {
+  .setup-content {
+    padding-top: 16px;
+    padding-bottom: 16px;
+  }
+
+  .subtitle,
+  .setting-group {
+    margin-bottom: 12px;
+  }
+
+  .setting-label {
+    margin-bottom: 6px;
+  }
+
+  .button-group button {
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+
+  .toggle {
+    padding: 5px 0;
+  }
+
+  .start-btn {
+    margin-top: 10px;
+    padding: 12px;
   }
 }

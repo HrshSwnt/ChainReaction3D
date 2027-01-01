@@ -1,0 +1,219 @@
+import * as THREE from 'three';
+import { allPositions, getCriticalMass } from '../game/board';
+import type { Board, MoveResult, Position, Wave } from '../game/types';
+import { PLAYER_COLORS } from '../theme';
+import { Animator } from './animator';
+import { BoardLayout } from './boardLayout';
+
+const PLACE_SECONDS = 0.18;
+const WAVE_SECONDS = 0.32;
+/** Long chains speed up, but each wave stays slow enough to follow. */
+const MIN_WAVE_SECONDS = 0.14;
+const WAVE_SPEEDUP = 0.94;
+
+interface CellBalls {
+  owner: number | null;
+  meshes: THREE.Mesh[];
+  /** Current rotation of the cluster about its centre. */
+  angle: number;
+  /** World position of the cell centre. */
+  center: { x: number; z: number };
+  criticalMass: number;
+}
+
+interface Flight {
+  mesh: THREE.Mesh;
+  target: CellBalls;
+  from: THREE.Vector3;
+}
+
+/**
+ * Draws the balls. Meshes persist between moves and travel from cell to cell,
+ * so what is on screen is always the same set of balls that the rules moved.
+ */
+export class BallLayer {
+  readonly group = new THREE.Group();
+  private layout = new BoardLayout(1);
+  private cells: CellBalls[] = [];
+  private readonly animator = new Animator();
+  private time = 0;
+  /** Changes whenever the board is replaced, so a running move can stop. */
+  private generation = 0;
+
+  private readonly ballGeometry = new THREE.SphereGeometry(1, 32, 24);
+  private readonly ringGeometry = new THREE.RingGeometry(0.8, 1, 48).rotateX(-Math.PI / 2);
+  private readonly materials = PLAYER_COLORS.map(({ hex }) => ({
+    resting: createBallMaterial(hex, 0.04),
+    critical: createBallMaterial(hex, 0.5),
+    flying: createBallMaterial(hex, 1),
+  }));
+
+  /** Shows a board immediately, cancelling any move in progress. */
+  show(board: Board) {
+    this.generation++;
+    this.animator.cancelAll();
+    this.group.clear();
+    this.layout = new BoardLayout(board.size);
+    this.cells = allPositions(board.size).map((position) => {
+      const { owner, count } = board.cells[position.y][position.x];
+      const cell: CellBalls = {
+        owner,
+        meshes: [],
+        angle: (position.x * 1.7 + position.y * 2.9) % (Math.PI * 2),
+        center: this.layout.toWorld(position),
+        criticalMass: getCriticalMass(board.size, position),
+      };
+      for (let i = 0; i < count; i++) this.addBall(cell);
+      return cell;
+    });
+    this.cells.forEach((cell) => this.arrange(cell, 1));
+  }
+
+  async animateMove({ move, waves }: MoveResult, onWave: (wave: Wave) => void): Promise<void> {
+    const generation = this.generation;
+    const isCancelled = () => generation !== this.generation;
+
+    await this.placeBall(move, move.playerId);
+    let duration = WAVE_SECONDS;
+    for (const wave of waves) {
+      if (isCancelled()) return;
+      onWave(wave);
+      await this.animateWave(wave, move.playerId, duration);
+      duration = Math.max(MIN_WAVE_SECONDS, duration * WAVE_SPEEDUP);
+    }
+  }
+
+  /** Advances animations by `dt` seconds. */
+  update(dt: number) {
+    this.time += dt;
+    this.animator.tick(dt);
+    const follow = 1 - Math.exp(-dt * 14);
+    for (const cell of this.cells) {
+      const fullness = cell.meshes.length / (cell.criticalMass - 1);
+      cell.angle += dt * (0.4 + fullness * fullness * 2.2);
+      this.arrange(cell, follow);
+    }
+  }
+
+  /** Owner and number of balls drawn in a cell. */
+  getCell({ x, y }: Position): { owner: number | null; count: number } {
+    const cell = this.cellAt({ x, y });
+    return { owner: cell.owner, count: cell.meshes.length };
+  }
+
+  private placeBall(position: Position, playerId: number): Promise<void> {
+    const cell = this.cellAt(position);
+    cell.owner = playerId;
+    const mesh = this.addBall(cell);
+    return this.animator.run(PLACE_SECONDS, (t) => {
+      mesh.userData.scale = Math.max(0.001, easeOutBack(t));
+    });
+  }
+
+  private async animateWave(wave: Wave, playerId: number, duration: number): Promise<void> {
+    const generation = this.generation;
+    const flights: Flight[] = [];
+    const material = this.materials[playerId].flying;
+
+    for (const { from, to } of wave.explosions) {
+      const source = this.cellAt(from);
+      this.flash(source, playerId, duration);
+      for (const target of to) {
+        const mesh = source.meshes.pop()!;
+        mesh.material = material;
+        mesh.userData.scale = 1;
+        flights.push({ mesh, target: this.cellAt(target), from: mesh.position.clone() });
+      }
+      if (source.meshes.length === 0) source.owner = null;
+    }
+
+    await this.animator.run(duration, (t) => {
+      const eased = easeInOutQuad(t);
+      // The camera looks straight down, so height is shown by swelling the ball.
+      const lift = Math.sin(t * Math.PI);
+      for (const { mesh, target, from } of flights) {
+        mesh.position.x = THREE.MathUtils.lerp(from.x, target.center.x, eased);
+        mesh.position.z = THREE.MathUtils.lerp(from.z, target.center.z, eased);
+        mesh.position.y = this.layout.ballRadius * (1 + lift * 3);
+        mesh.scale.setScalar(this.layout.ballRadius * (1 + lift * 0.35));
+      }
+    });
+    if (generation !== this.generation) return;
+
+    for (const { mesh, target } of flights) {
+      target.owner = playerId;
+      target.meshes.push(mesh);
+    }
+  }
+
+  private flash(cell: CellBalls, playerId: number, duration: number) {
+    const material = new THREE.MeshBasicMaterial({
+      color: PLAYER_COLORS[playerId].hex,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const ring = new THREE.Mesh(this.ringGeometry, material);
+    ring.position.set(cell.center.x, 0.02, cell.center.z);
+    this.group.add(ring);
+    void this.animator
+      .run(duration, (t) => {
+        ring.scale.setScalar(this.layout.cellSize * (0.2 + 0.6 * easeInOutQuad(t)));
+        material.opacity = 0.8 * (1 - t);
+      })
+      .then(() => {
+        this.group.remove(ring);
+        material.dispose();
+      });
+  }
+
+  /** Moves resting balls toward their place in the cluster; `follow` of 1 snaps. */
+  private arrange(cell: CellBalls, follow: number) {
+    if (cell.owner === null) return;
+    const count = cell.meshes.length;
+    const isCritical = count >= cell.criticalMass - 1;
+    const pulse = isCritical ? 1 + Math.sin(this.time * 7 + cell.angle) * 0.06 : 1;
+    const { critical, resting } = this.materials[cell.owner];
+
+    cell.meshes.forEach((mesh, i) => {
+      const offset = this.layout.ballOffset(i, count, cell.angle);
+      mesh.material = isCritical ? critical : resting;
+      mesh.position.x += (cell.center.x + offset.x - mesh.position.x) * follow;
+      mesh.position.z += (cell.center.z + offset.z - mesh.position.z) * follow;
+      mesh.position.y = this.layout.ballRadius;
+      mesh.scale.setScalar(this.layout.ballRadius * pulse * mesh.userData.scale);
+    });
+  }
+
+  private addBall(cell: CellBalls): THREE.Mesh {
+    const mesh = new THREE.Mesh(this.ballGeometry, this.materials[cell.owner!].resting);
+    mesh.position.set(cell.center.x, this.layout.ballRadius, cell.center.z);
+    mesh.userData.scale = 1;
+    cell.meshes.push(mesh);
+    this.group.add(mesh);
+    return mesh;
+  }
+
+  private cellAt({ x, y }: Position): CellBalls {
+    return this.cells[y * this.layout.size + x];
+  }
+}
+
+function createBallMaterial(hex: string, emissiveIntensity: number): THREE.MeshStandardMaterial {
+  return new THREE.MeshStandardMaterial({
+    color: hex,
+    emissive: hex,
+    emissiveIntensity,
+    metalness: 0.1,
+    roughness: 0.35,
+  });
+}
+
+function easeInOutQuad(t: number): number {
+  return t < 0.5 ? 2 * t * t : 1 - (2 - 2 * t) ** 2 / 2;
+}
+
+function easeOutBack(t: number): number {
+  const overshoot = 1.7;
+  return 1 + (overshoot + 1) * (t - 1) ** 3 + overshoot * (t - 1) ** 2;
+}

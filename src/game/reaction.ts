@@ -1,0 +1,72 @@
+import { getCell, getCriticalMass, getNeighbors } from './board';
+import type { Board, Explosion, Position, Wave } from './types';
+
+/**
+ * Adds a ball for `playerId` and plays out the chain reaction, mutating `board`.
+ * The caller is responsible for checking that the placement is legal.
+ *
+ * The reaction advances in waves. In each wave every cell at critical mass
+ * bursts simultaneously, sending exactly one ball to each neighbour and
+ * converting those neighbours to the player. Balls are never created or lost.
+ *
+ * It ends when every cell is back below critical mass, or as soon as the player
+ * owns the whole board: a won board can hold too many balls to ever settle.
+ */
+export function placeAndReact(board: Board, position: Position, playerId: number): Wave[] {
+  const cell = getCell(board, position)!;
+  cell.owner = playerId;
+  cell.count++;
+
+  const waves: Wave[] = [];
+  let unstable = [position].filter((p) => isUnstable(board, p));
+
+  while (unstable.length > 0) {
+    const { wave, touched } = explode(board, unstable, playerId);
+    waves.push(wave);
+    if (ownsEveryBall(board, playerId)) break;
+    unstable = touched.filter((p) => isUnstable(board, p));
+  }
+
+  return waves;
+}
+
+function explode(
+  board: Board,
+  positions: Position[],
+  playerId: number,
+): { wave: Wave; touched: Position[] } {
+  const explosions: Explosion[] = positions.map((from) => ({
+    from,
+    to: getNeighbors(board.size, from),
+  }));
+  const touched = new Map<number, Position>();
+  const touch = (p: Position) => touched.set(p.y * board.size + p.x, p);
+  let captured = false;
+
+  // Every burst leaves its cell before any ball lands, so the order of cells
+  // within a wave cannot affect the outcome.
+  for (const { from, to } of explosions) {
+    const cell = getCell(board, from)!;
+    cell.count -= to.length;
+    if (cell.count === 0) cell.owner = null;
+    touch(from);
+  }
+
+  for (const target of explosions.flatMap((explosion) => explosion.to)) {
+    const cell = getCell(board, target)!;
+    if (cell.owner !== null && cell.owner !== playerId) captured = true;
+    cell.owner = playerId;
+    cell.count++;
+    touch(target);
+  }
+
+  return { wave: { explosions, captured }, touched: [...touched.values()] };
+}
+
+function isUnstable(board: Board, position: Position): boolean {
+  return getCell(board, position)!.count >= getCriticalMass(board.size, position);
+}
+
+function ownsEveryBall(board: Board, playerId: number): boolean {
+  return board.cells.flat().every((cell) => cell.owner === null || cell.owner === playerId);
+}

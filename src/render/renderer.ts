@@ -1,442 +1,172 @@
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
-import type { BoardState, PlayerColor } from '../game/types';
-import { PLAYER_COLORS } from '../game/types';
+import type { BoardView } from '../app/controller';
+import type { Board, MoveResult, Position, Wave } from '../game/types';
+import { BallLayer } from './ballLayer';
+import { BOARD_WORLD_SIZE, BoardLayout } from './boardLayout';
 
-interface BallMesh {
-  mesh: THREE.Mesh;
-  targetPos: THREE.Vector3;
-  currentScale: number;
-  targetScale: number;
-  glowIntensity: number;
-  baseY: number;
-  swivelPhase: number;
-  swivelSpeed: number;
-}
+/** Longest step fed to animations, so they resume smoothly after a hidden tab. */
+const MAX_FRAME_SECONDS = 0.25;
 
-interface CellGroup {
-  balls: BallMesh[];
-  glowSprite: THREE.Sprite | null;
-  threshold: number;
-}
+const THEMES = {
+  standard: { background: 0x0a0a0f, grid: 0x4a4a66 },
+  amoled: { background: 0x000000, grid: 0x55555f },
+};
 
-export class Renderer {
-  private scene: THREE.Scene;
-  private camera: THREE.OrthographicCamera;
-  private renderer: THREE.WebGLRenderer;
-  private composer: EffectComposer;
-  private bloomPass: UnrealBloomPass;
-  private boardGroup: THREE.Group;
-  private ballGroup: THREE.Group;
-  private gridLines: THREE.LineSegments | null = null;
-  private cellGroups: Map<string, CellGroup> = new Map();
-  private raycaster: THREE.Raycaster = new THREE.Raycaster();
-  private mouse: THREE.Vector2 = new THREE.Vector2();
-  private boardSize: number = 7;
-  private cellSize: number = 1;
-  private ballRadius: number = 0.3;
-  private amoledMode: boolean = false;
-  private animationCallbacks: (() => void)[] = [];
-  private hoverCell: { x: number; y: number } | null = null;
-  private hoverIndicator: THREE.Mesh | null = null;
-  private selectedCell: { x: number; y: number } | null = null;
-  private selectedIndicator: THREE.Mesh | null = null;
-  private disposed = false;
-  private explodingCells: Map<string, { startTime: number; duration: number; directions: [number, number][] }> = new Map();
+/** Draws the board with Three.js, seen from directly above. */
+export class Renderer implements BoardView {
+  private readonly scene = new THREE.Scene();
+  private readonly camera = new THREE.OrthographicCamera();
+  private readonly renderer: THREE.WebGLRenderer;
+  private readonly composer: EffectComposer;
+  private readonly raycaster = new THREE.Raycaster();
+  private readonly boardPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
-  constructor(container: HTMLElement) {
-    // Scene
-    this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x0a0a0f);
+  private readonly balls = new BallLayer();
+  private readonly grid = new THREE.LineSegments(
+    new THREE.BufferGeometry(),
+    new THREE.LineBasicMaterial(),
+  );
+  private readonly hoverRing = createRing(0.35);
+  private readonly selectedRing = createRing(0.9);
+  private layout = new BoardLayout(1);
 
-    // Camera - orthographic for clean grid view
-    const aspect = container.clientWidth / container.clientHeight;
-    const frustumSize = 10;
-    this.camera = new THREE.OrthographicCamera(
-      frustumSize * aspect / -2,
-      frustumSize * aspect / 2,
-      frustumSize / 2,
-      frustumSize / -2,
-      0.1,
-      1000
-    );
+  constructor(private readonly container: HTMLElement) {
     this.camera.position.set(0, 10, 0);
     this.camera.lookAt(0, 0, 0);
 
-    // Renderer
-    this.renderer = new THREE.WebGLRenderer({
-      antialias: true,
-      alpha: false,
-      powerPreference: 'high-performance',
-    });
-    this.renderer.setSize(container.clientWidth, container.clientHeight);
+    this.renderer = new THREE.WebGLRenderer({ powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.0;
     container.appendChild(this.renderer.domElement);
 
-    // Post-processing
-    this.composer = new EffectComposer(this.renderer);
-    const renderPass = new RenderPass(this.scene, this.camera);
-    this.composer.addPass(renderPass);
+    // Post-processing bypasses the canvas's own antialiasing, so multisample here.
+    const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+    this.composer = new EffectComposer(this.renderer, target);
+    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.14, 0.1, 0.2));
+    // Converts to sRGB; without it colours come out far too dark. Tone mapping is left
+    // off because it would crush the dark background and shift the player colours.
+    this.composer.addPass(new OutputPass());
 
-    this.bloomPass = new UnrealBloomPass(
-      new THREE.Vector2(container.clientWidth, container.clientHeight),
-      0.8,  // strength
-      0.4,  // radius
-      0.6   // threshold
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.7);
+    keyLight.position.set(-4, 10, -5);
+    this.scene.add(
+      new THREE.AmbientLight(0xffffff, 0.35),
+      keyLight,
+      this.grid,
+      this.balls.group,
+      this.hoverRing,
+      this.selectedRing,
     );
-    this.composer.addPass(this.bloomPass);
+    this.setAmoledMode(false);
 
-    // Groups
-    this.boardGroup = new THREE.Group();
-    this.scene.add(this.boardGroup);
-    this.ballGroup = new THREE.Group();
-    this.scene.add(this.ballGroup);
+    new ResizeObserver(() => this.resize()).observe(container);
+    this.resize();
 
-    // Lighting
-    const ambientLight = new THREE.AmbientLight(0x222233, 0.5);
-    this.scene.add(ambientLight);
-
-    const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
-    directionalLight.position.set(5, 10, 5);
-    this.scene.add(directionalLight);
-
-    const pointLight = new THREE.PointLight(0x4488ff, 0.3, 50);
-    pointLight.position.set(0, 5, 0);
-    this.scene.add(pointLight);
-
-    // Create hover indicator
-    this.createHoverIndicator();
-
-    // Handle resize
-    window.addEventListener('resize', () => this.onResize(container));
-    this.onResize(container);
-  }
-
-  private createHoverIndicator() {
-    const geometry = new THREE.RingGeometry(0.35, 0.45, 32);
-    const material = new THREE.MeshBasicMaterial({
-      color: 0xffffff,
-      transparent: true,
-      opacity: 0.3,
-      side: THREE.DoubleSide,
+    let lastTime: number | null = null;
+    this.renderer.setAnimationLoop((time) => {
+      const dt = lastTime === null ? 0 : (time - lastTime) / 1000;
+      lastTime = time;
+      this.balls.update(Math.min(dt, MAX_FRAME_SECONDS));
+      this.composer.render();
     });
-    this.hoverIndicator = new THREE.Mesh(geometry, material);
-    this.hoverIndicator.rotation.x = -Math.PI / 2;
-    this.hoverIndicator.position.y = 0.01;
-    this.hoverIndicator.visible = false;
-    this.scene.add(this.hoverIndicator);
   }
 
-  private createSelectedIndicator() {
-    if (this.selectedIndicator) {
-      this.scene.remove(this.selectedIndicator);
+  showBoard(board: Board) {
+    if (board.size !== this.layout.size) {
+      this.layout = new BoardLayout(board.size);
+      this.rebuildGrid();
     }
-    const geometry = new THREE.RingGeometry(0.4, 0.5, 32);
-    const material = new THREE.MeshBasicMaterial({
-      color: 0xffffff,
-      transparent: true,
-      opacity: 0.6,
-      side: THREE.DoubleSide,
-    });
-    this.selectedIndicator = new THREE.Mesh(geometry, material);
-    this.selectedIndicator.rotation.x = -Math.PI / 2;
-    this.selectedIndicator.position.y = 0.02;
-    this.scene.add(this.selectedIndicator);
+    this.balls.show(board);
+  }
+
+  animateMove(result: MoveResult, onWave: (wave: Wave) => void): Promise<void> {
+    return this.balls.animateMove(result, onWave);
+  }
+
+  setHoverCell(position: Position | null) {
+    this.placeRing(this.hoverRing, position);
+  }
+
+  setSelectedCell(position: Position | null) {
+    this.placeRing(this.selectedRing, position);
   }
 
   setAmoledMode(enabled: boolean) {
-    this.amoledMode = enabled;
-    this.scene.background = new THREE.Color(enabled ? 0x000000 : 0x0a0a0f);
-    
-    // Update grid line color for better visibility in AMOLED mode
-    if (this.gridLines) {
-      const material = this.gridLines.material as THREE.LineBasicMaterial;
-      material.color = new THREE.Color(enabled ? 0x555555 : 0x333344);
-      material.opacity = enabled ? 0.8 : 0.5;
-    }
+    const theme = enabled ? THEMES.amoled : THEMES.standard;
+    this.scene.background = new THREE.Color(theme.background);
+    this.grid.material.color.set(theme.grid);
   }
 
-  setBoardSize(size: number) {
-    this.boardSize = size;
-    this.cellSize = 8 / size;
-    this.ballRadius = this.cellSize * 0.35;
-    this.rebuildGrid();
+  /** Finds the cell under a point given in viewport coordinates. */
+  pickCell(clientX: number, clientY: number): Position | null {
+    const rect = this.container.getBoundingClientRect();
+    const pointer = new THREE.Vector2(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      1 - ((clientY - rect.top) / rect.height) * 2,
+    );
+    this.raycaster.setFromCamera(pointer, this.camera);
+    const point = this.raycaster.ray.intersectPlane(this.boardPlane, new THREE.Vector3());
+    return point && this.layout.toCell(point);
+  }
+
+  private placeRing(ring: THREE.Mesh, position: Position | null) {
+    ring.visible = position !== null;
+    if (!position) return;
+    const { x, z } = this.layout.toWorld(position);
+    ring.position.set(x, 0.01, z);
+    ring.scale.setScalar(this.layout.cellSize);
   }
 
   private rebuildGrid() {
-    // Clear existing grid
-    if (this.gridLines) {
-      this.boardGroup.remove(this.gridLines);
-      this.gridLines.geometry.dispose();
-      (this.gridLines.material as THREE.Material).dispose();
-    }
-
-    // Create grid lines
+    const half = BOARD_WORLD_SIZE / 2;
     const points: THREE.Vector3[] = [];
-    const halfSize = (this.boardSize * this.cellSize) / 2;
-
-    for (let i = 0; i <= this.boardSize; i++) {
-      const pos = -halfSize + i * this.cellSize;
-      // Horizontal lines
-      points.push(new THREE.Vector3(-halfSize, 0, pos));
-      points.push(new THREE.Vector3(halfSize, 0, pos));
-      // Vertical lines
-      points.push(new THREE.Vector3(pos, 0, -halfSize));
-      points.push(new THREE.Vector3(pos, 0, halfSize));
+    for (let i = 0; i <= this.layout.size; i++) {
+      const offset = -half + i * this.layout.cellSize;
+      points.push(new THREE.Vector3(-half, 0, offset), new THREE.Vector3(half, 0, offset));
+      points.push(new THREE.Vector3(offset, 0, -half), new THREE.Vector3(offset, 0, half));
     }
-
-    const geometry = new THREE.BufferGeometry().setFromPoints(points);
-    const material = new THREE.LineBasicMaterial({
-      color: this.amoledMode ? 0x444444 : 0x333344,
-      transparent: true,
-      opacity: this.amoledMode ? 0.7 : 0.5,
-    });
-    this.gridLines = new THREE.LineSegments(geometry, material);
-    this.boardGroup.add(this.gridLines);
+    this.grid.geometry.dispose();
+    this.grid.geometry = new THREE.BufferGeometry().setFromPoints(points);
   }
 
-  getCellFromScreen(mouseX: number, mouseY: number, container: HTMLElement): { x: number; y: number } | null {
-    this.mouse.x = (mouseX / container.clientWidth) * 2 - 1;
-    this.mouse.y = -(mouseY / container.clientHeight) * 2 + 1;
+  private resize() {
+    const { clientWidth: width, clientHeight: height } = this.container;
+    if (width === 0 || height === 0) return;
 
-    this.raycaster.setFromCamera(this.mouse, this.camera);
-    const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
-    const intersection = new THREE.Vector3();
-    this.raycaster.ray.intersectPlane(plane, intersection);
-
-    if (!intersection) return null;
-
-    const halfSize = (this.boardSize * this.cellSize) / 2;
-    const gridX = Math.floor((intersection.x + halfSize) / this.cellSize);
-    const gridY = Math.floor((intersection.z + halfSize) / this.cellSize);
-
-    if (gridX >= 0 && gridX < this.boardSize && gridY >= 0 && gridY < this.boardSize) {
-      return { x: gridX, y: gridY };
-    }
-    return null;
-  }
-
-  setHoverCell(cell: { x: number; y: number } | null) {
-    this.hoverCell = cell;
-    if (cell && this.hoverIndicator) {
-      const halfSize = (this.boardSize * this.cellSize) / 2;
-      const worldX = -halfSize + (cell.x + 0.5) * this.cellSize;
-      const worldZ = -halfSize + (cell.y + 0.5) * this.cellSize;
-      this.hoverIndicator.position.set(worldX, 0.01, worldZ);
-      this.hoverIndicator.visible = true;
-    } else if (this.hoverIndicator) {
-      this.hoverIndicator.visible = false;
-    }
-  }
-
-  setSelectedCell(cell: { x: number; y: number } | null) {
-    this.selectedCell = cell;
-    if (cell) {
-      this.createSelectedIndicator();
-      const halfSize = (this.boardSize * this.cellSize) / 2;
-      const worldX = -halfSize + (cell.x + 0.5) * this.cellSize;
-      const worldZ = -halfSize + (cell.y + 0.5) * this.cellSize;
-      if (this.selectedIndicator) {
-        this.selectedIndicator.position.set(worldX, 0.02, worldZ);
-        this.selectedIndicator.visible = true;
-      }
-    } else if (this.selectedIndicator) {
-      this.selectedIndicator.visible = false;
-    }
-  }
-
-  updateBoard(board: BoardState) {
-    // Clear existing balls
-    this.cellGroups.forEach((group) => {
-      group.balls.forEach((ball) => {
-        this.ballGroup.remove(ball.mesh);
-        ball.mesh.geometry.dispose();
-        (ball.mesh.material as THREE.Material).dispose();
-      });
-    });
-    this.cellGroups.clear();
-
-    const halfSize = (this.boardSize * this.cellSize) / 2;
-
-    for (let y = 0; y < board.size; y++) {
-      for (let x = 0; x < board.size; x++) {
-        const cell = board.cells[y][x];
-        if (!cell || cell.count === 0) continue;
-
-        const worldX = -halfSize + (x + 0.5) * this.cellSize;
-        const worldZ = -halfSize + (y + 0.5) * this.cellSize;
-
-        const colorInfo = this.getPlayerColor(cell.owner!);
-        const key = `${x},${y}`;
-
-        // Calculate threshold for this cell
-        const isCorner = (x === 0 || x === board.size - 1) && (y === 0 || y === board.size - 1);
-        const isEdge = x === 0 || x === board.size - 1 || y === 0 || y === board.size - 1;
-        const threshold = isCorner ? 2 : isEdge ? 3 : 4;
-
-        if (!this.cellGroups.has(key)) {
-          this.cellGroups.set(key, { balls: [], glowSprite: null, threshold });
-        }
-        const group = this.cellGroups.get(key)!;
-
-        // Add balls in a spiral pattern
-        for (let i = 0; i < cell.count; i++) {
-          const angle = (i / Math.max(cell.count, 1)) * Math.PI * 2;
-          const radius = cell.count > 1 ? this.ballRadius * 0.6 : 0;
-          const offsetX = Math.cos(angle) * radius;
-          const offsetZ = Math.sin(angle) * radius;
-          const offsetY = i * this.ballRadius * 0.3;
-
-          const geometry = new THREE.SphereGeometry(this.ballRadius, 32, 32);
-          const material = new THREE.MeshStandardMaterial({
-            color: new THREE.Color(colorInfo.hex),
-            emissive: new THREE.Color(colorInfo.emissive),
-            emissiveIntensity: 0.5,
-            metalness: 0.3,
-            roughness: 0.4,
-          });
-
-          const mesh = new THREE.Mesh(geometry, material);
-          mesh.position.set(worldX + offsetX, this.ballRadius + offsetY, worldZ + offsetZ);
-          mesh.scale.setScalar(0); // Start at 0 for animation
-
-          this.ballGroup.add(mesh);
-
-          group.balls.push({
-            mesh,
-            targetPos: mesh.position.clone(),
-            currentScale: 0,
-            targetScale: 1,
-            glowIntensity: 0.5,
-            baseY: this.ballRadius + offsetY,
-            swivelPhase: Math.random() * Math.PI * 2,
-            swivelSpeed: 1.0,
-          });
-        }
-      }
-    }
-  }
-
-  private getPlayerColor(owner: number): { hex: string; emissive: string; name: string } {
-    const colors: PlayerColor[] = ['cyan', 'magenta', 'yellow', 'green', 'orange', 'blue'];
-    return PLAYER_COLORS[colors[owner % colors.length]];
-  }
-
-  animateExplosion(cells: { x: number; y: number }[], duration: number = 800) {
-    const startTime = Date.now();
-    const directions: [number, number][] = [
-      [-1, 0], [1, 0], [0, -1], [0, 1], // up, down, left, right
-    ];
-
-    cells.forEach((cell, cellIndex) => {
-      const key = `${cell.x},${cell.y}`;
-      this.explodingCells.set(key, { startTime, duration, directions });
-    });
-  }
-
-  onAnimate(callback: () => void) {
-    this.animationCallbacks.push(callback);
-  }
-
-  start(container: HTMLElement) {
-    const animate = () => {
-      if (this.disposed) return;
-      requestAnimationFrame(animate);
-
-      const time = Date.now() * 0.001;
-
-      // Animate balls
-      this.cellGroups.forEach((group, key) => {
-        const [x, y] = key.split(',').map(Number);
-        
-        // Check if this cell is exploding
-        const explosion = this.explodingCells.get(key);
-        
-        group.balls.forEach((ball, ballIndex) => {
-          if (explosion) {
-            // Explosion animation
-            const elapsed = Date.now() - explosion.startTime;
-            const delay = ballIndex * 80;
-            const ballProgress = Math.max(0, Math.min(1, (elapsed - delay) / (explosion.duration - delay)));
-
-            if (ballProgress > 0) {
-              const easeOutCubic = 1 - Math.pow(1 - ballProgress, 3);
-              
-              const scalePhase = ballProgress < 0.3 
-                ? ballProgress / 0.3 
-                : 1 - (ballProgress - 0.3) / 0.7;
-              const scale = 1 + easeOutCubic * scalePhase * 0.8;
-              ball.mesh.scale.setScalar(scale);
-
-              const neighborIndex = ballIndex % explosion.directions.length;
-              const [dx, dy] = explosion.directions[neighborIndex];
-              const moveDistance = this.cellSize * 0.3 * easeOutCubic;
-              
-              ball.mesh.position.x = ball.targetPos.x + dx * moveDistance;
-              ball.mesh.position.z = ball.targetPos.z + dy * moveDistance;
-              ball.mesh.position.y = ball.baseY + Math.sin(ballProgress * Math.PI) * 0.3;
-
-              const material = ball.mesh.material as THREE.MeshStandardMaterial;
-              material.emissiveIntensity = 0.5 + easeOutCubic * 2.5;
-            }
-
-            // Remove from exploding cells when done
-            if (Date.now() - explosion.startTime > explosion.duration) {
-              this.explodingCells.delete(key);
-            }
-          } else {
-            // Normal swivel animation
-            ball.currentScale += (ball.targetScale - ball.currentScale) * 0.1;
-            ball.mesh.scale.setScalar(ball.currentScale);
-
-            const cellCount = group.balls.length;
-            const normalizedProximity = (cellCount - 1) / (group.threshold - 1);
-            ball.swivelSpeed = 1.0 + normalizedProximity * 3.0;
-            
-            const swivelAmount = 0.05 + normalizedProximity * 0.15;
-            const swivel = Math.sin(time * ball.swivelSpeed + ball.swivelPhase) * swivelAmount;
-            
-            ball.mesh.position.y = ball.baseY + swivel;
-            ball.mesh.rotation.y += 0.01 * ball.swivelSpeed;
-            
-            const material = ball.mesh.material as THREE.MeshStandardMaterial;
-            material.emissiveIntensity = 0.5 + normalizedProximity * 0.5;
-          }
-        });
-      });
-
-      // Run custom animation callbacks
-      this.animationCallbacks.forEach(cb => cb());
-
-      this.composer.render();
-    };
-
-    animate();
-  }
-
-  private onResize(container: HTMLElement) {
-    const width = container.clientWidth;
-    const height = container.clientHeight;
-    const aspect = width / height;
-
-    const frustumSize = 10;
-    this.camera.left = frustumSize * aspect / -2;
-    this.camera.right = frustumSize * aspect / 2;
-    this.camera.top = frustumSize / 2;
-    this.camera.bottom = frustumSize / -2;
+    // The container's CSS padding marks the area covered by the HUD. Fit the board
+    // in what is left and centre it there.
+    const style = getComputedStyle(this.container);
+    const [top, right, bottom, left] = [
+      style.paddingTop,
+      style.paddingRight,
+      style.paddingBottom,
+      style.paddingLeft,
+    ].map(parseFloat);
+    const boardPixels = Math.max(1, Math.min(width - left - right, height - top - bottom));
+    const unitsPerPixel = BOARD_WORLD_SIZE / boardPixels;
+    const centerX = (left + width - right) / 2;
+    const centerY = (top + height - bottom) / 2;
+    this.camera.left = -centerX * unitsPerPixel;
+    this.camera.right = (width - centerX) * unitsPerPixel;
+    this.camera.top = centerY * unitsPerPixel;
+    this.camera.bottom = (centerY - height) * unitsPerPixel;
     this.camera.updateProjectionMatrix();
 
     this.renderer.setSize(width, height);
     this.composer.setSize(width, height);
   }
+}
 
-  dispose() {
-    this.disposed = true;
-    this.renderer.dispose();
-    this.composer.dispose();
-  }
+/** A flat ring sized for a 1x1 cell. */
+function createRing(opacity: number): THREE.Mesh {
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.42, 0.46, 48).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity }),
+  );
+  ring.visible = false;
+  return ring;
 }

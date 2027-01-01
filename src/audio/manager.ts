@@ -1,94 +1,81 @@
-export class AudioManager {
-  private audioContext: AudioContext | null = null;
-  private enabled: boolean = true;
-  private volume: number = 0.5;
+import type { GameAudio } from '../app/controller';
+
+const VOLUME = 0.5;
+/** Exponential ramps cannot reach zero, so fade to something inaudible. */
+const SILENCE = 0.001;
+
+/** Synthesised sound effects using the Web Audio API. */
+export class AudioManager implements GameAudio {
+  private context: AudioContext | null = null;
+  private enabled = true;
 
   constructor() {
-    // Initialize on first user interaction
-    document.addEventListener('click', () => this.init(), { once: true });
-    document.addEventListener('touchstart', () => this.init(), { once: true });
-  }
-
-  private init() {
-    if (this.audioContext) return;
-    try {
-      this.audioContext = new (window.AudioContext || (window as any).webkitAudioContext)();
-    } catch (e) {
-      console.warn('Web Audio API not supported');
-    }
+    // Browsers only allow audio after the user has interacted with the page.
+    document.addEventListener('pointerup', () => this.unlock(), { once: true });
+    document.addEventListener('keyup', () => this.unlock(), { once: true });
   }
 
   setEnabled(enabled: boolean) {
     this.enabled = enabled;
   }
 
-  setVolume(volume: number) {
-    this.volume = Math.max(0, Math.min(1, volume));
-  }
-
   playPlace() {
-    if (!this.enabled || !this.audioContext) return;
-    this.playTone(440, 0.1, 'sine');
+    this.playTone(440, 0.1);
   }
 
   playCapture() {
-    if (!this.enabled || !this.audioContext) return;
-    this.playTone(660, 0.15, 'sine');
+    this.playTone(660, 0.15);
   }
 
   playExplosion() {
-    if (!this.enabled || !this.audioContext) return;
     this.playNoise(0.3, 0.2);
     this.playTone(110, 0.3, 'sawtooth');
   }
 
   playWin() {
-    if (!this.enabled || !this.audioContext) return;
-    this.playTone(523, 0.15, 'sine');
-    setTimeout(() => this.playTone(659, 0.15, 'sine'), 150);
-    setTimeout(() => this.playTone(784, 0.3, 'sine'), 300);
+    this.playTone(523, 0.15);
+    this.playTone(659, 0.15, 'sine', 0.15);
+    this.playTone(784, 0.3, 'sine', 0.3);
   }
 
-  private playTone(frequency: number, duration: number, type: OscillatorType = 'sine') {
-    if (!this.audioContext) return;
+  private unlock() {
+    this.context ??= new AudioContext();
+    void this.context.resume();
+  }
 
-    const oscillator = this.audioContext.createOscillator();
-    const gainNode = this.audioContext.createGain();
-
+  private playTone(frequency: number, duration: number, type: OscillatorType = 'sine', delay = 0) {
+    if (!this.enabled || !this.context) return;
+    const oscillator = this.context.createOscillator();
     oscillator.type = type;
-    oscillator.frequency.setValueAtTime(frequency, this.audioContext.currentTime);
-
-    gainNode.gain.setValueAtTime(this.volume * 0.3, this.audioContext.currentTime);
-    gainNode.gain.exponentialRampToValueAtTime(0.01, this.audioContext.currentTime + duration);
-
-    oscillator.connect(gainNode);
-    gainNode.connect(this.audioContext.destination);
-
-    oscillator.start(this.audioContext.currentTime);
-    oscillator.stop(this.audioContext.currentTime + duration);
+    oscillator.frequency.value = frequency;
+    this.playSource(oscillator, 0.3, duration, delay);
   }
 
   private playNoise(duration: number, volume: number) {
-    if (!this.audioContext) return;
+    if (!this.enabled || !this.context) return;
+    const { sampleRate } = this.context;
+    const buffer = this.context.createBuffer(1, sampleRate * duration, sampleRate);
+    buffer.getChannelData(0).forEach((_, i, data) => (data[i] = Math.random() * 2 - 1));
 
-    const bufferSize = this.audioContext.sampleRate * duration;
-    const buffer = this.audioContext.createBuffer(1, bufferSize, this.audioContext.sampleRate);
-    const data = buffer.getChannelData(0);
-
-    for (let i = 0; i < bufferSize; i++) {
-      data[i] = Math.random() * 2 - 1;
-    }
-
-    const source = this.audioContext.createBufferSource();
-    const gainNode = this.audioContext.createGain();
-
+    const source = this.context.createBufferSource();
     source.buffer = buffer;
-    gainNode.gain.setValueAtTime(volume * this.volume, this.audioContext.currentTime);
-    gainNode.gain.exponentialRampToValueAtTime(0.01, this.audioContext.currentTime + duration);
+    this.playSource(source, volume, duration);
+  }
 
-    source.connect(gainNode);
-    gainNode.connect(this.audioContext.destination);
-
-    source.start();
+  /** Plays a source that fades out over `duration` seconds. */
+  private playSource(
+    source: AudioScheduledSourceNode,
+    volume: number,
+    duration: number,
+    delay = 0,
+  ) {
+    const context = this.context!;
+    const start = context.currentTime + delay;
+    const gain = context.createGain();
+    gain.gain.setValueAtTime(volume * VOLUME, start);
+    gain.gain.exponentialRampToValueAtTime(SILENCE, start + duration);
+    source.connect(gain).connect(context.destination);
+    source.start(start);
+    source.stop(start + duration);
   }
 }
