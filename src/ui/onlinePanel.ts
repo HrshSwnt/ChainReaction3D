@@ -1,12 +1,13 @@
 import type { RoomView } from '../app/online';
-import { AI_COUNTS, BOARD_SIZES } from '../app/settings';
+import { AI_COUNTS } from '../app/settings';
 import { MAX_PLAYERS } from '../game/engine';
 import { MAX_NAME_LENGTH } from '../game/names';
 import type { RoomErrorReason } from '../net/connection';
 import type { RoomOptions } from '../net/protocol';
 import { createRoomLink, parseRoomCode } from '../net/roomCode';
 import { playerColor } from '../theme';
-import { ChoiceGroup, formatBoardSize } from './choiceGroup';
+import { BoardSetting, describeBoard } from './boardSetting';
+import { ChoiceGroup } from './choiceGroup';
 import { createElement, query } from './dom';
 import { PlayerDialog } from './playerDialog';
 import { TimerSetting, describeTimer } from './timerSetting';
@@ -46,7 +47,7 @@ export class OnlinePanel {
   private readonly helpButton: HTMLButtonElement;
   private readonly copyButton: HTMLButtonElement;
   private readonly startButton: HTMLButtonElement;
-  private readonly boardSize: ChoiceGroup;
+  private readonly board = new BoardSetting((options) => this.changeOptions(options));
   private readonly aiCount: ChoiceGroup;
   private readonly timer = new TimerSetting((options) => this.changeOptions(options));
   private readonly playerDialog: PlayerDialog;
@@ -116,17 +117,11 @@ export class OnlinePanel {
     this.copyButton = query<HTMLButtonElement>(this.element, '.copy-btn');
     this.startButton = query<HTMLButtonElement>(this.element, '.start-btn');
 
-    this.boardSize = new ChoiceGroup(
-      'Board Size',
-      BOARD_SIZES,
-      (boardSize) => this.changeOptions({ boardSize }),
-      formatBoardSize,
-    );
     this.aiCount = new ChoiceGroup('AI Players', AI_COUNTS.slice(0, MAX_PLAYERS), (aiCount) =>
       this.changeOptions({ aiCount }),
     );
     query(this.element, '.host-options').append(
-      this.boardSize.element,
+      this.board.element,
       this.aiCount.element,
       this.timer.element,
     );
@@ -213,14 +208,14 @@ export class OnlinePanel {
     query(this.roomView, '.host-options').hidden = !isHost;
     query(this.roomView, '.guest-options').hidden = isHost;
     this.startButton.hidden = !isHost;
-    this.boardSize.update(lobby.boardSize);
+    this.board.update(lobby);
     this.aiCount.update(lobby.aiCount, (count) => lobby.players.length + count <= MAX_PLAYERS);
     this.timer.update(lobby);
     this.startButton.disabled = !canStart;
     this.startButton.textContent = canStart ? 'Start Game' : 'Waiting for Players…';
     query(this.roomView, '.guest-options').textContent = lobby.inGame
       ? 'A game is still being played.'
-      : `${formatBoardSize(lobby.boardSize)} board, ${describeTimer(lobby)}. Waiting for the host to start…`;
+      : `${describeBoard(lobby)}, ${describeTimer(lobby)}. Waiting for the host to start…`;
   }
 
   private join() {
@@ -235,8 +230,8 @@ export class OnlinePanel {
 
   private changeOptions(change: Partial<RoomOptions>) {
     if (!this.room) return;
-    const { boardSize, aiCount, turnSeconds, timeUp } = this.room.lobby;
-    this.handlers.onOptions({ boardSize, aiCount, turnSeconds, timeUp, ...change });
+    const { boardSize, boardShape, aiCount, turnSeconds, timeUp } = this.room.lobby;
+    this.handlers.onOptions({ boardSize, boardShape, aiCount, turnSeconds, timeUp, ...change });
   }
 
   private async copyLink() {

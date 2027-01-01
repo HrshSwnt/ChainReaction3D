@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { chooseMove } from './ai';
-import { getValidMoves } from './board';
+import { countBalls, getValidMoves } from './board';
 import { createGame, isLegalMove, playAction, playMove } from './engine';
 import { parseBoard } from './notation';
 import { seededRandom } from './testing';
@@ -50,9 +50,7 @@ describe('chooseMove', () => {
       moves: onePlayedRound,
     };
     const ballsOf = (owner: number, move: Position) =>
-      playMove(state, move)!
-        .state.board.cells.flat()
-        .reduce((sum, cell) => sum + (cell.owner === owner ? cell.count : 0), 0);
+      countBalls(playMove(state, move)!.state.board, owner);
 
     const handed = playAction(state, 'handOver')!.state;
     for (let seed = 1; seed <= 10; seed++) {

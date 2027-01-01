@@ -237,8 +237,8 @@ export class GuestRoom {
 
   private describeInheritance(succession: Succession): Inheritance {
     const { token, hasHostLeft, game } = this;
-    const { boardSize, aiCount, turnSeconds, timeUp, aiNames } = this.lobby!;
-    const options = { boardSize, aiCount, turnSeconds, timeUp };
+    const { boardSize, boardShape, aiCount, turnSeconds, timeUp, aiNames } = this.lobby!;
+    const options = { boardSize, boardShape, aiCount, turnSeconds, timeUp };
     const inheritance = { token, options, aiNames, succession, hasHostLeft, game: null };
     if (!game || !succession.seats || game.snapshot.gameId !== succession.lastGameId) {
       return inheritance;

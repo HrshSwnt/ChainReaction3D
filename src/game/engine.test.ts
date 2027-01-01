@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allPositions, getCriticalMass, getValidMoves } from './board';
+import { allPositions, getCell, getCells, getCriticalMass, getValidMoves } from './board';
 import { canUndo, createGame, isAlive, playAction, playMove, undo } from './engine';
 import { formatBoard, parseBoard } from './notation';
 import { seededRandom } from './testing';
@@ -133,7 +133,7 @@ describe('undo', () => {
   it('takes back one move between humans, including its chain reaction', () => {
     const before = play(createGame(2, 0, 5), [0, 0], [1, 0]);
     const after = play(before, [0, 0]);
-    expect(after.board.cells[0][1].owner).toBe(0);
+    expect(after.board.cells[0][1]!.owner).toBe(0);
     expect(undo(after)).toEqual(before);
   });
 
@@ -171,11 +171,11 @@ describe('random full games', () => {
         expect(isAlive(state, state.currentPlayerId)).toBe(true);
         state = playMove(state, pick(getValidMoves(state.board, state.currentPlayerId)))!.state;
 
-        const balls = state.board.cells.flat().reduce((sum, cell) => sum + cell.count, 0);
+        const balls = getCells(state.board).reduce((sum, cell) => sum + cell.count, 0);
         expect(balls).toBe(state.moves.length);
         if (state.phase === 'playing') {
-          const overfull = allPositions(size).filter(
-            (p) => state.board.cells[p.y][p.x].count >= getCriticalMass(size, p),
+          const overfull = allPositions(state.board).filter(
+            (p) => getCell(state.board, p)!.count >= getCriticalMass(state.board, p),
           );
           expect(overfull, formatBoard(state.board).join('\n')).toEqual([]);
         }

@@ -1,4 +1,5 @@
-import type { Position } from '../game/types';
+import { allPositions } from '../game/board';
+import type { Board, Position } from '../game/types';
 
 /** Side length of the board in world units, whatever its cell count. */
 export const BOARD_WORLD_SIZE = 8;
@@ -12,11 +13,16 @@ export interface WorldPoint {
 
 /** Maps between board cells, each a cube, and world space. The board is centred on the origin. */
 export class BoardLayout {
+  readonly size: number;
+  /** Every cell. The board may have gaps. */
+  readonly positions: readonly Position[];
   readonly cellSize: number;
   readonly ballRadius: number;
 
-  constructor(readonly size: number) {
-    this.cellSize = BOARD_WORLD_SIZE / size;
+  constructor(board: Board) {
+    this.size = board.size;
+    this.positions = allPositions(board);
+    this.cellSize = BOARD_WORLD_SIZE / board.size;
     this.ballRadius = this.cellSize * 0.21;
   }
 
@@ -28,13 +34,6 @@ export class BoardLayout {
       y: this.cellSize / 2,
       z: (y - offset) * this.cellSize,
     };
-  }
-
-  /** The cell a point is in, or the closest one if it is beside the board. */
-  toNearestCell({ x, z }: { x: number; z: number }): Position {
-    const toIndex = (value: number) =>
-      Math.min(this.size - 1, Math.max(0, Math.floor(value / this.cellSize + this.size / 2)));
-    return { x: toIndex(x), y: toIndex(z) };
   }
 
   /** Offset of ball `index` of `count` from its cell centre, with the cluster turned by `angle`. */

@@ -4,6 +4,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import type { BoardView } from '../app/controller';
+import { createBoard } from '../game/board';
 import type { Board, MoveResult, Position, Wave } from '../game/types';
 import { prefersReducedMotion } from '../reducedMotion';
 import { DEFAULT_THEME, THEMES } from '../theme';
@@ -39,7 +40,7 @@ export class Renderer implements BoardView {
   private readonly ambientLight = new THREE.AmbientLight();
   private readonly hoverMarker = new CellMarker(0.4);
   private readonly selectedMarker = new CellMarker(1);
-  private layout = new BoardLayout(1);
+  private layout = new BoardLayout(createBoard(1));
   /** The move being animated, if any. */
   private running: MoveResult | null = null;
 
@@ -95,11 +96,9 @@ export class Renderer implements BoardView {
   }
 
   showBoard(board: Board) {
-    if (board.size !== this.layout.size) {
-      this.layout = new BoardLayout(board.size);
-      this.grid.show(this.layout);
-      this.fitBoard();
-    }
+    this.layout = new BoardLayout(board);
+    this.grid.show(this.layout);
+    this.fitBoard();
     this.running = null;
     this.balls.show(board);
   }

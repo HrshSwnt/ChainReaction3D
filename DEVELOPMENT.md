@@ -17,6 +17,7 @@ src/
 │   ├── emotes.ts         # The messages and emoji that can be sent
 │   ├── aiEmotes.ts       # What AI players say, and when
 │   ├── names.ts          # Random names and the "(AI)" label
+│   ├── shapes.ts         # Which cells each shape of board has
 │   ├── notation.ts       # Boards written as text, for lessons and tests
 │   └── testing.ts        # Seeded random for tests
 ├── app/
@@ -50,6 +51,7 @@ src/
 │   ├── domUI.ts          # Which panel is visible
 │   ├── setupPanel.ts
 │   ├── onlinePanel.ts    # Online menu and room
+│   ├── boardSetting.ts   # Board size and shape choices
 │   ├── choiceGroup.ts    # Row of buttons with one selected
 │   ├── toggle.ts         # On/off switch
 │   ├── helpDialog.ts     # What each option does
@@ -148,10 +150,18 @@ npm run preview
 ## Game Rules Implementation
 
 ### Critical Mass
-A cell explodes when it holds as many balls as it has neighbours, on every board size:
+A cell explodes when it holds as many balls as it has neighbours, on every board:
 - Corner: 2
 - Edge: 3
 - Elsewhere: 4
+
+### Board Shapes
+A gap is `null` in `board.cells`, and is not a neighbour of anything. Use `allPositions` and
+`getCells` to go through the cells that exist.
+
+To add a shape, add it to `src/game/shapes.ts` and name it in `src/ui/boardSetting.ts`. Every cell
+needs at least two neighbours, all cells must be connected, and the shape must reach all four
+sides of its outline. The tests check this at every size. Increase `PROTOCOL_VERSION` as well.
 
 ### Chain Reactions
 1. Add the ball to the cell.
@@ -231,7 +241,7 @@ npm run test:watch  # Re-run on change
 npm run check       # Type check, then test
 ```
 
-The tests cover the rules (including full random games on every board size), the AI, turn
+The tests cover the rules (including full games on every board size and shape), the AI, turn
 handling, online play between simulated devices (including dropped connections), and that the
 balls drawn after each move match the real board. Pull requests run them too.
 
@@ -251,6 +261,7 @@ They do not cover layout, appearance or real WebRTC connections, so check these 
 - Bloom pass can be expensive on mobile
 - Behind the menus, the board is drawn at low resolution, since it is blurred anyway
 - Ball count is limited by board size
+- 5×5 is too small to tell the cross and the diamond apart
 - Consider reducing bloom on low-end devices
 
 ## Future Improvements

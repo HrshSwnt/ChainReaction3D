@@ -1,5 +1,6 @@
-import { canPlace, cloneBoard, countBalls, createBoard } from './board';
+import { canPlace, clearBoard, cloneBoard, countBalls, createBoard } from './board';
 import { placeAndReact } from './reaction';
+import type { BoardShape } from './shapes';
 import type { Action, ActionResult, GameState, MoveResult, Player, Position } from './types';
 
 export const MIN_PLAYERS = 2;
@@ -14,6 +15,7 @@ export function createGame(
   aiCount: number,
   boardSize: number,
   names: readonly string[] = [],
+  boardShape: BoardShape = 'square',
 ): GameState {
   if (playerCount < MIN_PLAYERS || playerCount > MAX_PLAYERS) {
     throw new RangeError(`Player count must be ${MIN_PLAYERS}-${MAX_PLAYERS}, got ${playerCount}`);
@@ -29,7 +31,7 @@ export function createGame(
   );
 
   return {
-    board: createBoard(boardSize),
+    board: createBoard(boardSize, boardShape),
     players,
     currentPlayerId: 0,
     moverId: 0,
@@ -131,7 +133,7 @@ export function undo(state: GameState): GameState {
 
   const start: GameState = {
     ...state,
-    board: createBoard(state.board.size),
+    board: clearBoard(state.board),
     currentPlayerId: 0,
     moverId: 0,
     phase: 'playing',

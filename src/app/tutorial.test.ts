@@ -22,8 +22,8 @@ describe('lessons', () => {
   it.each(LESSONS)('"$title" starts from a possible position', (lesson) => {
     const { board } = createLessonState(lesson);
     expect(lesson.board.every((row) => row.split(' ').length === board.size)).toBe(true);
-    for (const position of allPositions(board.size)) {
-      expect(getCell(board, position)!.count).toBeLessThan(getCriticalMass(board.size, position));
+    for (const position of allPositions(board)) {
+      expect(getCell(board, position)!.count).toBeLessThan(getCriticalMass(board, position));
     }
     if (lesson.target) expect(getValidMoves(board, YOU)).toContainEqual(lesson.target);
   });
@@ -39,7 +39,7 @@ describe('lessons', () => {
     const built = play('Build up a cell');
     expect(built.waves).toHaveLength(0);
     expect(getCell(built.board, built.target)!.count).toBe(
-      getCriticalMass(built.board.size, built.target) - 1,
+      getCriticalMass(built.board, built.target) - 1,
     );
 
     const exploded = play('Set off an explosion');
@@ -60,7 +60,7 @@ describe('lessons', () => {
     expect(moves.filter((move) => isWin(index, move))).toHaveLength(1);
     const glowing = moves.filter(
       (move) =>
-        getCell(state.board, move)!.count === getCriticalMass(state.board.size, move) - 1 &&
+        getCell(state.board, move)!.count === getCriticalMass(state.board, move) - 1 &&
         getCell(state.board, move)!.owner === YOU,
     );
     expect(glowing).toHaveLength(3);

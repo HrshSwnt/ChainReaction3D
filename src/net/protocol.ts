@@ -3,12 +3,14 @@ import { EMOTE_IDS } from '../game/emotes';
 import type { Emote } from '../game/emotes';
 import { MAX_PLAYERS, MIN_PLAYERS, createGame, playAction } from '../game/engine';
 import { MAX_NAME_LENGTH } from '../game/names';
+import { BOARD_SHAPES } from '../game/shapes';
+import type { BoardShape } from '../game/shapes';
 import { TIME_UP_RULES } from '../game/timeUp';
 import type { TimeUpRule } from '../game/timeUp';
 import type { Action, GameState } from '../game/types';
 
 /** Increase when a change would stop older pages from playing with newer ones. */
-export const PROTOCOL_VERSION = 7;
+export const PROTOCOL_VERSION = 8;
 
 /** An online game resumes by itself after this long, so nobody can hold it up forever. */
 export const MAX_PAUSE_MS = 120_000;
@@ -20,6 +22,7 @@ export type WireAction = number | 'skip' | 'handOver';
 /** What the host chooses for the next game. */
 export interface RoomOptions {
   boardSize: number;
+  boardShape: BoardShape;
   aiCount: number;
   turnSeconds: number;
   timeUp: TimeUpRule;
@@ -116,9 +119,13 @@ export function restoreGame({
   names,
   aiCount,
   boardSize,
+  boardShape,
   actions,
-}: Pick<GameSnapshot, 'names' | 'aiCount' | 'boardSize' | 'actions'>): GameState | null {
-  let state = createGame(names.length, aiCount, boardSize, names);
+}: Pick<
+  GameSnapshot,
+  'names' | 'aiCount' | 'boardSize' | 'boardShape' | 'actions'
+>): GameState | null {
+  let state = createGame(names.length, aiCount, boardSize, names, boardShape);
   for (const action of actions) {
     const result = playAction(state, fromWire(action, boardSize));
     if (!result) return null;
@@ -210,10 +217,11 @@ function parseAction(data: Record<string, unknown>) {
 }
 
 function parseOptions(data: Record<string, unknown>): RoomOptions | null {
-  const { boardSize, aiCount, turnSeconds, timeUp } = data;
-  if (!isOneOf(BOARD_SIZES, boardSize) || !isCount(aiCount)) return null;
+  const { boardSize, boardShape, aiCount, turnSeconds, timeUp } = data;
+  if (!isOneOf(BOARD_SIZES, boardSize) || !isOneOf(BOARD_SHAPES, boardShape)) return null;
+  if (!isCount(aiCount)) return null;
   if (!isOneOf(TURN_LENGTHS, turnSeconds) || !isOneOf(TIME_UP_RULES, timeUp)) return null;
-  return { boardSize, aiCount, turnSeconds, timeUp };
+  return { boardSize, boardShape, aiCount, turnSeconds, timeUp };
 }
 
 function parseLobby(data: unknown): Lobby | null {

@@ -1,6 +1,7 @@
 import { chooseMove } from '../game/ai';
 import { getCell, getCriticalMass, getValidMoves } from '../game/board';
 import { createGame, playMove } from '../game/engine';
+import { BOARD_SHAPES } from '../game/shapes';
 import type { GameState } from '../game/types';
 import type { BoardView } from './controller';
 import { Gate } from './gate';
@@ -64,12 +65,13 @@ export class DemoGame {
 
   /** Places balls at random, which takes far less time than having the AI choose. */
   private createOpening(): GameState {
-    let state = createGame(PLAYER_COUNT, PLAYER_COUNT, BOARD_SIZE);
+    const shape = BOARD_SHAPES[Math.floor(this.random() * BOARD_SHAPES.length)];
+    let state = createGame(PLAYER_COUNT, PLAYER_COUNT, BOARD_SIZE, [], shape);
     for (let i = 0; i < OPENING_MOVES; i++) {
       const { board, currentPlayerId } = state;
       // Without explosions, nobody can be knocked out yet.
       const quiet = getValidMoves(board, currentPlayerId).filter(
-        (position) => getCell(board, position)!.count + 1 < getCriticalMass(board.size, position),
+        (position) => getCell(board, position)!.count + 1 < getCriticalMass(board, position),
       );
       state = playMove(state, quiet[Math.floor(this.random() * quiet.length)])!.state;
     }

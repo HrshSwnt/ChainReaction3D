@@ -3,6 +3,7 @@ import { getValidMoves } from '../game/board';
 import { EMOTE_COOLDOWN_MS } from '../game/emotes';
 import type { Emote } from '../game/emotes';
 import { formatBoard } from '../game/notation';
+import { BOARD_SHAPES } from '../game/shapes';
 import { seededRandom } from '../game/testing';
 import type { GameState, Position } from '../game/types';
 import { MAX_MISSED, PING_MS } from '../net/connection';
@@ -20,7 +21,7 @@ import { AI_THINK_MS } from './session';
 import { DEFAULT_SETTINGS } from './settings';
 
 const TURN_MS = 30_000;
-const UNTIMED: RoomOptions = { boardSize: 5, aiCount: 0, turnSeconds: 0, timeUp: 'ai' };
+const UNTIMED: RoomOptions = { boardSize: 5, boardShape: 'square', aiCount: 0, turnSeconds: 0, timeUp: 'ai' };
 const TIMED: RoomOptions = { ...UNTIMED, turnSeconds: 30 };
 const LONG_ENOUGH_TO_NOTICE = PING_MS * (MAX_MISSED + 2);
 
@@ -247,7 +248,11 @@ describe('entering a room', () => {
 
 describe('playing online', () => {
   it.each([1, 2, 3, 4])('keeps every board the same for whole games (seed %i)', async (seed) => {
-    const { host, devices } = await openRoom(['Ada', 'Joe'], { ...UNTIMED, boardSize: 5, aiCount: seed % 2 });
+    const { host, devices } = await openRoom(['Ada', 'Joe'], {
+      ...UNTIMED,
+      boardShape: BOARD_SHAPES[seed],
+      aiCount: seed % 2,
+    });
     host.online.start();
     await playOn(devices, seededRandom(seed));
     for (const device of devices) {
@@ -897,7 +902,12 @@ describe('changing hosts', () => {
   const FOLLOW = 6000;
 
   it('passes the room to whoever joined first when the host leaves', async () => {
-    const { host, guests } = await openRoom(['Ada', 'Joe'], { ...TIMED, boardSize: 7, aiCount: 2 });
+    const { host, guests } = await openRoom(['Ada', 'Joe'], {
+      ...TIMED,
+      boardSize: 7,
+      boardShape: 'l',
+      aiCount: 2,
+    });
     const { aiNames } = host.room!.lobby;
     host.online.leave();
     await wait(FOLLOW);
@@ -905,7 +915,7 @@ describe('changing hosts', () => {
     expect(guests[0].room).toMatchObject({
       isHost: true,
       canStart: true,
-      lobby: { players: ['Ada', 'Joe'], you: 0, boardSize: 7, aiCount: 2, turnSeconds: 30 },
+      lobby: { players: ['Ada', 'Joe'], you: 0, boardSize: 7, boardShape: 'l', turnSeconds: 30 },
     });
     expect(guests[1].room).toMatchObject({ isHost: false, lobby: { players: ['Ada', 'Joe'], you: 1 } });
     expect(guests[0].notices).toEqual(['You are the host now.']);

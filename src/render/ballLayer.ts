@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { allPositions, getCriticalMass } from '../game/board';
+import { createBoard, getCell, getCriticalMass } from '../game/board';
 import { continueReaction } from '../game/reaction';
 import type { Board, MoveResult, Position, Wave } from '../game/types';
 import { DEFAULT_THEME, THEMES } from '../theme';
@@ -40,8 +40,10 @@ interface Flight {
  */
 export class BallLayer {
   readonly group = new THREE.Group();
-  private layout = new BoardLayout(1);
+  private layout = new BoardLayout(createBoard(1));
   private cells: CellBalls[] = [];
+  /** The same cells by y * size + x. */
+  private cellIndex = new Map<number, CellBalls>();
   private readonly animator = new Animator();
   private time = 0;
   /** Changes whenever the board is replaced, so a running move can stop. */
@@ -79,19 +81,22 @@ export class BallLayer {
     this.generation++;
     this.animator.cancelAll();
     this.group.clear();
-    this.layout = new BoardLayout(board.size);
-    this.cells = allPositions(board.size).map((position) => {
-      const { owner, count } = board.cells[position.y][position.x];
+    this.layout = new BoardLayout(board);
+    this.cells = this.layout.positions.map((position) => {
+      const { owner, count } = getCell(board, position)!;
       const cell: CellBalls = {
         owner,
         meshes: [],
         angle: (position.x * 1.7 + position.y * 2.9) % (Math.PI * 2),
         center: this.layout.toWorld(position),
-        criticalMass: getCriticalMass(board.size, position),
+        criticalMass: getCriticalMass(board, position),
       };
       for (let i = 0; i < count; i++) this.addBall(cell);
       return cell;
     });
+    this.cellIndex = new Map(
+      this.layout.positions.map(({ x, y }, i) => [y * board.size + x, this.cells[i]]),
+    );
     this.cells.forEach((cell) => this.arrange(cell, 1));
   }
 
@@ -221,7 +226,7 @@ export class BallLayer {
   }
 
   private cellAt({ x, y }: Position): CellBalls {
-    return this.cells[y * this.layout.size + x];
+    return this.cellIndex.get(y * this.layout.size + x)!;
   }
 }
 

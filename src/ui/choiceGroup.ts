@@ -36,5 +36,3 @@ export class ChoiceGroup {
     }
   }
 }
-
-export const formatBoardSize = (size: number) => `${size}×${size}`;

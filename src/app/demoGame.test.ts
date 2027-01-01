@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { countBalls } from '../game/board';
+import { allPositions, countBalls } from '../game/board';
+import { BOARD_SHAPES } from '../game/shapes';
 import { seededRandom } from '../game/testing';
 import type { Board, MoveResult } from '../game/types';
 import { DEMO_RESULT_MS, DEMO_TURN_MS, DemoGame } from './demoGame';
@@ -7,7 +8,7 @@ import { DEMO_RESULT_MS, DEMO_TURN_MS, DemoGame } from './demoGame';
 const ANIMATION_MS = 100;
 const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
-function setup() {
+function setup(seed = 1) {
   const boards: Board[] = [];
   const moves: MoveResult[] = [];
   const continued: Board[] = [];
@@ -19,7 +20,7 @@ function setup() {
       return new Promise<void>((resolve) => setTimeout(resolve, ANIMATION_MS));
     },
   };
-  return { demo: new DemoGame(view, seededRandom(1)), boards, moves, continued };
+  return { demo: new DemoGame(view, seededRandom(seed)), boards, moves, continued };
 }
 
 beforeEach(() => void vi.useFakeTimers());
@@ -31,6 +32,17 @@ describe('DemoGame', () => {
     demo.start();
     expect(boards).toHaveLength(1);
     for (let id = 0; id < 6; id++) expect(countBalls(boards[0], id)).toBeGreaterThan(0);
+  });
+
+  it('can start on every shape of board', () => {
+    const cellCounts = new Set<number>();
+    for (let seed = 1; seed <= 200; seed++) {
+      const { demo, boards } = setup(seed);
+      demo.start();
+      cellCounts.add(allPositions(boards[0]).length);
+      demo.stop();
+    }
+    expect(cellCounts.size).toBe(BOARD_SHAPES.length);
   });
 
   it('plays one game after another', async () => {

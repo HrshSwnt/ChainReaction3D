@@ -11,8 +11,8 @@ export interface Cell {
 
 export interface Board {
   size: number;
-  /** Indexed as cells[y][x]. */
-  cells: Cell[][];
+  /** Indexed as cells[y][x]. Null where the board has a gap. */
+  cells: (Cell | null)[][];
 }
 
 export interface Player {

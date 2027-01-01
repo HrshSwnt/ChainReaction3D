@@ -24,7 +24,7 @@ export class BoardGrid {
     new THREE.LineBasicMaterial({ transparent: true, opacity: DEPTH_OPACITY }),
   );
   private readonly floor = new THREE.Mesh(
-    new THREE.PlaneGeometry(BOARD_WORLD_SIZE, BOARD_WORLD_SIZE).rotateX(-Math.PI / 2),
+    new THREE.BufferGeometry(),
     createTint(FLOOR_OPACITY),
   );
   private readonly walls = new THREE.Mesh(new THREE.BufferGeometry(), createTint(WALL_OPACITY));
@@ -39,32 +39,43 @@ export class BoardGrid {
     }
   }
 
-  show({ size, cellSize }: BoardLayout) {
+  show({ positions, size, cellSize }: BoardLayout) {
     const half = BOARD_WORLD_SIZE / 2;
-    const offsets = Array.from({ length: size + 1 }, (_, i) => -half + i * cellSize);
-    const layer = (y: number) =>
-      offsets.flatMap((offset) => [
-        new THREE.Vector3(-half, y, offset),
-        new THREE.Vector3(half, y, offset),
-        new THREE.Vector3(offset, y, -half),
-        new THREE.Vector3(offset, y, half),
-      ]);
-    const uprights = offsets.flatMap((x) =>
-      offsets.flatMap((z) => [new THREE.Vector3(x, 0, z), new THREE.Vector3(x, cellSize, z)]),
-    );
+    /** The point where four cells meet, `x` and `y` cells from the far left corner. */
+    const at = (x: number, y: number, height: number) =>
+      new THREE.Vector3(x * cellSize - half, height, y * cellSize - half);
+
+    // Cells share edges and corners. Drawing them twice would make them look brighter.
+    const corners = new Map<number, [x: number, y: number]>();
+    const sides = new Map<string, [x1: number, y1: number, x2: number, y2: number]>();
+    for (const { x, y } of positions) {
+      for (const corner of [[x, y], [x + 1, y], [x, y + 1], [x + 1, y + 1]] as const) {
+        corners.set(corner[1] * (size + 1) + corner[0], [...corner]);
+      }
+      for (const side of [
+        [x, y, x + 1, y],
+        [x, y + 1, x + 1, y + 1],
+        [x, y, x, y + 1],
+        [x + 1, y, x + 1, y + 1],
+      ] as const) {
+        sides.set(side.join(), [...side]);
+      }
+    }
+
+    const layer = (height: number) =>
+      [...sides.values()].flatMap(([x1, y1, x2, y2]) => [at(x1, y1, height), at(x2, y2, height)]);
+    const uprights = [...corners.values()].flatMap(([x, y]) => [at(x, y, 0), at(x, y, cellSize)]);
     replacePoints(this.rim, layer(cellSize));
     replacePoints(this.depths, [...layer(0), ...uprights]);
-    // Two triangles for each wall, which runs the whole length of the board.
-    const walls = offsets.flatMap((offset) =>
-      [
-        [new THREE.Vector3(-half, 0, offset), new THREE.Vector3(half, 0, offset)],
-        [new THREE.Vector3(offset, 0, -half), new THREE.Vector3(offset, 0, half)],
-      ].flatMap(([a, b]) => {
-        const [c, d] = [a, b].map((point) => point.clone().setY(cellSize));
-        return [a, b, c, b, d, c];
-      }),
+
+    const walls = [...sides.values()].flatMap(([x1, y1, x2, y2]) =>
+      toTriangles(at(x1, y1, 0), at(x2, y2, 0), at(x1, y1, cellSize), at(x2, y2, cellSize)),
+    );
+    const floor = positions.flatMap(({ x, y }) =>
+      toTriangles(at(x, y, 0), at(x + 1, y, 0), at(x, y + 1, 0), at(x + 1, y + 1, 0)),
     );
     replacePoints(this.walls, walls);
+    replacePoints(this.floor, floor);
   }
 }
 
@@ -108,6 +119,11 @@ function createTint(opacity: number) {
     depthWrite: false,
     side: THREE.DoubleSide,
   });
+}
+
+/** Covers a rectangle, given its corners row by row. */
+function toTriangles(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3) {
+  return [a, b, c, b, d, c];
 }
 
 function replacePoints(object: THREE.LineSegments | THREE.Mesh, points: THREE.Vector3[]) {

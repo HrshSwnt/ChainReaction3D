@@ -61,8 +61,9 @@ const ui = new DomUI(app, settings, {
   },
   online: {
     onCreate: (name) => {
-      const { boardSize, turnSeconds, timeUp } = DEFAULT_SETTINGS;
-      void online.create(name, { boardSize, aiCount: 0, turnSeconds, timeUp }).then(() => {
+      const { boardSize, boardShape, turnSeconds, timeUp } = DEFAULT_SETTINGS;
+      const options = { boardSize, boardShape, aiCount: 0, turnSeconds, timeUp };
+      void online.create(name, options).then(() => {
         if (online.roomCode) rememberRoom(online.roomCode);
       });
     },

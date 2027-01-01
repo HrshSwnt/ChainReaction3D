@@ -2,9 +2,11 @@ import { Vector3 } from 'three';
 import type { BufferGeometry, Mesh, MeshStandardMaterial } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { chooseMove } from '../game/ai';
-import { allPositions, createBoard, getCriticalMass } from '../game/board';
+import { allPositions, createBoard, getCells, getCriticalMass } from '../game/board';
 import { createGame, playMove } from '../game/engine';
 import { parseBoard } from '../game/notation';
+import { BOARD_SHAPES } from '../game/shapes';
+import type { BoardShape } from '../game/shapes';
 import { seededRandom } from '../game/testing';
 import type { Board, GameState } from '../game/types';
 import { THEMES } from '../theme';
@@ -28,21 +30,12 @@ async function runUntilDone(layer: BallLayer, promise: Promise<void>) {
 }
 
 function drawn(layer: BallLayer, board: Board) {
-  return allPositions(board.size).map((p) => layer.getCell(p));
+  return allPositions(board).map((p) => layer.getCell(p));
 }
 
 describe('BoardLayout', () => {
-  it.each([5, 7, 9, 11])('round-trips every cell on a %i board', (size) => {
-    const layout = new BoardLayout(size);
-    for (const position of allPositions(size)) {
-      expect(layout.toNearestCell(layout.toWorld(position))).toEqual(position);
-    }
-    expect(layout.toNearestCell({ x: 4.1, z: 0 })).toEqual({ x: size - 1, y: (size - 1) / 2 });
-    expect(layout.toNearestCell({ x: 0, z: -4.1 })).toEqual({ x: (size - 1) / 2, y: 0 });
-  });
-
   it('keeps every resting ball inside its cube', () => {
-    const layout = new BoardLayout(7);
+    const layout = new BoardLayout(createBoard(7));
     for (const count of [1, 2, 3]) {
       for (let angle = 0; angle < 7; angle += 0.1) {
         for (const offset of Object.values(layout.ballOffset(0, count, angle))) {
@@ -90,14 +83,14 @@ describe('BoardCamera', () => {
     expect(Math.min(gaps.left, gaps.top)).toBeCloseTo(0);
   };
   const expectToPickEveryBall = (view: BoardCamera, screen: Screen, layout: BoardLayout) => {
-    for (const position of allPositions(layout.size)) {
+    for (const position of layout.positions) {
       const center = layout.toWorld(position);
       const { x, y } = project(view, screen, center.x, center.y, center.z);
       expect(view.pickCell(x, y)).toEqual(position);
     }
   };
-  const setup = (size: number, screen = screens[0]) => {
-    const layout = new BoardLayout(size);
+  const setup = (size: number, screen = screens[0], shape: BoardShape = 'square') => {
+    const layout = new BoardLayout(createBoard(size, shape));
     const view = new BoardCamera();
     view.fit(layout, screen);
     return { layout, view, screen };
@@ -122,6 +115,21 @@ describe('BoardCamera', () => {
     expect(pick(half - 0.01, -half + 0.01)).toEqual({ x: 6, y: 0 });
     expect(pick(half + 0.1, 0)).toBeNull();
     expect(pick(0, half + 0.1)).toBeNull();
+  });
+
+  it.each(BOARD_SHAPES)('picks every cell of a %s board, turned or not', (shape) => {
+    for (const size of [5, 11]) {
+      const { layout, view, screen } = setup(size, screens[0], shape);
+      expectToPickEveryBall(view, screen, layout);
+      view.rotate(100, -100);
+      expectToPickEveryBall(view, screen, layout);
+    }
+  });
+
+  it('picks nothing in the middle of a gap', () => {
+    const { view, screen } = setup(7, screens[0], 'ring');
+    const { x, y } = project(view, screen, 0, 0, 0);
+    expect(view.pickCell(x, y)).toBeNull();
   });
 
   it('still fits the board and picks the right cells however it is turned', () => {
@@ -225,10 +233,10 @@ describe('Animator', () => {
 });
 
 describe('BallLayer', () => {
-  it('ends every move of a full game showing exactly the real board', async () => {
+  it.each(BOARD_SHAPES)('ends every move of a full %s game showing the real board', async (shape) => {
     const random = seededRandom(7);
     const layer = new BallLayer();
-    let state = createGame(3, 3, 5);
+    let state = createGame(3, 3, 5, [], shape);
     layer.show(state.board);
     let waveCount = 0;
 
@@ -239,7 +247,7 @@ describe('BallLayer', () => {
       expect(onWave).toHaveBeenCalledTimes(result.waves.length);
       waveCount += result.waves.length;
       state = result.state;
-      expect(drawn(layer, state.board)).toEqual(state.board.cells.flat());
+      expect(drawn(layer, state.board)).toEqual(getCells(state.board));
     }
     expect(waveCount).toBeGreaterThan(0);
   });
@@ -291,7 +299,7 @@ describe('changing the theme', () => {
     );
     await done;
     expect(drawn(layer, result.state.board)).toEqual(
-      result.state.board.cells.flat().map(({ owner, count }) => ({ owner, count })),
+      getCells(result.state.board).map(({ owner, count }) => ({ owner, count })),
     );
     layer.update(FRAME);
     const colors = layer.group.children.map((ball) => {
@@ -339,8 +347,8 @@ describe('carrying on after a win', () => {
     const layer = new BallLayer();
     layer.show(board);
     await runUntilDone(layer, layer.continueReaction(board, 0));
-    for (const position of allPositions(3)) {
-      expect(layer.getCell(position).count).toBeLessThan(getCriticalMass(3, position));
+    for (const position of allPositions(board)) {
+      expect(layer.getCell(position).count).toBeLessThan(getCriticalMass(board, position));
     }
     expect(layer.group.children).toHaveLength(countDrawn(layer, board));
   });

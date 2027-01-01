@@ -1,3 +1,5 @@
+import { hasCell } from './shapes';
+import type { BoardShape } from './shapes';
 import type { Board, Cell, Position } from './types';
 
 const DIRECTIONS = [
@@ -7,37 +9,57 @@ const DIRECTIONS = [
   [0, 1],
 ] as const;
 
-export function createBoard(size: number): Board {
-  const cells = Array.from({ length: size }, () =>
-    Array.from({ length: size }, (): Cell => ({ owner: null, count: 0 })),
+export function createBoard(size: number, shape: BoardShape = 'square'): Board {
+  const cells = Array.from({ length: size }, (_, y) =>
+    Array.from({ length: size }, (_, x) =>
+      hasCell(shape, size, { x, y }) ? { owner: null, count: 0 } : null,
+    ),
   );
   return { size, cells };
 }
 
 export function cloneBoard(board: Board): Board {
-  return { size: board.size, cells: board.cells.map((row) => row.map((cell) => ({ ...cell }))) };
+  return mapCells(board, (cell) => ({ ...cell }));
 }
 
+/** An empty board of the same size and shape. */
+export function clearBoard(board: Board): Board {
+  return mapCells(board, () => ({ owner: null, count: 0 }));
+}
+
+function mapCells({ size, cells }: Board, change: (cell: Cell) => Cell): Board {
+  return { size, cells: cells.map((row) => row.map((cell) => cell && change(cell))) };
+}
+
+/** Returns null outside the board and in its gaps. */
 export function getCell(board: Board, { x, y }: Position): Cell | null {
   return board.cells[y]?.[x] ?? null;
 }
 
-export function getNeighbors(size: number, { x, y }: Position): Position[] {
+/** Every cell, without the gaps. */
+export function getCells(board: Board): Cell[] {
+  return board.cells.flat().filter((cell) => cell !== null);
+}
+
+export function getNeighbors(board: Board, { x, y }: Position): Position[] {
   return DIRECTIONS.map(([dx, dy]) => ({ x: x + dx, y: y + dy })).filter(
-    (p) => p.x >= 0 && p.x < size && p.y >= 0 && p.y < size,
+    (position) => getCell(board, position) !== null,
   );
 }
 
 /**
- * The ball count at which a cell explodes: one ball per neighbour, so 2 in a
- * corner, 3 on an edge and 4 elsewhere. A cell at rest always holds fewer.
+ * The ball count at which a cell explodes: one ball per neighbour. On a square board that
+ * is 2 in a corner, 3 on an edge and 4 elsewhere. A cell at rest always holds fewer.
  */
-export function getCriticalMass(size: number, position: Position): number {
-  return getNeighbors(size, position).length;
+export function getCriticalMass(board: Board, position: Position): number {
+  return getNeighbors(board, position).length;
 }
 
-export function allPositions(size: number): Position[] {
-  return Array.from({ length: size * size }, (_, i) => ({ x: i % size, y: Math.floor(i / size) }));
+/** Where every cell is, row by row. */
+export function allPositions(board: Board): Position[] {
+  return board.cells.flatMap((row, y) =>
+    row.flatMap((cell, x) => (cell === null ? [] : [{ x, y }])),
+  );
 }
 
 /** Players may add to an empty cell or to one they already own. */
@@ -47,11 +69,12 @@ export function canPlace(board: Board, position: Position, playerId: number): bo
 }
 
 export function getValidMoves(board: Board, playerId: number): Position[] {
-  return allPositions(board.size).filter((position) => canPlace(board, position, playerId));
+  return allPositions(board).filter((position) => canPlace(board, position, playerId));
 }
 
 export function countBalls(board: Board, playerId: number): number {
-  return board.cells
-    .flat()
-    .reduce((total, cell) => (cell.owner === playerId ? total + cell.count : total), 0);
+  return getCells(board).reduce(
+    (total, cell) => (cell.owner === playerId ? total + cell.count : total),
+    0,
+  );
 }

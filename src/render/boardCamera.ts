@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createBoard } from '../game/board';
 import type { Position } from '../game/types';
 import { BOARD_WORLD_SIZE, BoardLayout } from './boardLayout';
 
@@ -49,7 +50,7 @@ const VIEW_KEYS = ['turn', 'tilt', 'zoom', 'panX', 'panY'] as const;
 export class BoardCamera {
   readonly camera = new THREE.PerspectiveCamera();
   private readonly raycaster = new THREE.Raycaster();
-  private layout = new BoardLayout(1);
+  private layout = new BoardLayout(createBoard(1));
   private viewport: Viewport = { width: 1, height: 1, top: 0, right: 0, bottom: 0, left: 0 };
   private view: View = { ...DEFAULT_VIEW };
   private isResetting = false;
@@ -121,11 +122,25 @@ export class BoardCamera {
     const point = new THREE.Vector2((x / width) * 2 - 1, 1 - (y / height) * 2);
     this.raycaster.setFromCamera(point, this.camera);
     const { ray } = this.raycaster;
-    if (!ray.intersectsBox(getBox(this.layout))) return null;
     // Go by the height of the balls, since those are what people aim at.
     const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -this.layout.cellSize / 2);
     const target = ray.intersectPlane(plane, new THREE.Vector3());
-    return target && this.layout.toNearestCell(target);
+    if (!target) return null;
+
+    // A point at the edge can miss every cell at that height and still be on a cube.
+    const { positions, cellSize } = this.layout;
+    const cubeSize = new THREE.Vector3().setScalar(cellSize);
+    let closest: Position | null = null;
+    let closestDistance = Infinity;
+    for (const position of positions) {
+      const center = new THREE.Vector3().copy(this.layout.toWorld(position));
+      const distance = center.distanceToSquared(target);
+      if (distance >= closestDistance) continue;
+      if (!ray.intersectsBox(new THREE.Box3().setFromCenterAndSize(center, cubeSize))) continue;
+      closest = position;
+      closestDistance = distance;
+    }
+    return closest;
   }
 
   private change(view: Partial<View>) {

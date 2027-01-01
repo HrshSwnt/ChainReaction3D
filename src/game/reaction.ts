@@ -1,4 +1,4 @@
-import { allPositions, cloneBoard, getCell, getCriticalMass, getNeighbors } from './board';
+import { allPositions, cloneBoard, getCell, getCells, getCriticalMass, getNeighbors } from './board';
 import type { Board, Explosion, Position, Wave } from './types';
 
 /**
@@ -30,7 +30,7 @@ export function placeAndReact(board: Board, position: Position, playerId: number
  * never end, so take one wave at a time. Only for show: `board` is not changed.
  */
 export function continueReaction(board: Board, playerId: number): Generator<Wave, void> {
-  return react(cloneBoard(board), allPositions(board.size), playerId);
+  return react(cloneBoard(board), allPositions(board), playerId);
 }
 
 /** Explodes whichever of `positions` are full, then whatever that fills, and so on. */
@@ -50,7 +50,7 @@ function explode(
 ): { wave: Wave; touched: Position[] } {
   const explosions: Explosion[] = positions.map((from) => ({
     from,
-    to: getNeighbors(board.size, from),
+    to: getNeighbors(board, from),
   }));
   const touched = new Map<number, Position>();
   const touch = (p: Position) => touched.set(p.y * board.size + p.x, p);
@@ -77,9 +77,9 @@ function explode(
 }
 
 function isUnstable(board: Board, position: Position): boolean {
-  return getCell(board, position)!.count >= getCriticalMass(board.size, position);
+  return getCell(board, position)!.count >= getCriticalMass(board, position);
 }
 
 function ownsEveryBall(board: Board, playerId: number): boolean {
-  return board.cells.flat().every((cell) => cell.owner === null || cell.owner === playerId);
+  return getCells(board).every((cell) => cell.owner === null || cell.owner === playerId);
 }

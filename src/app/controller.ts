@@ -102,9 +102,9 @@ export class GameController {
   /** Starts a game shared on this device. */
   startGame(settings: GameSettings) {
     this.applySettings(settings);
-    const { playerCount, aiCount, boardSize, playerNames, turnSeconds, timeUp } = settings;
-    const state = createGame(playerCount, aiCount, boardSize, playerNames);
-    this.play(state, createLocalSession(turnSeconds, timeUp));
+    const { playerCount, aiCount, boardSize, boardShape, playerNames } = settings;
+    const state = createGame(playerCount, aiCount, boardSize, playerNames, boardShape);
+    this.play(state, createLocalSession(settings.turnSeconds, settings.timeUp));
   }
 
   /** Shows a game, which may already be under way, and plays it from there. */

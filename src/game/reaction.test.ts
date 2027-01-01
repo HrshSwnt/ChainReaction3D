@@ -1,17 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { allPositions, getCriticalMass } from './board';
+import { allPositions, createBoard, getCells, getCriticalMass } from './board';
 import { continueReaction, placeAndReact } from './reaction';
 import { formatBoard, parseBoard } from './notation';
 import type { Board } from './types';
 
 describe('critical mass', () => {
   it.each([5, 7, 9, 11])('is 2 in corners, 3 on edges and 4 inside on a %i board', (size) => {
+    const board = createBoard(size);
     const last = size - 1;
-    expect(getCriticalMass(size, { x: 0, y: 0 })).toBe(2);
-    expect(getCriticalMass(size, { x: last, y: last })).toBe(2);
-    expect(getCriticalMass(size, { x: 2, y: 0 })).toBe(3);
-    expect(getCriticalMass(size, { x: last, y: 2 })).toBe(3);
-    expect(getCriticalMass(size, { x: 2, y: 2 })).toBe(4);
+    expect(getCriticalMass(board, { x: 0, y: 0 })).toBe(2);
+    expect(getCriticalMass(board, { x: last, y: last })).toBe(2);
+    expect(getCriticalMass(board, { x: 2, y: 0 })).toBe(3);
+    expect(getCriticalMass(board, { x: last, y: 2 })).toBe(3);
+    expect(getCriticalMass(board, { x: 2, y: 2 })).toBe(4);
   });
 });
 
@@ -61,13 +62,13 @@ describe('placeAndReact', () => {
     const board = parseBoard('a1 b2 a2', 'a2 a3 a2', 'a1 a2 a1');
     const waves = placeAndReact(board, { x: 0, y: 0 }, 0);
     expect(waves).toHaveLength(1);
-    expect(board.cells.flat().every((c) => c.owner === 0 || c.owner === null)).toBe(true);
+    expect(getCells(board).every((c) => c.owner === 0 || c.owner === null)).toBe(true);
   });
 });
 
 describe('continueReaction', () => {
   const totalBalls = (board: Board) =>
-    board.cells.flat().reduce((total, { count }) => total + count, 0);
+    getCells(board).reduce((total, { count }) => total + count, 0);
 
   it('has nothing to add to a board at rest', () => {
     expect([...continueReaction(parseBoard('a1 a2 a1', 'a2 a3 a2', '.. .. ..'), 0)]).toEqual([]);
@@ -88,7 +89,7 @@ describe('continueReaction', () => {
     const board = parseBoard('a1 b2 a2', 'a2 a3 a2', 'a1 a2 a1');
     placeAndReact(board, { x: 0, y: 0 }, 0);
     // Even with every cell as full as it can be at rest, one ball is left over.
-    const room = allPositions(3).reduce((sum, p) => sum + getCriticalMass(3, p) - 1, 0);
+    const room = allPositions(board).reduce((sum, p) => sum + getCriticalMass(board, p) - 1, 0);
     expect(totalBalls(board)).toBeGreaterThan(room);
 
     const reaction = continueReaction(board, 0);

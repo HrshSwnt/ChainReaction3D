@@ -1,8 +1,9 @@
-import { AI_COUNTS, BOARD_SIZES, PLAYER_COUNTS } from '../app/settings';
+import { AI_COUNTS, PLAYER_COUNTS } from '../app/settings';
 import type { GameSettings } from '../app/settings';
 import { MAX_NAME_LENGTH } from '../game/names';
 import { playerColor } from '../theme';
-import { ChoiceGroup, formatBoardSize } from './choiceGroup';
+import { BoardSetting } from './boardSetting';
+import { ChoiceGroup } from './choiceGroup';
 import { createElement, query } from './dom';
 import { TimerSetting } from './timerSetting';
 import { createToggle } from './toggle';
@@ -16,19 +17,13 @@ interface SetupPanelHandlers {
   onChange(settings: GameSettings): void;
 }
 
-type NumberSetting = 'boardSize' | 'playerCount' | 'aiCount';
+type NumberSetting = 'playerCount' | 'aiCount';
 type ToggleSetting = 'tapToConfirm' | 'soundEnabled';
 
 /** The pre-game menu. */
 export class SetupPanel {
   readonly element: HTMLElement;
   private readonly settings: GameSettings;
-  private readonly boardSize = this.createChoice(
-    'Board Size',
-    'boardSize',
-    BOARD_SIZES,
-    formatBoardSize,
-  );
   private readonly playerCount = this.createChoice('Total Players', 'playerCount', PLAYER_COUNTS);
   private readonly aiCount = this.createChoice('AI Players', 'aiCount', AI_COUNTS);
   private readonly themeSetting = createElement(`
@@ -67,17 +62,16 @@ export class SetupPanel {
       </div>
     `);
 
+    const board = new BoardSetting((options) => this.changeOptions(options));
+    board.update(initial);
     query(this.element, '.choices').append(
-      this.boardSize.element,
+      board.element,
       this.playerCount.element,
       this.aiCount.element,
     );
     this.nameRows = initial.playerNames.map((name, seat) => this.createNameRow(name, seat));
     query(this.element, '.name-list').append(...this.nameRows.map(({ row }) => row));
-    const timer = new TimerSetting((options) => {
-      Object.assign(this.settings, options);
-      this.handlers.onChange(this.copySettings());
-    });
+    const timer = new TimerSetting((options) => this.changeOptions(options));
     timer.update(initial);
     query(this.element, '.toggles').append(
       timer.element,
@@ -101,11 +95,15 @@ export class SetupPanel {
     this.themeButton.ariaLabel = `Theme: ${name}`;
   }
 
+  private changeOptions(options: Partial<GameSettings>) {
+    Object.assign(this.settings, options);
+    this.handlers.onChange(this.copySettings());
+  }
+
   private createChoice(
     label: string,
     setting: NumberSetting,
     values: readonly number[],
-    format?: (value: number) => string,
   ): ChoiceGroup {
     const onSelect = (value: number) => {
       this.settings[setting] = value;
@@ -113,7 +111,7 @@ export class SetupPanel {
       this.render();
       this.handlers.onChange(this.copySettings());
     };
-    return new ChoiceGroup(label, values, onSelect, format);
+    return new ChoiceGroup(label, values, onSelect);
   }
 
   /** `generated` is the seat's random name, which also stands in for a blank field. */
@@ -152,8 +150,7 @@ export class SetupPanel {
   }
 
   private render() {
-    const { boardSize, playerCount, aiCount } = this.settings;
-    this.boardSize.update(boardSize);
+    const { playerCount, aiCount } = this.settings;
     this.playerCount.update(playerCount);
     this.aiCount.update(aiCount, (count) => count <= playerCount);
     this.nameRows.forEach(({ row, suffix }, seat) => {

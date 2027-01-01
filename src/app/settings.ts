@@ -1,7 +1,9 @@
+import type { BoardShape } from '../game/shapes';
 import type { TimeUpRule } from '../game/timeUp';
 
 export interface GameSettings {
   boardSize: number;
+  boardShape: BoardShape;
   playerCount: number;
   aiCount: number;
   /** One per seat, including seats beyond `playerCount` that are not in use. */
@@ -22,6 +24,7 @@ export const TURN_LENGTHS = [0, 15, 30, 60, 90];
 
 export const DEFAULT_SETTINGS: Readonly<GameSettings> = {
   boardSize: 7,
+  boardShape: 'square',
   playerCount: 3,
   aiCount: 0,
   playerNames: [],

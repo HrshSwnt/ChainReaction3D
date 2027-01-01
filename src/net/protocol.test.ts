@@ -6,6 +6,7 @@ const game = {
   gameId: 1,
   you: 1,
   boardSize: 5,
+  boardShape: 'l' as const,
   aiCount: 1,
   turnSeconds: 30,
   timeUp: 'next' as const,
@@ -47,6 +48,8 @@ describe('messages from a host', () => {
     { names: ['A', 'B', 'a name that is far too long'] },
     { names: Array(7).fill('A') },
     { boardSize: 1000 },
+    { boardShape: 'circle' },
+    { boardShape: undefined },
     { you: 2 }, // An AI seat
     { aiCount: -1 },
     { aiCount: 9 },
@@ -98,7 +101,8 @@ describe('messages from a host', () => {
 
   it('accepts a lobby only if every AI player has a name', () => {
     const lobby = {
-      ...{ boardSize: 5, aiCount: 1, turnSeconds: 0, timeUp: 'ai', inGame: false, coHost: null },
+      ...{ boardSize: 5, boardShape: 'ring', aiCount: 1, turnSeconds: 0, timeUp: 'ai' },
+      ...{ inGame: false, coHost: null },
       ...{ players: ['Hana'], you: 0, aiNames: ['Joe'] },
     };
     const parse = (change: object) =>

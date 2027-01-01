@@ -195,6 +195,24 @@ html, body {
 }
 
 /* Laid out like a toggle, with two choices in place of the switch. */
+.setting-label:has(.board-shape) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.board-shape {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.board-shape svg {
+  width: 20px;
+  height: 20px;
+  fill: var(--accent);
+}
+
 .timer-setting {
   display: flex;
   align-items: center;
@@ -211,6 +229,7 @@ html, body {
   margin-right: auto;
 }
 
+.board-shape select,
 .timer-setting select {
   min-width: 0;
   padding: 5px 6px;
@@ -276,6 +295,7 @@ html, body {
 
 button:focus-visible,
 .toggle input:focus-visible,
+.board-shape select:focus-visible,
 .timer-setting select:focus-visible {
   outline: 2px solid var(--text-primary);
   outline-offset: 2px;
@@ -1391,6 +1411,7 @@ button:focus-visible,
     font-size: 0.75rem;
   }
 
+  .board-shape select,
   .timer-setting select {
     padding: 3px 4px;
     font-size: 0.8rem;

@@ -65,13 +65,13 @@ function getExplodingMoves({ board, phase, currentPlayerId }: GameState, playerI
 
 /** Whether one more ball would make the cell explode. */
 function isCritical(board: Board, position: Position): boolean {
-  return getCell(board, position)!.count === getCriticalMass(board.size, position) - 1;
+  return getCell(board, position)!.count === getCriticalMass(board, position) - 1;
 }
 
 /** Higher is better for `playerId`, assuming an opponent moves next. */
 export function evaluateBoard(board: Board, playerId: number): number {
   let score = 0;
-  for (const position of allPositions(board.size)) {
+  for (const position of allPositions(board)) {
     const cell = getCell(board, position)!;
     if (cell.owner === null) continue;
     if (cell.owner !== playerId) {
@@ -80,8 +80,8 @@ export function evaluateBoard(board: Board, playerId: number): number {
     }
 
     score += cell.count;
-    const mass = getCriticalMass(board.size, position);
-    const threats = getNeighbors(board.size, position).filter((p) => {
+    const mass = getCriticalMass(board, position);
+    const threats = getNeighbors(board, position).filter((p) => {
       const { owner } = getCell(board, p)!;
       return owner !== null && owner !== playerId && isCritical(board, p);
     });
