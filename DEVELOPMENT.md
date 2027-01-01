@@ -281,8 +281,7 @@ They do not cover layout, appearance or real WebRTC connections, so check these 
 
 ## Future Improvements
 
-See README.md for the full list of planned features:
-- Hint system
-- Power-ups
-- Levels and progression
-- Sound effects and music
+See README.md for the full list. The next big one is Party mode, with luck and power-ups.
+
+The current rules are Classic mode, tagged `classic-v1.0.0`, and should not change. Anything new
+in Party mode must leave Classic games exactly as they are, including replays of online games.

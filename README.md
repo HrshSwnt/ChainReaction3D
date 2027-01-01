@@ -120,17 +120,27 @@ This project is configured for GitHub Pages deployment via GitHub Actions. Push 
 
 ## Future Enhancements
 
+The game as it is now is **Classic** mode: pure strategy, with no luck involved. Its rules are
+finished, and the version tagged `classic-v1.0.0` marks them. New rules go into a separate mode.
+
+### Party mode
+
+A more chaotic way to play, where luck matters and power-ups build up during the game. Players
+earn them by chance, over time, or by filling a power bar. Setting off reactions early fills the
+bar faster, but gives up ground on the board.
+
+- [ ] Power bar that fills from chain reactions
+- [ ] Power bar decay for slower players
+- [ ] Power-ups with various effects
+- [ ] Skewed power-up density on larger boards
+- [ ] Buffer blocks that absorb reactions
+- [ ] Limited placement zones with turn limits
+- [ ] Levels with different instant reaction counts
+
 ### Later
 
-- [ ] Hint system showing optimal moves
-- [ ] Limited placement zones with turn limits
-- [ ] Power bar system from chain reactions
-- [ ] Power-ups with various effects
-- [ ] Levels with different instant reaction counts
-- [ ] Skewed power-up density on larger boards
 - [ ] Background music
-- [ ] Power bar decay for slower players
-- [ ] Buffer blocks that absorb reactions
+- [ ] Hint system showing optimal moves
 
 ## License
 
