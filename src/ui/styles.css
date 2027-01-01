@@ -52,7 +52,7 @@ html, body {
   /* Let taps reach the game instead of scrolling or zooming the page. */
   touch-action: none;
   /* Space the HUD needs; the renderer fits the board inside the rest. */
-  padding: 24px 196px;
+  padding: 24px 230px;
 }
 
 #game-canvas canvas {
@@ -114,6 +114,43 @@ html, body {
 
 .setting-label {
   margin-bottom: 10px;
+}
+
+.name-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: text;
+}
+
+.name-row:focus-within {
+  border-color: var(--player-color);
+}
+
+.name-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 9px 0;
+  border: none;
+  outline: none;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.name-row input::placeholder,
+.name-suffix {
+  color: var(--text-secondary);
 }
 
 .button-group {
@@ -236,6 +273,7 @@ button:focus-visible,
 
 .hud-top {
   display: flex;
+  gap: 12px;
   justify-content: space-between;
   align-items: center;
   margin-bottom: 16px;
@@ -251,13 +289,26 @@ button:focus-visible,
   padding: 12px 20px;
 }
 
-.current-name {
+.current-player .player-label {
   font-weight: 600;
   font-size: 1rem;
 }
 
+/* The name shortens with an ellipsis when space runs out; "(AI)" never does. */
+.player-label {
+  display: flex;
+  min-width: 0;
+  white-space: pre;
+}
+
+.player-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .hud-controls {
   display: flex;
+  flex: none;
   gap: 8px;
   pointer-events: auto;
 }
@@ -283,7 +334,13 @@ button:focus-visible,
   background: rgba(0, 229, 255, 0.1);
 }
 
-/* A column beside the board, so it never covers cells. */
+/* On wide screens the players sit in a column beside the board. */
+.current-player,
+.player-item {
+  min-width: 0;
+  max-width: 206px;
+}
+
 .hud-players {
   display: flex;
   flex-direction: column;
@@ -314,6 +371,7 @@ button:focus-visible,
 }
 
 .player-dot {
+  flex: none;
   width: 10px;
   height: 10px;
   border-radius: 50%;
@@ -333,6 +391,7 @@ button:focus-visible,
 }
 
 .thinking-dot {
+  flex: none;
   width: 6px;
   height: 6px;
   border-radius: 50%;
@@ -385,6 +444,7 @@ button:focus-visible,
 }
 
 .gameover-content h2 {
+  overflow-wrap: anywhere;
   font-size: 2rem;
   margin-bottom: 24px;
   background: linear-gradient(135deg, var(--accent), #ff00ff);
@@ -394,14 +454,47 @@ button:focus-visible,
 }
 
 /* Tall screens have room above the board instead of beside it. */
-@media (max-aspect-ratio: 5/4) {
+@media (max-aspect-ratio: 7/5) {
   #game-canvas {
-    padding: 140px 12px 24px;
+    padding: 156px 12px 24px;
   }
 
   .hud-players {
-    flex-direction: row;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, auto));
+    justify-content: start;
+  }
+}
+
+@media (max-aspect-ratio: 7/5) and (max-width: 800px) {
+  .hud-players {
+    grid-template-columns: repeat(3, minmax(0, auto));
+  }
+}
+
+/* Names go beside the other settings when there is room, which keeps the menu short. */
+@media (min-width: 760px) {
+  .setup-content {
+    display: grid;
+    grid-template-columns: 368px 220px;
+    column-gap: 40px;
+    width: auto;
+    max-width: none;
+  }
+
+  .setup-content h1,
+  .subtitle,
+  .start-btn {
+    grid-column: 1 / -1;
+  }
+
+  .names {
+    grid-column: 2;
+    grid-row: 3 / span 2;
+  }
+
+  .name-list {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -440,7 +533,7 @@ button:focus-visible,
 }
 
 /* Short screens, such as laptops with browser chrome and phones on their side. */
-@media (max-height: 700px) {
+@media (max-height: 700px), (max-width: 759px) and (max-height: 800px) {
   .setup-content {
     padding-top: 16px;
     padding-bottom: 16px;
@@ -467,5 +560,63 @@ button:focus-visible,
   .start-btn {
     margin-top: 10px;
     padding: 12px;
+  }
+}
+
+/* Small phones stack the names under the other settings, so save height elsewhere. */
+@media (max-width: 759px) and (max-height: 720px) {
+  .subtitle {
+    display: none;
+  }
+
+  .toggle {
+    font-size: 0.8rem;
+  }
+
+  .name-list {
+    gap: 6px;
+  }
+
+  .name-row input {
+    padding: 6px 0;
+  }
+}
+
+@media (max-width: 759px) and (max-height: 620px) {
+  .setup-content {
+    max-height: calc(100vh - 16px);
+    padding-top: 12px;
+    padding-bottom: 12px;
+  }
+
+  .setting-group {
+    margin-bottom: 9px;
+  }
+
+  .setting-label {
+    margin-bottom: 4px;
+    font-size: 0.8rem;
+  }
+
+  .name-row input {
+    padding: 4px 0;
+  }
+
+  .toggles {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+
+  .toggle {
+    flex-direction: column;
+    gap: 6px;
+    padding: 0;
+    font-size: 0.65rem;
+    text-align: center;
+  }
+
+  .start-btn {
+    padding: 10px;
   }
 }

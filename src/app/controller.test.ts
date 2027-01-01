@@ -69,9 +69,9 @@ describe('AI turns', () => {
 
   it('plays an all-AI game through to a winner', async () => {
     const { ui, audio, start } = setup();
-    start({ playerCount: 3, aiCount: 3 });
+    start({ playerCount: 3, aiCount: 3, playerNames: ['Joe', 'Ada', 'Kai'] });
     await vi.runAllTimersAsync();
-    expect(ui.showGameOver).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^AI [123]$/));
+    expect(ui.showGameOver).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^(Joe|Ada|Kai) \(AI\)$/));
     expect(audio.playWin).toHaveBeenCalledOnce();
   });
 

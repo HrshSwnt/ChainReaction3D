@@ -9,6 +9,7 @@ A sleek 3D Chain Reaction board game built with Three.js and Vite.
 - 🎮 **3D Rendering** - Beautiful 3D balls with bloom/glow effects using Three.js
 - 🎨 **Multiple Board Sizes** - 5×5, 7×7, 9×9, and 11×11 grids
 - 👥 **Flexible Players** - 2-6 players with configurable AI opponents
+- ✏️ **Player Names** - Everyone gets a random name, which you can change before starting
 - 🌑 **AMOLED Mode** - Pure black background for OLED displays
 - ♿ **Accessibility** - Tap-to-confirm mode for users who need extra confirmation
 - ↶ **Undo** - Take back moves if you play accidentally

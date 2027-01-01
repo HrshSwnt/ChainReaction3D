@@ -1,5 +1,6 @@
 import { chooseMove } from '../game/ai';
 import { canUndo, createGame, getCurrentPlayer, isLegalMove, playMove, undo } from '../game/engine';
+import { displayName } from '../game/names';
 import type { Board, GameState, MoveResult, Position, Wave } from '../game/types';
 import type { GameSettings } from './settings';
 
@@ -65,7 +66,12 @@ export class GameController {
   startGame(settings: GameSettings) {
     this.applySettings(settings);
     this.endSession();
-    this.state = createGame(settings.playerCount, settings.aiCount, settings.boardSize);
+    this.state = createGame(
+      settings.playerCount,
+      settings.aiCount,
+      settings.boardSize,
+      settings.playerNames,
+    );
     this.view.showBoard(this.state.board);
     this.ui.showGame();
     void this.takeTurns(this.state);
@@ -147,7 +153,7 @@ export class GameController {
     this.updateHud(state);
     if (state.winnerId !== null) {
       this.audio.playWin();
-      this.ui.showGameOver(state.players[state.winnerId].name);
+      this.ui.showGameOver(displayName(state.players[state.winnerId]));
     }
   }
 

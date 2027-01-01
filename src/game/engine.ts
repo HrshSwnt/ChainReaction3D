@@ -5,8 +5,16 @@ import type { GameState, MoveResult, Player, Position } from './types';
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 6;
 
-/** Humans take the first seats and AI players the last ones. */
-export function createGame(playerCount: number, aiCount: number, boardSize: number): GameState {
+/**
+ * Humans take the first seats and AI players the last ones. Seats without an
+ * entry in `names` are called "Player 1", "Player 2" and so on.
+ */
+export function createGame(
+  playerCount: number,
+  aiCount: number,
+  boardSize: number,
+  names: readonly string[] = [],
+): GameState {
   if (playerCount < MIN_PLAYERS || playerCount > MAX_PLAYERS) {
     throw new RangeError(`Player count must be ${MIN_PLAYERS}-${MAX_PLAYERS}, got ${playerCount}`);
   }
@@ -15,10 +23,10 @@ export function createGame(playerCount: number, aiCount: number, boardSize: numb
   }
 
   const humanCount = playerCount - aiCount;
-  const players = Array.from({ length: playerCount }, (_, id): Player => {
-    const isAI = id >= humanCount;
-    return { id, isAI, name: isAI ? `AI ${id - humanCount + 1}` : `Player ${id + 1}` };
-  });
+  const players = Array.from(
+    { length: playerCount },
+    (_, id): Player => ({ id, isAI: id >= humanCount, name: names[id] ?? `Player ${id + 1}` }),
+  );
 
   return {
     board: createBoard(boardSize),

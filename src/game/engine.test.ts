@@ -21,8 +21,12 @@ function midGame(playerCount: number, aiCount: number, ...rows: string[]): GameS
 describe('createGame', () => {
   it('seats humans first and AI players last', () => {
     const { players } = createGame(4, 2, 7);
-    expect(players.map((p) => p.name)).toEqual(['Player 1', 'Player 2', 'AI 1', 'AI 2']);
     expect(players.map((p) => p.isAI)).toEqual([false, false, true, true]);
+  });
+
+  it('uses the given names and numbers any seat without one', () => {
+    const { players } = createGame(3, 1, 7, ['Joe', 'Ada']);
+    expect(players.map((p) => p.name)).toEqual(['Joe', 'Ada', 'Player 3']);
   });
 
   it('rejects impossible player counts', () => {

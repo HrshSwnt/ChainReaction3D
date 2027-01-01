@@ -2,6 +2,8 @@ export interface GameSettings {
   boardSize: number;
   playerCount: number;
   aiCount: number;
+  /** One per seat, including seats beyond `playerCount` that are not in use. */
+  playerNames: string[];
   amoledMode: boolean;
   tapToConfirm: boolean;
   soundEnabled: boolean;
@@ -15,6 +17,7 @@ export const DEFAULT_SETTINGS: Readonly<GameSettings> = {
   boardSize: 7,
   playerCount: 3,
   aiCount: 0,
+  playerNames: [],
   amoledMode: false,
   tapToConfirm: false,
   soundEnabled: true,

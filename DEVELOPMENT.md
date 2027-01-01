@@ -12,6 +12,7 @@ src/
 │   ├── reaction.ts       # Chain reactions, resolved in waves
 │   ├── engine.ts         # Turns, elimination, winning, undo
 │   ├── ai.ts             # Move choice
+│   ├── names.ts          # Random names and the "(AI)" label
 │   └── testing.ts        # Board notation and seeded random for tests
 ├── app/
 │   ├── controller.ts     # Runs a game: turns, AI pacing, when input counts
@@ -92,6 +93,10 @@ so its final position may show cells above their limit. During play, no cell at 
 ### Player Colors
 Edit `src/theme.ts`. Colors are matched to players by position in the list.
 
+### Random Names
+Add to the list in `src/game/names.ts`. Players can type anything, so always insert names
+with `textContent`, never through an HTML string.
+
 ### Adjusting AI Difficulty
 `chooseMove()` in `src/game/ai.ts` plays out each legal move and scores the result with
 `evaluateBoard()`. Change the weights there, or search further ahead for a stronger AI.
@@ -127,7 +132,7 @@ handling, and that the balls drawn after each move match the real board. Pull re
 them too.
 
 They do not cover layout or appearance, so check these by hand after visual changes:
-- [ ] The setup menu fits without scrolling on desktop and mobile
+- [ ] The setup menu fits without scrolling on desktop and upright phones, with 6 players
 - [ ] The HUD does not cover the board, in wide, square and tall windows
 - [ ] AMOLED mode
 - [ ] Sound effects
