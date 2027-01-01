@@ -54,7 +54,10 @@ out of time, one of these happens:
 - **AI moves** - the AI makes a good move for them
 - **Skip turn** - they miss the turn, except that the AI places their first ball
 - **Next player moves** - the next player places the ball for them, wherever they like, and then
-  takes their own turn. If they run out of time too, the AI makes the move
+  takes their own turn. If they run out of time too, the AI makes a good move instead
+
+AI players show no mercy when they are the next player. They pick a move that hurts whoever ran
+out of time and sets up their own turn.
 
 In games on one device, the timer pauses while the page is out of sight.
 

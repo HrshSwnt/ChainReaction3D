@@ -159,6 +159,9 @@ with `textContent`, never through an HTML string.
 `chooseMove()` in `src/game/ai.ts` plays out each legal move and scores the result with
 `evaluateBoard()`. Change the weights there, or search further ahead for a stronger AI.
 
+When an AI moves for someone who ran out of time, it also counts how bad the board is for them
+and looks ahead to its own turn, which comes next.
+
 ### Changing Visual Style
 - Colors: `src/ui/styles.css`
 - Lighting, bloom and background: `src/render/renderer.ts`
