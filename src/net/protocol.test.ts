@@ -12,6 +12,7 @@ const game = {
   mode: 'classic' as const,
   hidePowerUps: false,
   zones: 'mixed' as const,
+  hasSpecialCells: true,
   boardSize: 5,
   boardShape: 'l' as const,
   aiCount: 1,
@@ -59,6 +60,7 @@ describe('messages from a host', () => {
     { mode: 'party', seed: 0.5 },
     { hidePowerUps: 'yes' },
     { zones: 'walls' },
+    { hasSpecialCells: 1 },
     { sync: -1 },
     { names: ['A'] },
     { names: ['A', 'B', 'a name that is far too long'] },
@@ -119,7 +121,7 @@ describe('messages from a host', () => {
 
   it('accepts a lobby only if every AI player has a name', () => {
     const lobby = {
-      ...{ mode: 'party', hidePowerUps: true, zones: 'clear' },
+      ...{ mode: 'party', hidePowerUps: true, zones: 'clear', hasSpecialCells: true },
       ...{ boardSize: 5, boardShape: 'ring', aiCount: 1, difficulty: 'easy', turnSeconds: 0, timeUp: 'ai' },
       ...{ inGame: false, coHost: null },
       ...{ players: ['Hana'], you: 0, aiNames: ['Joe'] },
@@ -135,6 +137,7 @@ describe('messages from a host', () => {
     expect(parse({ mode: undefined })).toBeNull();
     expect(parse({ hidePowerUps: undefined })).toBeNull();
     expect(parse({ zones: true })).toBeNull();
+    expect(parse({ hasSpecialCells: undefined })).toBeNull();
   });
 
   it('accepts only known emotes', () => {

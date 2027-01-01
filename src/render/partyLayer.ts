@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { createBoard } from '../game/board';
 import type { Board, Crate, PartyState, Position, Shield } from '../game/types';
 import { DEFAULT_THEME, THEMES } from '../theme';
 import type { Theme } from '../theme';
 import { Animator } from './animator';
 import { BoardLayout } from './boardLayout';
+import { createFrame } from './frame';
 
 /** In cells. Balls blow up when they get this close to a shielded cell. */
 export const SHIELD_RADIUS = 0.47;
@@ -44,7 +44,7 @@ export class PartyLayer {
   private theme: Theme = THEMES[DEFAULT_THEME];
   private time = 0;
 
-  private readonly frameGeometry = createFrame();
+  private readonly frameGeometry = createFrame(BEAM_WIDTH);
   private readonly sidesGeometry = new THREE.BoxGeometry(0.9, 0.9, 0.9);
   private readonly bubbleGeometry = new THREE.SphereGeometry(1, 32, 16);
   private readonly netGeometry = new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(1, 1));
@@ -218,17 +218,4 @@ function bounce(t: number): number {
   if (t < 2 / d) return n * (t - 1.5 / d) ** 2 + 0.75;
   if (t < 2.5 / d) return n * (t - 2.25 / d) ** 2 + 0.9375;
   return n * (t - 2.625 / d) ** 2 + 0.984375;
-}
-
-/** The twelve beams of a crate one unit wide. */
-function createFrame(): THREE.BufferGeometry {
-  const edge = 0.5 - BEAM_WIDTH / 2;
-  const beams = [-edge, edge].flatMap((a) =>
-    [-edge, edge].flatMap((b) => [
-      new THREE.BoxGeometry(1, BEAM_WIDTH, BEAM_WIDTH).translate(0, a, b),
-      new THREE.BoxGeometry(BEAM_WIDTH, 1, BEAM_WIDTH).translate(a, 0, b),
-      new THREE.BoxGeometry(BEAM_WIDTH, BEAM_WIDTH, 1).translate(a, b, 0),
-    ]),
-  );
-  return mergeGeometries(beams);
 }

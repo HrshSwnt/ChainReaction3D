@@ -1,5 +1,6 @@
 import { allPositions, canPlace, cloneBoard, getCell, getCriticalMass, getNeighbors } from './board';
-import { canGround, cloneParty, draw, getEmptyCells, isShielded, spend } from './party';
+import { canGround, cloneParty, getEmptyCells, isShielded, spend } from './party';
+import { draw } from './random';
 import { placeAndReact } from './reaction';
 import { isClosedOff, isWalledOff, takeFrozenBalls } from './zones';
 import type {
@@ -90,8 +91,9 @@ export function applyPowerUp(
     case 'double':
     case 'fuse': {
       const { at } = action;
-      const count =
-        action.use === 'double' ? 1 : getCriticalMass(board, at) - getCell(board, at)!.count;
+      const missing = getCriticalMass(board, at) - getCell(board, at)!.count;
+      // A cell that was special a moment ago can be full enough already.
+      const count = action.use === 'double' ? 1 : Math.max(0, missing);
       effect.landed = Array.from({ length: count }, () => at);
       effect.waves = placeAndReact(board, at, currentPlayerId, {
         count,

@@ -1,6 +1,7 @@
 import { createGame } from '../game/engine';
+import { getCell } from '../game/board';
 import { parseBoard } from '../game/notation';
-import type { Action, GameState, PartyState } from '../game/types';
+import type { Action, GameState, PartyState, Position, Special } from '../game/types';
 
 export type Course = 'basics' | 'party';
 
@@ -23,6 +24,7 @@ export interface Lesson {
   board: string[];
   /** Only for lessons about Party mode: what differs from the start of a game. */
   party?: Partial<PartyState>;
+  specials?: (Position & Special)[];
   /** For lessons that have to be won: shown after any other move. */
   retry?: string;
 }
@@ -163,6 +165,38 @@ const PARTY: readonly Lesson[] = [
     party: { zone: { kind: 'freeze', x: 0, y: 0, width: 2, height: 3, closesAt: 0, opensAt: 3 } },
   },
   {
+    title: 'Use special cells',
+    steps: [
+      {
+        text: 'Some cells change for a while. The flickering one is unstable, so it explodes at 3 balls instead of 4. Set it off!',
+        action: { x: 2, y: 2 },
+      },
+    ],
+    done: 'It still sent out 4 balls, and its number went down. At zero it is normal again. Framed cells are sturdy: they need one ball more, and keep it.',
+    board: ['.. .. .. .. ..', '.. .. b2 .. ..', '.. .. a2 b1 ..', '.. .. .. .. ..', 'b1 .. .. .. ..'],
+    party: {},
+    specials: [
+      { x: 2, y: 2, kind: 'unstable', left: 3 },
+      { x: 0, y: 1, kind: 'sturdy', left: 3 },
+    ],
+  },
+  {
+    title: 'Break a block',
+    steps: [
+      {
+        text: 'Nobody can place a ball on a block, and it swallows the ones that fly into it. This one is about to break. Set off your marked cell.',
+        action: { x: 2, y: 2 },
+      },
+    ],
+    done: 'The block broke, so that cell is free again. Until then, blocks are good cover.',
+    board: ['.. .. .. .. ..', '.. .. .. .. b2', '.. .. a3 .. ..', '.. b1 .. .. ..', '.. .. .. .. ..'],
+    party: {},
+    specials: [
+      { x: 3, y: 2, kind: 'block', left: 1 },
+      { x: 1, y: 1, kind: 'block', left: 3 },
+    ],
+  },
+  {
     title: '✌️ Double',
     steps: [
       {
@@ -267,11 +301,13 @@ export const COURSES: Record<Course, readonly Lesson[]> = { basics: BASICS, part
 const LESSON_SEED = 1;
 
 /** The learner's turn in a game that looks like the lesson's board. */
-export function createLessonState({ board, party }: Lesson): GameState {
-  const state = createGame(2, 1, board.length, [], 'square', party ? LESSON_SEED : null);
+export function createLessonState({ board: rows, party, specials = [] }: Lesson): GameState {
+  const state = createGame(2, 1, rows.length, [], 'square', party ? { seed: LESSON_SEED } : null);
+  const board = parseBoard(...rows);
+  for (const { x, y, kind, left } of specials) getCell(board, { x, y })!.special = { kind, left };
   return {
     ...state,
-    board: parseBoard(...board),
+    board,
     party: state.party && { ...state.party, ...party },
     // Nobody can be out before their first move, so say that both have had one.
     moves: [0, 1].map((playerId) => ({ x: 0, y: 0, playerId })),

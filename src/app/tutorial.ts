@@ -6,7 +6,8 @@ import {
   isPartyAction,
   playAction,
 } from '../game/engine';
-import { countGained, isSame } from '../game/party';
+import { isSame } from '../game/board';
+import { countGained } from '../game/party';
 import { aimAt } from '../game/powerUps';
 import type { Action, GameState, Position, PowerUp, Wave } from '../game/types';
 import type { BoardView, GameAudio, HudStatus } from './controller';

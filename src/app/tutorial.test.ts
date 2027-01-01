@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { allPositions, countBalls, getCell, getCriticalMass } from '../game/board';
+import { allPositions, countBalls, getCell, getCriticalMass, isSame } from '../game/board';
 import { getLegalMoves, playAction } from '../game/engine';
-import { CRATE_ROUNDS, MAX_SAVED, isSame } from '../game/party';
+import { CRATE_ROUNDS, MAX_SAVED } from '../game/party';
 import { getTargets } from '../game/powerUps';
 import { POWER_UPS } from '../game/types';
 import type { Action, ActionResult, GameState, Position, PowerUp } from '../game/types';
@@ -150,6 +150,20 @@ describe('lessons', () => {
     expect(cells(freeze.start, OPPONENT).filter((p) => !isFrozen(p))).toHaveLength(1);
     expect(freeze.end.winnerId).toBe(YOU);
     expect(cells(freeze.end, YOU).filter(isFrozen)).toHaveLength(2);
+  });
+
+  it('shows what the texts about special cells say', () => {
+    const special = playLesson('Use special cells');
+    const cell = { x: 2, y: 2 };
+    expect(getCriticalMass(special.start.board, cell)).toBe(3);
+    expect(special.results[0].move!.waves[0].explosions[0].to).toHaveLength(4);
+    expect(getCell(special.end.board, cell)!.special).toEqual({ kind: 'unstable', left: 2 });
+
+    const block = playLesson('Break a block');
+    const isOpen = (state: GameState) => getCell(state.board, { x: 3, y: 2 })!.special === undefined;
+    expect([isOpen(block.start), isOpen(block.end)]).toEqual([false, true]);
+    expect(block.results[0].move!.waves[0].destroyed).toEqual([{ x: 3, y: 2 }]);
+    expect(getCell(block.end.board, { x: 3, y: 2 })).toEqual({ owner: null, count: 0 });
   });
 
   it('has a lesson for every power-up, which starts with using it', () => {

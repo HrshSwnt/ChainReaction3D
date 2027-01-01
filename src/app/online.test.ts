@@ -24,7 +24,7 @@ import { DEFAULT_SETTINGS } from './settings';
 
 const TURN_MS = 30_000;
 const UNTIMED: RoomOptions = {
-  ...{ mode: 'classic', hidePowerUps: false, zones: 'none' },
+  ...{ mode: 'classic', hidePowerUps: false, zones: 'none', hasSpecialCells: false },
   ...{ boardSize: 5, boardShape: 'square' },
   ...{ aiCount: 0, difficulty: 'medium', turnSeconds: 0, timeUp: 'ai' },
 };
@@ -1237,7 +1237,7 @@ describe('changing hosts', () => {
 });
 
 describe('Party mode online', () => {
-  const PARTY: RoomOptions = { ...UNTIMED, mode: 'party' };
+  const PARTY: RoomOptions = { ...UNTIMED, mode: 'party', hasSpecialCells: true };
   const isParty = ({ action }: GameState['actions'][number]) => isPartyAction(action);
 
   /** Plays until a guest in seat 1 has the turn and a saved power-up that is of use. */

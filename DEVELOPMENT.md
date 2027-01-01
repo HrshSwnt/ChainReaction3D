@@ -15,6 +15,7 @@ src/
 │   ├── party.ts          # Party mode: power bars and crates
 │   ├── powerUps.ts       # Party mode: what each power-up does, and where a ball can go
 │   ├── zones.ts          # Party mode: where and when a zone is closed, and what it does to balls
+│   ├── specialCells.ts   # Party mode: unstable and sturdy cells, and blocks
 │   ├── partyAI.ts        # What the AI does with its turn, including power-ups
 │   ├── random.ts         # Repeatable luck
 │   ├── ai.ts             # The best move for right now, and what boards are worth
@@ -55,6 +56,9 @@ src/
 │   ├── ballLayer.ts      # Ball meshes, and animations of moves and power-ups
 │   ├── partyLayer.ts     # Crates and shields
 │   ├── zoneLayer.ts      # The zone, in the style of its kind
+│   ├── specialLayer.ts   # Special cells, and the numbers above them
+│   ├── numbers.ts        # What those numbers look like
+│   ├── frame.ts          # The edges of a cube, for crates and sturdy cells
 │   ├── halo.ts           # The glow of balls on light themes
 │   ├── boardLayout.ts    # Cell and world coordinates
 │   └── animator.ts       # Timed animations driven by the render loop
@@ -243,8 +247,21 @@ that decides where a ball can go.
   kind in `PartyState.missed`. This is not an action of its own, because it follows from the others
 - `BallLayer.settle` then shows what a zone changed, by comparing the balls on screen with the board
 
-In games between medium AI players, mixed zones make a 7×7 game about 4 rounds longer with two players
-and 8 with four. On 5×5 with two players, whoever goes first wins about 62% of games instead of 58%.
+`Cell.special` makes a cell unstable, sturdy or a block, and holds its number. It is replaced rather
+than changed, so copies of a board can share it, and Classic cells do not have it at all.
+
+- `getCriticalMass` takes it into account. A cell that just changed can hold that many balls already,
+  so compare with `>=`. It then waits for the next ball, because only cells that a ball reaches explode
+- `wearDown` counts it down. This also keeps reactions finite: unstable cells make balls, so beside a
+  zone that divides the board they could otherwise go on forever
+- `SpecialLayer` counts down on its own as `BallLayer` animates each explosion. The tests check that it
+  always ends up at what the rules say
+
+Whoever moves first after something lands has the first pick. So that this is not always the same
+player, `countTurns` makes every fifth round a turn longer. `PartyState.turnsLeft` counts the turns of
+players who are out as well. On 5×5 with two medium AI players, this brought the share of games that the
+first player wins from about 60% down to 53%. On 7×7 with four players, it went from 34% to 24%.
+Use `withoutSurprises` whenever the AI tries something out, so that it cannot see what comes next.
 
 To add a power-up, add it to `POWER_UPS` and `PowerUpUse` in `src/game/types.ts`. The compiler then
 points out what is missing: its rules, its texts, how the AI aims it and how it is sent online.
@@ -286,7 +303,7 @@ The levels are in `SKILLS` in `src/game/difficulty.ts`:
   ones they notice, so they slip up the way people do.
 - `search` is how many turns to look ahead, and how much effort to spend on it. Effort is counted in
   balls and explosions rather than time, so a level is as strong on a slow phone as on a fast
-  computer. Very hard takes up to 60 ms on a laptop, or about twice that in Party games
+  computer. Very hard takes up to 60 ms on a laptop, or two to three times that in Party games
   on the biggest board. Nothing on screen moves in the meantime.
 
 `chooseMove()` in `src/game/ai.ts` plays out each legal move and scores the result with
@@ -295,7 +312,7 @@ The levels are in `SKILLS` in `src/game/difficulty.ts`:
 
 `searchMove()` in `src/game/search.ts` also tries out the replies, and assumes that everyone else
 is out to get it. It has its own compact copy of the rules, which is far faster than the engine.
-`search.test.ts` compares the two, so a change to how balls, shields or zones work has to be made in
+`search.test.ts` compares the two, so a change to how balls, shields, zones or special cells work has to be made in
 both.
 It knows nothing about the luck in Party mode, or about power-ups that could still be used.
 

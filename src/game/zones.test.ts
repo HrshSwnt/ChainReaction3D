@@ -20,7 +20,7 @@ const ZONE: Zone = { kind: 'closed', x: 0, y: 0, width: 2, height: 4, closesAt: 
 
 /** A game with player 0 to move. The zone is closed unless `changes` say otherwise. */
 function game(rows: string[], changes: Partial<PartyState> = {}): GameState {
-  const state = createGame(2, 0, rows.length, [], 'square', 1);
+  const state = createGame(2, 0, rows.length, [], 'square', { seed: 1 });
   const moves = state.players.map(({ id }): Move => ({ x: 0, y: 0, playerId: id }));
   const party = { ...state.party!, round: 7, zone: ZONE, ...changes };
   return { ...state, board: parseBoard(...rows), moves, party };
@@ -61,7 +61,7 @@ describe('closed zones', () => {
   });
 
   it('cost a turn if they leave someone without a move, and say so', () => {
-    const state = { ...game(CROWDED, { points: [3, 3], quietTurns: [5, 0] }), currentPlayerId: 1, moverId: 1 };
+    const state = { ...game(CROWDED, { turnsLeft: 1, points: [3, 3], quietTurns: [5, 0] }), currentPlayerId: 1, moverId: 1 };
     const after = act(state, at(2, 0));
     expect(after.currentPlayerId).toBe(1);
     expect(after.party).toMatchObject({ missed: [0], round: 8, points: [0, 3] });
@@ -102,7 +102,7 @@ describe('zones that clear', () => {
   const CLEAR: Zone = { ...ZONE, kind: 'clear' };
   /** Player b moves last in round 6, so the zone clears after it. */
   const clear = (rows: string[], changes: Partial<PartyState> = {}) => {
-    const state = game(rows, { round: 6, zone: CLEAR, ...changes });
+    const state = game(rows, { round: 6, turnsLeft: 1, zone: CLEAR, ...changes });
     return act({ ...state, currentPlayerId: 1, moverId: 1 }, at(3, 3));
   };
 
@@ -123,14 +123,15 @@ describe('zones that clear', () => {
     const three = game(['a1 .. c1 ..', '.. .. .. ..', '.. b1 .. ..', '.. .. b1 ..'], { round: 6, zone: CLEAR });
     const players = [0, 1, 2].map((id) => ({ id, isAI: false, name: '' }));
     const moves = players.map(({ id }) => ({ x: 0, y: 0, playerId: id }));
-    const party = { ...createGame(3, 0, 4, [], 'square', 1).party!, round: 6, zone: CLEAR };
+    const { party: start } = createGame(3, 0, 4, [], 'square', { seed: 1 });
+    const party = { ...start!, round: 6, turnsLeft: 1, zone: CLEAR };
     const after = act({ ...three, players, moves, party, currentPlayerId: 2, moverId: 2 }, at(3, 0));
     expect(after).toMatchObject({ phase: 'playing', currentPlayerId: 1, party: { round: 7 } });
   });
 
   it('do nothing if nobody would be left', () => {
     const board = ['a1 .. .. ..', '.. .. .. ..', '.. b1 .. ..', '.. .. .. ..'];
-    const state = game(board, { round: 6, zone: CLEAR });
+    const state = game(board, { round: 6, turnsLeft: 1, zone: CLEAR });
     const after = act({ ...state, currentPlayerId: 1, moverId: 1 }, 'skip');
     expect(formatBoard(after.board)).toEqual(board);
     expect(after.party!.zone).toBeNull();
@@ -221,7 +222,7 @@ describe('zones that freeze', () => {
 
 /** Adds a player with one ball. */
 function withThirdPlayer(state: GameState, { x, y }: { x: number; y: number }): GameState {
-  const { party, players, moves } = createGame(3, 0, 4, [], 'square', 1);
+  const { party, players, moves } = createGame(3, 0, 4, [], 'square', { seed: 1 });
   const board = structuredClone(state.board);
   board.cells[y][x] = { owner: 2, count: 1 };
   const all = players.map(({ id }): Move => ({ x: 0, y: 0, playerId: id }));
@@ -232,7 +233,7 @@ function withThirdPlayer(state: GameState, { x, y }: { x: number; y: number }): 
 /** What the zone is like in every round of a game where little happens. */
 function watch(choice: ZoneChoice, seed = 1, rounds = 20) {
   const random = seededRandom(seed);
-  let state = createGame(2, 0, 9, [], 'square', seed, choice);
+  let state = createGame(2, 0, 9, [], 'square', { seed, zones: choice });
   const zones: (Zone | null)[] = [];
   while (zones.length < rounds && state.phase === 'playing') {
     if (state.party!.round === zones.length) zones.push(state.party!.zone);

@@ -1,6 +1,7 @@
 import { ALL_DOOMED } from './ai';
-import { allPositions, getCell, getNeighbors } from './board';
+import { allPositions, getCell, getCriticalMass, getNeighbors } from './board';
 import { getLegalMoves, hasMoved } from './engine';
+import { countTurns } from './party';
 import type { GameState, Position } from './types';
 import { isClosedIn, isInArea, isWallIn } from './zones';
 
@@ -20,6 +21,10 @@ interface Node {
   /** Per cell. */
   owners: Int8Array;
   counts: Uint8Array;
+  /** How many balls make it explode. */
+  masses: Int8Array;
+  /** What the number over a special cell is at. 0 for normal cells. */
+  specialsLeft: Uint8Array;
   /** Per player. */
   balls: Int32Array;
   hasMoved: Uint8Array;
@@ -29,6 +34,8 @@ interface Node {
 interface Turn {
   playerId: number;
   round: number;
+  /** How many more turns the round takes. */
+  turnsLeft: number;
   /** Whether everyone who moved so far did so for the first time since the start. */
   isFirstRound: boolean;
 }
@@ -43,8 +50,8 @@ export interface RatedMove {
  * Finds the current player's best move by trying out every move, every answer to it and so
  * on, assuming that everyone else plays against them. Returns null if they cannot move.
  *
- * It knows about shields, grounded players and the zone on the board, but not about the luck in
- * a Party game.
+ * It knows about shields, grounded players, special cells and the zone on the board, but not about
+ * the luck in a Party game.
  * `getBonus` is for anything else that makes a move worth more.
  */
 export function searchMove(
@@ -61,25 +68,29 @@ export function searchMove(
   const indexes = new Map(cells.map((position, i) => [toKey(position), i]));
   const indexOf = (position: Position) => indexes.get(toKey(position))!;
   const neighbors = cells.map((position) => getNeighbors(board, position).map(indexOf));
-  const masses = neighbors.map((list) => list.length);
+  const isBlock = cells.map((position) => getCell(board, position)!.special?.kind === 'block');
   const shieldedBy = new Int8Array(cells.length).fill(NOBODY);
   for (const shield of party?.shields ?? []) shieldedBy[indexOf(shield)] = shield.playerId;
   const zone = party?.zone ?? null;
   const inZone = cells.map((position) => zone !== null && isInArea(zone, position));
 
-  const start: Turn = { playerId: you, round: party?.round ?? 0, isFirstRound: true };
+  const { round, turnsLeft } = party ?? { round: 0, turnsLeft: playerCount };
+  const start: Turn = { playerId: you, round, turnsLeft, isFirstRound: true };
   /** One board per turn ahead, used over and over. */
   const nodes = Array.from({ length: turns + 1 }, () => createNode(cells.length, playerCount));
-  /** Cells waiting to explode. Each is added once for every time it fills up. */
+  /** Cells about to explode at the same moment, and the ones that a ball has reached since. */
   const full: number[] = [];
+  const touched = new Set<number>();
   /** Balls each player has outside a wall, while there is one. */
   const outside = new Int32Array(playerCount);
   let effortLeft = effort;
 
   cells.forEach((position, i) => {
-    const { owner, count } = getCell(board, position)!;
+    const { owner, count, special } = getCell(board, position)!;
     nodes[0].owners[i] = owner ?? NOBODY;
     nodes[0].counts[i] = count;
+    nodes[0].masses[i] = getCriticalMass(board, position);
+    nodes[0].specialsLeft[i] = special?.left ?? 0;
     if (owner !== null) nodes[0].balls[owner] += count;
   });
   state.players.forEach(({ id }) => (nodes[0].hasMoved[id] = hasMoved(state, id) ? 1 : 0));
@@ -144,12 +155,12 @@ export function searchMove(
 
   /** A player's moves, the most promising first so that the rest can often be left out. */
   function listMoves(turn: number, now: Turn, depth: number): number[] {
-    const { counts } = nodes[turn];
+    const { counts, masses } = nodes[turn];
     const canPlace = getPlacementRule(nodes[turn], now);
     const options: number[] = [];
     const quiet: number[] = [];
     for (let at = 0; at < cells.length; at++) {
-      if (canPlace(at)) (counts[at] === masses[at] - 1 ? options : quiet).push(at);
+      if (canPlace(at)) (counts[at] >= masses[at] - 1 ? options : quiet).push(at);
     }
     options.push(...quiet);
     // At the end, trying a move out costs no more than sorting it.
@@ -163,11 +174,12 @@ export function searchMove(
     return options.sort((a, b) => scores.get(b)! - scores.get(a)!);
   }
 
-  function getPlacementRule({ owners }: Node, { playerId, round, isFirstRound }: Turn) {
+  function getPlacementRule({ owners, specialsLeft }: Node, { playerId, round, isFirstRound }: Turn) {
     const isGrounded = isFirstRound && party?.grounded.includes(playerId);
     const isClosed = isClosedIn(zone, round);
     return (at: number) =>
       (owners[at] === playerId || (owners[at] === NOBODY && !isGrounded)) &&
+      !(isBlock[at] && specialsLeft[at] > 0) &&
       !(isClosed && inZone[at]);
   }
 
@@ -175,16 +187,15 @@ export function searchMove(
    * Finds who is next, and brings `node` up to date with any new round. Like in the game, whoever
    * has no move misses their turn.
    */
-  function passTurn(node: Node, { playerId, round, isFirstRound }: Turn): Turn {
+  function passTurn(node: Node, { playerId, round, turnsLeft, isFirstRound }: Turn): Turn {
     for (;;) {
       const nextId = getNext(node, playerId);
-      if (nextId <= playerId) {
-        round++;
-        if (zone?.kind === 'clear' && round === zone.closesAt) clearZone(node);
-      }
+      const last = round;
+      ({ round, turnsLeft } = countTurns({ round, turnsLeft }, playerId, nextId, playerCount));
+      if (round > last && zone?.kind === 'clear' && round === zone.closesAt) clearZone(node);
       isFirstRound &&= nextId !== you;
       playerId = nextId;
-      const next = { playerId, round, isFirstRound };
+      const next = { playerId, round, turnsLeft, isFirstRound };
       if (!party || getNext(node, playerId) === playerId) return next;
       if (!isAlive(node, playerId)) continue;
       const canPlace = getPlacementRule(node, next);
@@ -192,10 +203,13 @@ export function searchMove(
     }
   }
 
-  function clearZone({ owners, counts, balls }: Node) {
+  function clearZone({ owners, counts, balls, masses, specialsLeft }: Node) {
     if (owners.every((owner, at) => owner === NOBODY || inZone[at])) return;
     for (let at = 0; at < cells.length; at++) {
-      if (!inZone[at] || owners[at] === NOBODY) continue;
+      if (!inZone[at]) continue;
+      specialsLeft[at] = 0;
+      masses[at] = neighbors[at].length;
+      if (owners[at] === NOBODY) continue;
       balls[owners[at]] -= counts[at];
       owners[at] = NOBODY;
       counts[at] = 0;
@@ -206,7 +220,7 @@ export function searchMove(
   function play(turn: number, at: number, { playerId, round, isFirstRound }: Turn) {
     const next = nodes[turn + 1];
     copyNode(nodes[turn], next);
-    const { owners, counts, balls } = next;
+    const { owners, counts, masses, balls } = next;
     next.hasMoved[playerId] = 1;
     owners[at] = playerId;
     counts[at]++;
@@ -224,33 +238,50 @@ export function searchMove(
       if (id !== playerId) others += (isWall && outside[id]) || balls[id];
     }
     while (full.length > 0 && others > 0) {
-      const from = full.pop()!;
-      effortLeft--;
-      counts[from] -= masses[from];
-      if (counts[from] === 0) owners[from] = NOBODY;
-      for (const to of neighbors[from]) {
-        if (isWall && inZone[to]) {
-          balls[playerId]--;
-          continue;
-        }
-        const owner = owners[to];
-        if (owner !== playerId) {
-          if (isFirstRound && owner !== NOBODY && isShielded(to, owner, playerId)) {
+      touched.clear();
+      for (const from of full) {
+        effortLeft--;
+        const sent = neighbors[from].length;
+        // An unstable cell makes up for the ball it is short of.
+        const created = Math.max(0, sent - counts[from]);
+        balls[playerId] += created;
+        counts[from] += created - sent;
+        if (counts[from] === 0) owners[from] = NOBODY;
+        wearDown(next, from);
+        touched.add(from);
+      }
+      for (const from of full) {
+        for (const to of neighbors[from]) {
+          const owner = owners[to];
+          const isStopped = isWall && inZone[to];
+          const isBlocked = isBlock[to] && next.specialsLeft[to] > 0;
+          const isRepelled =
+            isFirstRound && owner !== playerId && owner !== NOBODY && isShielded(to, owner, playerId);
+          if (isStopped || isBlocked || isRepelled) {
             balls[playerId]--;
+            if (isBlocked && !isStopped) wearDown(next, to);
             continue;
           }
-          if (owner !== NOBODY) {
-            balls[owner] -= counts[to];
-            balls[playerId] += counts[to];
-            others -= counts[to];
+          if (owner !== playerId) {
+            if (owner !== NOBODY) {
+              balls[owner] -= counts[to];
+              balls[playerId] += counts[to];
+              others -= counts[to];
+            }
+            owners[to] = playerId;
           }
-          owners[to] = playerId;
+          counts[to]++;
+          touched.add(to);
         }
-        counts[to]++;
-        if (counts[to] % masses[to] === 0) full.push(to);
       }
+      full.length = 0;
+      for (const cell of touched) if (counts[cell] >= masses[cell]) full.push(cell);
     }
     if (isWall && zone.kind === 'freeze') takeFrozenBalls(next, playerId);
+  }
+
+  function wearDown({ masses, specialsLeft }: Node, at: number) {
+    if (specialsLeft[at] > 0 && --specialsLeft[at] === 0) masses[at] = neighbors[at].length;
   }
 
   function countOutside({ owners, counts }: Node) {
@@ -299,7 +330,7 @@ export function searchMove(
   function rate(node: Node, playerId: number, nextId: number, round: number): number {
     if (!isAlive(node, playerId)) return -WIN;
     if (getNext(node, playerId) === playerId) return WIN;
-    const { owners, counts } = node;
+    const { owners, counts, masses } = node;
     const isWall = isWallIn(zone, round);
     const isClearing = zone?.kind === 'clear' && round < zone.closesAt;
     let isAllDoomed = isClearing;
@@ -318,11 +349,11 @@ export function searchMove(
         for (const from of neighbors[at]) {
           const other = owners[from];
           if (isWall && inZone[from]) continue;
-          if (other !== playerId && other !== NOBODY && counts[from] === masses[from] - 1) threats++;
+          if (other !== playerId && other !== NOBODY && counts[from] >= masses[from] - 1) threats++;
         }
       }
       if (threats > 0) score -= threats * (5 - masses[at]);
-      else score += 4 - masses[at] + (counts[at] === masses[at] - 1 ? 2 : 0);
+      else score += 4 - masses[at] + (counts[at] >= masses[at] - 1 ? 2 : 0);
     }
     return isAllDoomed ? score - ALL_DOOMED : score;
   }
@@ -332,6 +363,8 @@ function createNode(cellCount: number, playerCount: number): Node {
   return {
     owners: new Int8Array(cellCount),
     counts: new Uint8Array(cellCount),
+    masses: new Int8Array(cellCount),
+    specialsLeft: new Uint8Array(cellCount),
     balls: new Int32Array(playerCount),
     hasMoved: new Uint8Array(playerCount),
   };
@@ -340,6 +373,8 @@ function createNode(cellCount: number, playerCount: number): Node {
 function copyNode(from: Node, to: Node) {
   to.owners.set(from.owners);
   to.counts.set(from.counts);
+  to.masses.set(from.masses);
+  to.specialsLeft.set(from.specialsLeft);
   to.balls.set(from.balls);
   to.hasMoved.set(from.hasMoved);
 }

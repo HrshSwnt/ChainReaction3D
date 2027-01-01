@@ -22,7 +22,7 @@ import type {
 } from '../game/types';
 
 /** Increase when a change would stop older pages from playing with newer ones. */
-export const PROTOCOL_VERSION = 13;
+export const PROTOCOL_VERSION = 14;
 
 /** An online game resumes by itself after this long, so nobody can hold it up forever. */
 export const MAX_PAUSE_MS = 120_000;
@@ -49,6 +49,7 @@ export interface RoomOptions {
   mode: GameMode;
   hidePowerUps: boolean;
   zones: ZoneChoice;
+  hasSpecialCells: boolean;
   boardSize: number;
   boardShape: BoardShape;
   aiCount: number;
@@ -172,6 +173,7 @@ export function pickOptions({
   mode,
   hidePowerUps,
   zones,
+  hasSpecialCells,
   boardSize,
   boardShape,
   aiCount,
@@ -179,7 +181,7 @@ export function pickOptions({
   turnSeconds,
   timeUp,
 }: RoomOptions): RoomOptions {
-  const party = { hidePowerUps, zones };
+  const party = { hidePowerUps, zones, hasSpecialCells };
   const board = { boardSize, boardShape };
   return { mode, ...party, ...board, aiCount, difficulty, turnSeconds, timeUp };
 }
@@ -197,12 +199,21 @@ export function restoreGame({
   boardShape,
   seed,
   zones,
+  hasSpecialCells,
   actions,
 }: Pick<
   GameSnapshot,
-  'names' | 'aiCount' | 'boardSize' | 'boardShape' | 'seed' | 'zones' | 'actions'
+  | 'names'
+  | 'aiCount'
+  | 'boardSize'
+  | 'boardShape'
+  | 'seed'
+  | 'zones'
+  | 'hasSpecialCells'
+  | 'actions'
 >): GameState | null {
-  let state = createGame(names.length, aiCount, boardSize, names, boardShape, seed, zones);
+  const party = seed === null ? null : { seed, zones, hasSpecialCells };
+  let state = createGame(names.length, aiCount, boardSize, names, boardShape, party);
   for (const action of actions) {
     const result = playAction(state, fromWire(action, boardSize));
     if (!result) return null;
@@ -296,14 +307,15 @@ function parseAction(data: Record<string, unknown>) {
 }
 
 function parseOptions(data: Record<string, unknown>): RoomOptions | null {
-  const { mode, hidePowerUps, zones, boardSize, boardShape } = data;
+  const { mode, hidePowerUps, zones, hasSpecialCells, boardSize, boardShape } = data;
   const { aiCount, difficulty, turnSeconds, timeUp } = data;
   if (!isOneOf(GAME_MODES, mode)) return null;
-  if (typeof hidePowerUps !== 'boolean' || !isOneOf(ZONE_CHOICES, zones)) return null;
+  if (typeof hidePowerUps !== 'boolean' || typeof hasSpecialCells !== 'boolean') return null;
+  if (!isOneOf(ZONE_CHOICES, zones)) return null;
   if (!isOneOf(BOARD_SIZES, boardSize) || !isOneOf(BOARD_SHAPES, boardShape)) return null;
   if (!isCount(aiCount) || !isOneOf(DIFFICULTIES, difficulty)) return null;
   if (!isOneOf(TURN_LENGTHS, turnSeconds) || !isOneOf(TIME_UP_RULES, timeUp)) return null;
-  const party = { hidePowerUps, zones };
+  const party = { hidePowerUps, zones, hasSpecialCells };
   const board = { boardSize, boardShape };
   return { mode, ...party, ...board, aiCount, difficulty, turnSeconds, timeUp };
 }

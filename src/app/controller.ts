@@ -152,16 +152,17 @@ export class GameController {
   /** Starts a game shared on this device. */
   startGame(settings: GameSettings) {
     this.applySettings(settings);
-    const { playerCount, aiCount, boardSize, boardShape, playerNames, zones } = settings;
-    const seed = settings.mode === 'party' ? Math.floor(this.random() * 2 ** 32) : null;
+    const { playerCount, aiCount, boardSize, boardShape, playerNames } = settings;
+    const { zones, hasSpecialCells } = settings;
+    const isParty = settings.mode === 'party';
+    const seed = isParty ? Math.floor(this.random() * 2 ** 32) : 0;
     const state = createGame(
       playerCount,
       aiCount,
       boardSize,
       playerNames,
       boardShape,
-      seed,
-      zones,
+      isParty ? { seed, zones, hasSpecialCells } : null,
     );
     const { turnSeconds, timeUp, hidePowerUps, difficulty } = settings;
     this.play(state, createLocalSession(turnSeconds, timeUp, hidePowerUps, difficulty));

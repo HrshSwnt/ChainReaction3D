@@ -1,6 +1,6 @@
 import { allPositions, getCell, getCriticalMass, getNeighbors } from './board';
 import { getLegalMoves, isAlive, playMove } from './engine';
-import { MAX_SAVED } from './party';
+import { MAX_SAVED, withoutSurprises } from './party';
 import type { Board, GameState, PartyState, Position } from './types';
 import { isDoomed, isWalledOff } from './zones';
 
@@ -38,8 +38,9 @@ export function chooseMove(
   const rate = (after: GameState) =>
     isHarmful ? scoreHarm(after, playerId, victimId) : scoreFor(after, playerId);
 
+  const imagined = withoutSurprises(state);
   const options = positions.map((position) => {
-    const after = playMove(state, position)!.state;
+    const after = playMove(imagined, position)!.state;
     return { position, after, score: rate(after) + random() * 0.5 };
   });
   options.sort((a, b) => b.score - a.score);
@@ -100,7 +101,7 @@ function getExplodingMoves(state: GameState, playerId: number) {
 
 /** Whether one more ball would make the cell explode. */
 function isCritical(board: Board, position: Position): boolean {
-  return getCell(board, position)!.count === getCriticalMass(board, position) - 1;
+  return getCell(board, position)!.count >= getCriticalMass(board, position) - 1;
 }
 
 /** Neighbouring cells from which an opponent could burst into this one on their next turn. */

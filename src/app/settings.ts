@@ -3,7 +3,7 @@ import type { BoardShape } from '../game/shapes';
 import type { TimeUpRule } from '../game/timeUp';
 import type { ZoneChoice } from '../game/types';
 
-/** Classic has no luck. Party adds power-ups, crates and zones. */
+/** Classic has no luck. Party adds power-ups, crates, zones and special cells. */
 export const GAME_MODES = ['classic', 'party'] as const;
 export type GameMode = (typeof GAME_MODES)[number];
 
@@ -13,6 +13,8 @@ export interface GameSettings {
   hidePowerUps: boolean;
   /** In Party games, what happens to a part of the board from time to time. */
   zones: ZoneChoice;
+  /** In Party games, whether random cells change for a while from time to time. */
+  hasSpecialCells: boolean;
   boardSize: number;
   boardShape: BoardShape;
   playerCount: number;
@@ -39,6 +41,7 @@ export const DEFAULT_SETTINGS: Readonly<GameSettings> = {
   mode: 'classic',
   hidePowerUps: false,
   zones: 'mixed',
+  hasSpecialCells: true,
   boardSize: 7,
   boardShape: 'square',
   playerCount: 3,

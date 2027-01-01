@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createBoard, getCell, getCriticalMass } from '../game/board';
+import { createBoard, getCell, getExtraBalls, getNeighbors } from '../game/board';
 import { continueReaction } from '../game/reaction';
 import type { Board, MoveResult, PartyState, Position, PowerUpEffect, Wave } from '../game/types';
 import { isWalledOff } from '../game/zones';
@@ -9,6 +9,7 @@ import { Animator } from './animator';
 import { BoardLayout } from './boardLayout';
 import { createHalo, createHaloMaterial, toHaloColor } from './halo';
 import { SHIELD_RADIUS } from './partyLayer';
+import { SpecialLayer } from './specialLayer';
 
 const PLACE_SECONDS = 0.18;
 const WAVE_SECONDS = 0.32;
@@ -48,7 +49,7 @@ interface CellBalls {
   up: THREE.Vector3;
   /** Turns things that lie flat on top of the board to lie flat here. */
   rotation: THREE.Quaternion;
-  criticalMass: number;
+  neighborCount: number;
 }
 
 /** How a ball looks, and the halo around it on light boards. */
@@ -62,8 +63,10 @@ interface Flight {
   target: CellBalls;
   from: THREE.Vector3;
   to: THREE.Vector3;
-  /** Whether it blows up on a shield when it gets there. */
+  /** Whether it blows up on a shield, wall or block when it gets there. */
   isDoomed: boolean;
+  /** Whether it was not in the cell before. */
+  isNew: boolean;
   up: THREE.Vector3;
 }
 
@@ -100,7 +103,8 @@ export class BallLayer {
     frozen: createLook(0, 0),
   }));
 
-  constructor() {
+  /** The special cells count down as the balls reach them. */
+  constructor(private readonly specials = new SpecialLayer()) {
     this.setTheme(this.theme);
   }
 
@@ -141,7 +145,7 @@ export class BallLayer {
         center: this.layout.toWorld(position),
         up,
         rotation: new THREE.Quaternion().setFromUnitVectors(THREE.Object3D.DEFAULT_UP, up),
-        criticalMass: getCriticalMass(board, position),
+        neighborCount: getNeighbors(board, position).length,
       };
       for (let i = 0; i < count; i++) this.addBall(cell);
       return cell;
@@ -223,7 +227,7 @@ export class BallLayer {
     const follow = 1 - Math.exp(-dt * 14);
     for (const cell of this.cells) {
       // Won boards can hold overfull cells, which should not spin any faster.
-      const fullness = Math.min(1, cell.meshes.length / (cell.criticalMass - 1));
+      const fullness = Math.min(1, cell.meshes.length / (this.getCriticalMass(cell) - 1));
       if (!cell.isFrozen) cell.angle += dt * (0.4 + fullness * fullness * 2.2);
       this.arrange(cell, follow);
     }
@@ -318,25 +322,32 @@ export class BallLayer {
     const flights: Flight[] = [];
     const rings = wave.explosions.map(({ from }) => this.addRing(this.cellAt(from)));
     this.ringMaterial.color.set(this.theme.players[playerId]);
-    const shielded = new Set(wave.destroyed?.map((position) => this.cellAt(position)));
+    // A block can break halfway through, and lets the rest in.
+    const toDestroy = (wave.destroyed ?? []).map((position) => this.cellAt(position));
 
     for (const { from, to } of wave.explosions) {
       const source = this.cellAt(from);
       for (const position of to) {
         const target = this.cellAt(position);
-        const mesh = source.meshes.pop()!;
+        const ball = source.meshes.pop();
+        // Unstable cells make up for the ball they are short of.
+        const mesh = ball ?? this.createBall(playerId);
+        if (!ball) mesh.position.copy(source.center);
         setLook(mesh, this.looks[playerId].flying);
         mesh.userData.scale = 1;
         const up = source.up.clone().add(target.up).normalize();
-        const isDoomed = shielded.has(target);
+        const doomIndex = toDestroy.indexOf(target);
+        const isDoomed = doomIndex >= 0;
+        if (isDoomed) toDestroy.splice(doomIndex, 1);
         const end = target.center.clone();
         if (isDoomed) {
           const back = source.center.clone().sub(end).normalize();
           end.addScaledVector(back, this.layout.cellSize * SHIELD_RADIUS);
         }
-        flights.push({ mesh, target, from: mesh.position.clone(), to: end, isDoomed, up });
+        flights.push({ mesh, target, from: mesh.position.clone(), to: end, isDoomed, isNew: !ball, up });
       }
       if (source.meshes.length === 0) source.owner = null;
+      this.specials.wearDown(from);
     }
 
     await this.animator.run(duration, (t) => {
@@ -346,9 +357,10 @@ export class BallLayer {
       const height = Math.sin(t * Math.PI);
       const lift = height * this.layout.cellSize * HOP;
       const swell = this.isFlat ? 1 + height * SWELL : 1;
-      for (const { mesh, from, to, up } of flights) {
+      for (const { mesh, from, to, isNew, up } of flights) {
         mesh.position.lerpVectors(from, to, eased).addScaledVector(up, lift);
-        mesh.scale.setScalar(this.layout.ballRadius * swell);
+        const growth = isNew ? Math.min(1, 0.001 + t * 2.5) : 1;
+        mesh.scale.setScalar(this.layout.ballRadius * swell * growth);
       }
     });
     if (generation !== this.generation) return;
@@ -357,6 +369,9 @@ export class BallLayer {
     for (const { mesh, target, isDoomed } of flights) {
       if (isDoomed) {
         void this.shatter(mesh, target.up);
+        const isBlocked = this.specials.get(target.position)?.kind === 'block';
+        // Walls stop balls before they get to what is inside.
+        if (isBlocked && !target.isFrozen) this.specials.wearDown(target.position);
         continue;
       }
       target.owner = playerId;
@@ -377,7 +392,7 @@ export class BallLayer {
   private arrange(cell: CellBalls, follow: number) {
     if (cell.owner === null) return;
     const count = cell.meshes.length;
-    const isCritical = !cell.isFrozen && count >= cell.criticalMass - 1;
+    const isCritical = !cell.isFrozen && count >= this.getCriticalMass(cell) - 1;
     const pulse = isCritical ? 1 + Math.sin(this.time * 7 + cell.angle) * 0.06 : 1;
     const { critical, resting, frozen } = this.looks[cell.owner];
     const look = cell.isFrozen ? frozen : isCritical ? critical : resting;
@@ -391,6 +406,10 @@ export class BallLayer {
       mesh.position.lerp(place, follow);
       mesh.scale.setScalar(this.layout.ballRadius * pulse * mesh.userData.scale);
     });
+  }
+
+  private getCriticalMass({ neighborCount, position }: CellBalls): number {
+    return neighborCount + getExtraBalls(this.specials.get(position));
   }
 
   private addBall(cell: CellBalls): THREE.Mesh {

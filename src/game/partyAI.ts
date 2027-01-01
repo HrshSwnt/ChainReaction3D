@@ -3,7 +3,7 @@ import { allPositions, getCell } from './board';
 import { SKILLS, notice } from './difficulty';
 import type { Difficulty } from './difficulty';
 import { canUsePowerUp, getLegalMoves, playAction, playMove } from './engine';
-import { MAX_SAVED } from './party';
+import { MAX_SAVED, withoutSurprises } from './party';
 import { isValidUse } from './powerUps';
 import { searchMove } from './search';
 import type { SearchLimits } from './search';
@@ -116,7 +116,7 @@ function foresee(
   // A power-up can leave them without a move, which ends the turn.
   if (state.currentPlayerId !== playerId) return scoreFor(state, playerId);
   if (limits && state.phase === 'playing') return searchBall(state, limits, random)!.score;
-  let after = state;
+  let after = withoutSurprises(state);
   for (let i = 0; i < 2 && after.phase === 'playing'; i++) {
     after = playMove(after, chooseMove(after, random)!)!.state;
   }
@@ -153,5 +153,6 @@ function shortlist(state: GameState, use: PowerUp, random: () => number): PowerU
 /** Tries out a power-up with made-up luck, so that the AI cannot know what would really happen. */
 function tryUse(state: GameState, use: PowerUpUse, random: () => number): GameState {
   const luck = Math.floor(random() * 2 ** 32);
-  return playAction({ ...state, party: { ...state.party!, random: luck } }, use)!.state;
+  const { party } = withoutSurprises(state);
+  return playAction({ ...state, party: { ...party!, random: luck } }, use)!.state;
 }

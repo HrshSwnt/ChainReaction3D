@@ -1,6 +1,7 @@
 import type { Course } from '../app/lessons';
 import { BAR_SIZE, CRATE_ROUNDS, MAX_SAVED } from '../game/party';
 import { POWER_UPS } from '../game/types';
+import { SPECIAL_COUNT } from '../game/specialCells';
 import { CLOSED_ROUNDS } from '../game/zones';
 import { createElement, query } from './dom';
 import { POWER_UP_TEXTS } from './powerUpTexts';
@@ -20,7 +21,7 @@ const OPTIONS: readonly Explanation[] = [
     text: 'The mode decides whether luck plays a part:',
     choices: [
       ['Classic', 'pure strategy, with no luck involved.'],
-      ['Party', 'the same rules, plus power-ups from your power bar and from crates, and zones that change part of the board.'],
+      ['Party', 'the same rules, plus power-ups from your power bar and from crates, zones that change part of the board, and special cells.'],
     ],
   },
   {
@@ -38,6 +39,15 @@ const OPTIONS: readonly Explanation[] = [
       ['🚧 Closed', 'reactions still go through, and so does every power-up except Double.'],
       ['🧱 Clear', 'everything inside vanishes, and anyone with no ball outside is out. The zone then swallows balls that fly into it. This happens at most twice per game.'],
       ['❄️ Freeze', 'balls inside lose their colour and nothing can touch them. Take someone’s last ball outside, and their frozen ones are yours.'],
+    ],
+  },
+  {
+    name: 'Special Cells',
+    text: `In Party games, some random cells change every ${CRATE_ROUNDS} rounds. The number above each starts at ${SPECIAL_COUNT} and drops with every explosion. At zero, the cell is normal again. Nothing explodes by itself: a cell that is suddenly full enough waits for one more ball.`,
+    choices: [
+      ['💥 Unstable', 'explodes one ball early, but still sends one to every neighbour. The missing ball appears from nowhere.'],
+      ['🔩 Sturdy', 'needs one more ball to explode, and keeps it afterwards.'],
+      ['🪨 Block', `nobody can place a ball there. It swallows ${SPECIAL_COUNT} balls before it breaks, and stays until then.`],
     ],
   },
   {

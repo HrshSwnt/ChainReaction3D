@@ -2,7 +2,7 @@ import { Box3, Color, Vector3 } from 'three';
 import type { BufferGeometry, Mesh, MeshStandardMaterial, Sprite } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { chooseMove } from '../game/ai';
-import { allPositions, createBoard, getCells, getCriticalMass } from '../game/board';
+import { allPositions, createBoard, getCell, getCells, getCriticalMass } from '../game/board';
 import { createGame, playAction, playMove } from '../game/engine';
 import { parseBoard } from '../game/notation';
 import { chooseAction } from '../game/partyAI';
@@ -18,6 +18,7 @@ import { BallLayer } from './ballLayer';
 import { BoardCamera } from './boardCamera';
 import { BOARD_WORLD_SIZE, BoardLayout } from './boardLayout';
 import { PartyLayer } from './partyLayer';
+import { SpecialLayer } from './specialLayer';
 import { ZoneLayer } from './zoneLayer';
 
 const FRAME = 1 / 60;
@@ -37,6 +38,16 @@ async function runUntilDone(layer: BallLayer, promise: Promise<void>) {
 function drawn(layer: BallLayer, board: Board) {
   return allPositions(board).map((p) => layer.getCell(p));
 }
+
+/** What should be drawn for the balls. */
+function getBalls(board: Board) {
+  return getCells(board).map(({ owner, count }) => ({ owner, count }));
+}
+
+const getSpecials = (board: Board) => getCells(board).map(({ special }) => special);
+
+const drawnSpecials = (layer: SpecialLayer, board: Board) =>
+  allPositions(board).map((position) => layer.get(position));
 
 describe('BoardLayout', () => {
   it('makes flat boards of every size equally wide, with their floor at 0', () => {
@@ -358,15 +369,19 @@ describe('BallLayer', () => {
   });
 
   it.each(['square', 'corner'] as const)('does so in full %s Party games too', async (shape) => {
-    const layer = new BallLayer();
+    const specials = new SpecialLayer();
+    const layer = new BallLayer(specials);
     const items = new PartyLayer();
-    const seen = { powerUps: new Set<string>(), destroyed: 0, crates: 0, zones: new Set<string>() };
-    for (let seed = 1; seed <= 8; seed++) {
+    const seen = { powerUps: new Set<string>(), destroyed: 0, crates: 0, zones: new Set<string>(), kinds: new Set<string>() };
+    for (let seed = 1; seed <= 16; seed++) {
       const random = seededRandom(seed);
-      let state = createGame(3, 3, 5, [], shape, seed, 'mixed');
+      let state = createGame(3, 3, 5, [], shape, { seed, zones: 'mixed', hasSpecialCells: true });
+      specials.setLayout(new BoardLayout(state.board));
+      specials.show(state.board);
       layer.show(state.board, state.party);
       items.show(state.board, state.party);
       while (state.phase === 'playing') {
+        const { round } = state.party!;
         const { move, effect, state: after } = playAction(state, chooseAction(state, random)!)!;
         if (move) await runUntilDone(layer, layer.animateMove(move, () => {}));
         if (effect) {
@@ -376,8 +391,15 @@ describe('BallLayer', () => {
         const waves = (move ?? effect)?.waves ?? [];
         seen.destroyed += waves.flatMap((wave) => wave.destroyed ?? []).length;
         state = after;
+        // They counted down in step with the rules. New rounds and wins change more than that.
+        if (state.phase === 'playing' && state.party!.round === round) {
+          expect(drawnSpecials(specials, state.board)).toEqual(getSpecials(state.board));
+        }
+        specials.change(state.board);
+        expect(drawnSpecials(specials, state.board)).toEqual(getSpecials(state.board));
+        for (const special of getSpecials(state.board)) if (special) seen.kinds.add(special.kind);
         await runUntilDone(layer, layer.settle(state.board, state.party));
-        expect(drawn(layer, state.board)).toEqual(getCells(state.board));
+        expect(drawn(layer, state.board)).toEqual(getBalls(state.board));
 
         items.change(state.party!);
         const { crates, shields } = state.party!;
@@ -399,12 +421,13 @@ describe('BallLayer', () => {
     expect(seen.powerUps.size).toBeGreaterThanOrEqual(4);
     expect(seen.crates).toBeGreaterThan(0);
     expect([...seen.zones].sort()).toEqual(['clear', 'freeze']);
+    expect([...seen.kinds].sort()).toEqual(['block', 'sturdy', 'unstable']);
   });
 
   it('takes the colour out of frozen balls, and gives it back', async () => {
     const layer = new BallLayer();
     const board = parseBoard('a1 b1 a1', '.. .. ..', '.. .. ..');
-    const party = createGame(2, 0, 3, [], 'square', 1).party!;
+    const party = createGame(2, 0, 3, [], 'square', { seed: 1 }).party!;
     const zone: Zone = { kind: 'freeze', x: 0, y: 0, width: 2, height: 1, closesAt: 1, opensAt: 4 };
     layer.show(board, party);
     /** How colourful each ball is, from 0 to 1. */
@@ -424,7 +447,7 @@ describe('BallLayer', () => {
   });
 
   it('blows up balls on a shield, and leaves the cell alone', async () => {
-    const game = createGame(2, 0, 3, [], 'square', 1);
+    const game = createGame(2, 0, 3, [], 'square', { seed: 1 });
     const state: GameState = {
       ...game,
       board: parseBoard('a1 b1 ..', '.. .. ..', '.. .. b1'),
@@ -444,6 +467,33 @@ describe('BallLayer', () => {
       await Promise.resolve();
     }
     expect(layer.group.children).toHaveLength(3);
+  });
+
+  it('makes the missing ball of an unstable cell, and breaks a block on the way', async () => {
+    const board = parseBoard('.. a1 ..', '.. .. ..', 'b1 .. ..');
+    getCell(board, { x: 1, y: 0 })!.special = { kind: 'unstable', left: 3 };
+    getCell(board, { x: 0, y: 0 })!.special = { kind: 'block', left: 1 };
+    getCell(board, { x: 2, y: 0 })!.special = { kind: 'block', left: 2 };
+    const game = createGame(2, 0, 3, [], 'square', { seed: 1 });
+    const moves = [0, 1].map((playerId) => ({ x: 0, y: 0, playerId }));
+
+    const specials = new SpecialLayer();
+    const layer = new BallLayer(specials);
+    specials.show(board);
+    layer.show(board);
+    const result = playMove({ ...game, board, moves }, { x: 1, y: 0 })!;
+    await runUntilDone(layer, layer.animateMove(result, () => {}));
+    expect(drawn(layer, board)).toEqual(getBalls(result.state.board));
+    expect(drawnSpecials(specials, board)).toEqual(getSpecials(result.state.board));
+    expect(specials.get({ x: 0, y: 0 })).toBeUndefined();
+
+    // The pieces of the broken block are soon gone.
+    expect(specials.group.children).toHaveLength(3);
+    for (let i = 0; i < 60; i++) {
+      specials.update(FRAME);
+      await Promise.resolve();
+    }
+    expect(specials.group.children).toHaveLength(2);
   });
 
   it('moves the exploding balls to the neighbouring cells', async () => {
@@ -479,7 +529,7 @@ describe('BallLayer', () => {
 describe('ZoneLayer', () => {
   const zone: Zone = { kind: 'closed', x: 1, y: 1, width: 2, height: 3, closesAt: 7, opensAt: 10 };
   const party = (round: number, changes: Partial<PartyState> = {}): PartyState => ({
-    ...{ ...createGame(2, 0, 5, [], 'square', 1).party!, round, zone },
+    ...{ ...createGame(2, 0, 5, [], 'square', { seed: 1 }).party!, round, zone },
     ...changes,
   });
 

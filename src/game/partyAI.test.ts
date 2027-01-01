@@ -11,7 +11,7 @@ import type { Action, GameState, Move, PartyState } from './types';
 
 /** A Party game already past its first round, with player 0 to move. */
 function party(rows: string[], changes: Partial<PartyState> = {}, playerCount = 2): GameState {
-  const game = createGame(playerCount, playerCount, rows.length, [], 'square', 1);
+  const game = createGame(playerCount, playerCount, rows.length, [], 'square', { seed: 1 });
   const moves = game.players.map(({ id }): Move => ({ x: 0, y: 0, playerId: id }));
   return { ...game, board: parseBoard(...rows), moves, party: { ...game.party!, ...changes } };
 }
@@ -23,7 +23,7 @@ describe('the AI in a Party game', () => {
     const kinds = new Set<string>();
     for (const seed of [1, 2, 3]) {
       const random = seededRandom(seed);
-      let state = createGame(1 + seed, 1 + seed, 7, [], shape, seed, 'mixed');
+      let state = createGame(1 + seed, 1 + seed, 7, [], shape, { seed, zones: 'mixed' });
       while (state.phase === 'playing') {
         const action = chooseAction(state, random)!;
         if (typeof action === 'object') kinds.add(Object.keys(action)[0]);
@@ -57,7 +57,7 @@ describe('the AI in a Party game', () => {
       let uses = 0;
       for (let seed = 1; seed <= 60; seed++) {
         const random = seededRandom(seed);
-        let state = createGame(2, 2, 5, [], 'square', seed);
+        let state = createGame(2, 2, 5, [], 'square', { seed });
         for (let i = 0; i < 16; i++) state = playMove(state, chooseMove(state, random)!)!.state;
         if (state.phase !== 'playing') continue;
         const saved: PartyState['saved'] = [['double', 'steal'], ['double', 'steal']];

@@ -433,7 +433,7 @@ describe('Party mode', () => {
   /** Player 0 is up, with some power-ups saved. */
   function playParty(saved: PowerUp[], changes: Partial<PartyState> = {}, turnSeconds = 0) {
     const game = setup();
-    const state = createGame(2, 0, 3, [], 'square', 1);
+    const state = createGame(2, 0, 3, [], 'square', { seed: 1 });
     game.controller.play(
       {
         ...state,
@@ -505,7 +505,7 @@ describe('Party mode', () => {
 
   it('can win the game with a power-up', async () => {
     const { controller, view, ui } = setup();
-    const state = createGame(2, 0, 3, [], 'square', 1);
+    const state = createGame(2, 0, 3, [], 'square', { seed: 1 });
     controller.play(
       {
         ...state,

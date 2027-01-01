@@ -82,7 +82,10 @@ export function getOwnersOutside(board: Board, isWall: (position: Position) => b
 /** Empties an area. Changes `board`. */
 export function clearArea(board: Board, area: Area) {
   for (const position of allPositions(board)) {
-    if (isInArea(area, position)) Object.assign(getCell(board, position)!, { owner: null, count: 0 });
+    if (!isInArea(area, position)) continue;
+    const cell = getCell(board, position)!;
+    Object.assign(cell, { owner: null, count: 0 });
+    delete cell.special;
   }
 }
 

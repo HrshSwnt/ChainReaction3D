@@ -6,6 +6,7 @@ export interface ModeOptions {
   mode: GameMode;
   hidePowerUps: boolean;
   zones: ZoneChoice;
+  hasSpecialCells: boolean;
 }
 
 const ZONE_NAMES: Record<ZoneChoice, string> = {
@@ -16,7 +17,7 @@ const ZONE_NAMES: Record<ZoneChoice, string> = {
   none: 'No zones',
 };
 
-/** Chooses between Classic and Party. In Party, also whether power-ups are secret, and the zones. */
+/** Chooses between Classic and Party. In Party, also what it adds to the board. */
 export class ModeSetting {
   readonly element = createElement(`
     <div class="mode-setting" role="group" aria-label="Mode">
@@ -26,51 +27,66 @@ export class ModeSetting {
       </div>
       <p class="subtitle">Pure strategy, with no luck involved</p>
       <div class="party-options">
-        <select class="secrecy" aria-label="Saved power-ups">
-          <option value="shown">Show power-ups</option>
-          <option value="hidden">Hide power-ups</option>
-        </select>
+        <button type="button" class="secrecy">Hide power-ups</button>
         <select class="zones" aria-label="Zones">
           ${Object.entries(ZONE_NAMES)
             .map(([value, name]) => `<option value="${value}">${name}</option>`)
             .join('')}
         </select>
+        <button type="button" class="specials">Special cells</button>
       </div>
     </div>
   `);
   private readonly buttons: Record<GameMode, HTMLElement>;
-  private readonly secrecy = query<HTMLSelectElement>(this.element, '.secrecy');
+  private readonly secrecy = query(this.element, '.secrecy');
   private readonly zones = query<HTMLSelectElement>(this.element, '.zones');
+  private readonly specials = query(this.element, '.specials');
 
   constructor(onChange: (options: ModeOptions) => void) {
     const [classic, party] = this.element.querySelectorAll('button');
     this.buttons = { classic, party };
     const change = (mode: GameMode) => {
-      const hidePowerUps = this.secrecy.value === 'hidden';
-      const options = { mode, hidePowerUps, zones: this.zones.value as ZoneChoice };
+      const hidePowerUps = isOn(this.secrecy);
+      const zones = this.zones.value as ZoneChoice;
+      const hasSpecialCells = isOn(this.specials);
+      const options = { mode, hidePowerUps, zones, hasSpecialCells };
       this.update(options);
       onChange(options);
     };
     classic.addEventListener('click', () => change('classic'));
     party.addEventListener('click', () => change('party'));
-    this.secrecy.addEventListener('change', () => change('party'));
     this.zones.addEventListener('change', () => change('party'));
+    for (const button of [this.secrecy, this.specials]) {
+      button.addEventListener('click', () => {
+        setOn(button, !isOn(button));
+        change('party');
+      });
+    }
   }
 
-  update({ mode, hidePowerUps, zones }: ModeOptions) {
+  update({ mode, hidePowerUps, zones, hasSpecialCells }: ModeOptions) {
     for (const [id, button] of Object.entries(this.buttons)) {
       button.classList.toggle('active', id === mode);
-      button.setAttribute('aria-pressed', String(id === mode));
+      setOn(button, id === mode);
     }
-    this.secrecy.value = hidePowerUps ? 'hidden' : 'shown';
+    setOn(this.secrecy, hidePowerUps);
     this.zones.value = zones;
+    setOn(this.specials, hasSpecialCells);
     query(this.element, '.subtitle').hidden = mode === 'party';
     query(this.element, '.party-options').hidden = mode !== 'party';
   }
 }
 
-export function describeMode({ mode, hidePowerUps, zones }: ModeOptions): string {
+const isOn = (button: HTMLElement) => button.getAttribute('aria-pressed') === 'true';
+
+function setOn(button: HTMLElement, isOn: boolean) {
+  button.setAttribute('aria-pressed', String(isOn));
+}
+
+export function describeMode(options: ModeOptions): string {
+  const { mode, hidePowerUps, zones, hasSpecialCells } = options;
   if (mode === 'classic') return 'Classic';
-  const names = ZONE_NAMES[zones].toLowerCase();
-  return hidePowerUps ? `Party with hidden power-ups and ${names}` : `Party with ${names}`;
+  const secrets = hidePowerUps ? 'hidden power-ups, ' : '';
+  const cells = hasSpecialCells ? 'special cells' : 'normal cells';
+  return `Party with ${secrets}${ZONE_NAMES[zones].toLowerCase()} and ${cells}`;
 }

@@ -23,8 +23,8 @@ function countWins(
   for (let seed = 1; seed <= games; seed++) {
     const random = seededRandom(seed);
     const seat = seed % playerCount;
-    const partySeed = isParty ? seed : null;
-    let state = createGame(playerCount, playerCount, boardSize, [], 'square', partySeed);
+    const party = isParty ? { seed } : null;
+    let state = createGame(playerCount, playerCount, boardSize, [], 'square', party);
     while (state.phase === 'playing') {
       const difficulty = state.currentPlayerId === seat ? player : opponents;
       state = playAction(state, chooseAction(state, random, difficulty)!)!.state;
@@ -63,9 +63,9 @@ describe('AI difficulty', { timeout: 60_000 }, () => {
 
   it.each(DIFFICULTIES)('plays %s by the rules on every board, in both modes', (difficulty) => {
     BOARD_SHAPES.forEach((shape, i) => {
-      for (const partySeed of [null, i + 1]) {
+      for (const party of [null, { seed: i + 1, zones: 'mixed', hasSpecialCells: true } as const]) {
         const random = seededRandom(i);
-        let state = createGame(2 + (i % 3), 0, 5, [], shape, partySeed, 'mixed');
+        let state = createGame(2 + (i % 3), 0, 5, [], shape, party);
         for (let turn = 0; turn < 20 && state.phase === 'playing'; turn++) {
           // Now and then, the next player has to move instead.
           const handed = turn % 9 === 8 ? playAction(state, 'handOver') : null;
@@ -94,7 +94,7 @@ describe('AI difficulty', { timeout: 60_000 }, () => {
     let uses = 0;
     for (let seed = 1; seed <= 20; seed++) {
       const random = seededRandom(seed);
-      let state = createGame(2, 2, 5, [], 'square', seed);
+      let state = createGame(2, 2, 5, [], 'square', { seed });
       while (state.phase === 'playing') {
         const action = chooseAction(state, random, 'veryEasy')!;
         if (typeof action === 'object' && 'use' in action) uses++;

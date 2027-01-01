@@ -1,10 +1,12 @@
-import { allPositions, countBalls, getCell } from './board';
-import { nextRandom } from './random';
+import { allPositions, countBalls, getCell, getCells, isSame } from './board';
+import { draw } from './random';
+import { changeCells, isBlock } from './specialCells';
 import { POWER_UPS, ZONE_KINDS } from './types';
 import type {
   ActionResult,
   Board,
   GameState,
+  PartyOptions,
   PartyState,
   Position,
   PowerUp,
@@ -26,18 +28,24 @@ const LATE_POINTS = 1;
  */
 export const CRATE_ROUNDS = 5;
 const CELLS_PER_CRATE = 60;
+/** New special cells come between zones and crates, every CRATE_ROUNDS from this round on. */
+const FIRST_SPECIALS = 3;
 /** Per game. Undoing more than this would have some games go on forever. */
 const MAX_CLEARS = 2;
 
 /** The bar starts to drain on this many turns in a row without a reaction, then ever faster. */
 const DRAIN_TURN = 3;
 
-export function createParty(seed: number, playerCount: number, zones: ZoneChoice = 'none'): PartyState {
+export function createParty(
+  { seed, zones, hasSpecialCells }: PartyOptions,
+  playerCount: number,
+): PartyState {
   const forEach = <T>(create: () => T) => Array.from({ length: playerCount }, create);
   return {
-    seed,
+    ...{ seed, zones, hasSpecialCells },
     random: seed,
     round: 0,
+    turnsLeft: playerCount,
     points: forEach(() => 0),
     offers: forEach(() => null),
     saved: forEach(() => []),
@@ -45,7 +53,6 @@ export function createParty(seed: number, playerCount: number, zones: ZoneChoice
     crates: [],
     shields: [],
     grounded: [],
-    zones,
     clearsLeft: MAX_CLEARS,
     zone: null,
     quietTurns: forEach(() => 0),
@@ -68,27 +75,20 @@ export function cloneParty(party: PartyState): PartyState {
   };
 }
 
-export function isSame(a: Position, b: Position): boolean {
-  return a.x === b.x && a.y === b.y;
-}
-
-/** Picks one of `options`, moving the party's luck along. Changes `party`. */
-export function draw<T>(party: PartyState, options: readonly T[]): T {
-  const { value, state } = nextRandom(party.random);
-  party.random = state;
-  return options[Math.floor(value * options.length)];
-}
-
-/** Cells that nobody owns, where crates and scattered balls can land. */
+/** Where crates and scattered balls can land. */
 export function getEmptyCells(board: Board): Position[] {
-  return allPositions(board).filter((position) => getCell(board, position)!.owner === null);
+  return allPositions(board).filter((position) => {
+    const cell = getCell(board, position)!;
+    return cell.owner === null && !isBlock(cell);
+  });
 }
 
 /** Fills the current player's bar after a reaction. Changes `party`. */
 export function rewardReaction(party: PartyState, { board, currentPlayerId }: GameState) {
   party.quietTurns[currentPlayerId] = 0;
   if (party.offers[currentPlayerId]) return;
-  const isEarly = getEmptyCells(board).length * 2 > allPositions(board).length;
+  const cells = getCells(board);
+  const isEarly = cells.filter(({ owner }) => owner !== null).length * 2 < cells.length;
   party.points[currentPlayerId] += isEarly ? EARLY_POINTS : LATE_POINTS;
   if (party.points[currentPlayerId] < BAR_SIZE) return;
 
@@ -121,12 +121,34 @@ export function settleBoard(party: PartyState, board: Board) {
   });
 }
 
-/** Passes the turn from one player to the next. Changes `party`, and `board` if a zone clears it. */
+/** Passes the turn from one player to the next. Changes `party` and `board`. */
 export function passTurn(party: PartyState, board: Board, fromId: number, toId: number) {
   party.hasUsedPowerUp = false;
   party.grounded = party.grounded.filter((id) => id !== fromId);
   party.shields = party.shields.filter(({ playerId }) => playerId !== toId);
-  if (toId <= fromId) startRound(party, board);
+  const { round, turnsLeft } = countTurns(party, fromId, toId, party.saved.length);
+  party.turnsLeft = turnsLeft;
+  if (round > party.round) startRound(party, board);
+}
+
+/**
+ * Which round it is once the turn has passed from one player to another.
+ *
+ * Whoever moves first after something new appears has the first pick. That would always be the
+ * same player, so the last round before new crates is a turn longer. Everything after it then
+ * happens before the next player's turn instead.
+ */
+export function countTurns(
+  { round, turnsLeft }: Pick<PartyState, 'round' | 'turnsLeft'>,
+  fromId: number,
+  toId: number,
+  playerCount: number,
+): { round: number; turnsLeft: number } {
+  const passed = toId > fromId ? toId - fromId : toId - fromId + playerCount;
+  if (passed < turnsLeft) return { round, turnsLeft: turnsLeft - passed };
+  const isLonger = (round + 1) % CRATE_ROUNDS === CRATE_ROUNDS - 1;
+  const length = playerCount + (isLonger ? 1 : 0);
+  return { round: round + 1, turnsLeft: turnsLeft - passed + length };
 }
 
 function startRound(party: PartyState, board: Board) {
@@ -140,6 +162,20 @@ function startRound(party: PartyState, board: Board) {
   else if (party.zones !== 'none' && party.round > 1 && party.round % CRATE_ROUNDS === 1) {
     announceZone(party, board, party.zones);
   }
+  if (party.hasSpecialCells && party.round % CRATE_ROUNDS === FIRST_SPECIALS) {
+    changeCells(party, board);
+  }
+}
+
+/**
+ * The same game without anything new that luck would bring, for the AI to think ahead with. It
+ * must not find out what comes next.
+ */
+export function withoutSurprises(state: GameState): GameState {
+  const { party } = state;
+  if (!party) return state;
+  const nothingNew = { zones: 'none', hasSpecialCells: false } as const;
+  return { ...state, party: { ...party, ...nothingNew } };
 }
 
 function announceZone(party: PartyState, board: Board, choice: Exclude<ZoneChoice, 'none'>) {
@@ -169,7 +205,9 @@ function dropCrates(party: PartyState, board: Board) {
   const count = Math.ceil(allPositions(board).length / CELLS_PER_CRATE);
   for (let i = 0; i < count; i++) {
     const free = getEmptyCells(board).filter(
-      (position) => !party.crates.some((crate) => isSame(crate, position)),
+      (position) =>
+        !getCell(board, position)!.special &&
+        !party.crates.some((crate) => isSame(crate, position)),
     );
     if (free.length > 0) party.crates.push({ ...draw(party, free), isLocked: true });
   }

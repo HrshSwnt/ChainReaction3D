@@ -5,10 +5,27 @@ export interface Position {
   y: number;
 }
 
+/**
+ * What makes a cell special for a while in Party games:
+ * - unstable: explodes with one ball fewer, and still sends one to every neighbour
+ * - sturdy: needs one ball more, and keeps it afterwards
+ * - block: swallows every ball that reaches it, and nobody can place one there
+ */
+export const SPECIAL_KINDS = ['unstable', 'sturdy', 'block'] as const;
+export type SpecialKind = (typeof SPECIAL_KINDS)[number];
+
+export interface Special {
+  readonly kind: SpecialKind;
+  /** How many explosions, or swallowed balls for a block, until the cell is normal again. */
+  readonly left: number;
+}
+
 export interface Cell {
   /** Id of the player whose balls are here, or null when the cell is empty. */
   owner: number | null;
   count: number;
+  /** Only there while the cell is special. */
+  special?: Special;
 }
 
 export interface Board {
@@ -97,14 +114,23 @@ export interface Zone extends Position {
   opensAt: number;
 }
 
-/** What Party mode adds to a game. Lists with one entry per player are in order of id. */
-export interface PartyState {
+/** What is settled about a Party game before it starts. */
+export interface PartyOptions {
   /** Where all the luck in the game comes from. */
   seed: number;
+  zones: ZoneChoice;
+  /** Whether cells change at random during the game. */
+  hasSpecialCells: boolean;
+}
+
+/** What Party mode adds to a game. Lists with one entry per player are in order of id. */
+export interface PartyState extends PartyOptions {
   /** How far along that luck is. */
   random: number;
   /** Rounds completed. */
   round: number;
+  /** How many more turns this round takes, counting those of players who are out. */
+  turnsLeft: number;
   /** How full each power bar is. */
   points: number[];
   /** The two power-ups to choose from while a bar is full. */
@@ -116,7 +142,6 @@ export interface PartyState {
   shields: Shield[];
   /** Players who can only add to their own cells on their next turn. */
   grounded: number[];
-  zones: ZoneChoice;
   /** How many more zones may clear part of the board. */
   clearsLeft: number;
   /** The zone that is closed or about to be, if any. */
@@ -155,7 +180,7 @@ export interface Wave {
   explosions: Explosion[];
   /** Whether any opponent cell changed hands. */
   captured: boolean;
-  /** Shielded or walled cells that destroyed a ball, once for each. Only there if there were any. */
+  /** Shielded or walled cells and blocks that destroyed a ball, once for each. Only there if there were any. */
   destroyed?: Position[];
 }
 

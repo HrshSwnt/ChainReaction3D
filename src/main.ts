@@ -80,8 +80,8 @@ const ui = new DomUI(app, settings, {
   online: {
     onCreate: (name) => {
       // The choices that are likely to be meant for the room as well.
-      const { mode, hidePowerUps, zones, difficulty } = settings;
-      const chosen = { mode, hidePowerUps, zones, difficulty };
+      const { mode, hidePowerUps, zones, hasSpecialCells, difficulty } = settings;
+      const chosen = { mode, hidePowerUps, zones, hasSpecialCells, difficulty };
       const options = pickOptions({ ...DEFAULT_SETTINGS, ...chosen });
       void online.create(name, options).then(() => {
         if (online.roomCode) rememberRoom(online.roomCode);

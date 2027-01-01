@@ -10,7 +10,7 @@ import {
   undo,
 } from './engine';
 import { formatBoard, parseBoard } from './notation';
-import { BAR_SIZE, CRATE_ROUNDS, MAX_SAVED } from './party';
+import { countTurns, BAR_SIZE, CRATE_ROUNDS, MAX_SAVED } from './party';
 import { aimAt, getTargets, isUseful, isValidUse } from './powerUps';
 import { BOARD_SHAPES } from './shapes';
 import type { BoardShape } from './shapes';
@@ -20,7 +20,7 @@ import type { Action, GameState, Move, PartyState, PowerUp, PowerUpUse } from '.
 
 /** A Party game already past its first round, with player 0 to move. */
 function party(rows: string[], changes: Partial<PartyState> = {}, playerCount = 2): GameState {
-  const game = createGame(playerCount, 0, rows.length, [], 'square', 1);
+  const game = createGame(playerCount, 0, rows.length, [], 'square', { seed: 1 });
   const moves = game.players.map(({ id }): Move => ({ x: 0, y: 0, playerId: id }));
   return { ...game, board: parseBoard(...rows), moves, party: { ...game.party!, ...changes } };
 }
@@ -113,7 +113,7 @@ describe('turns without a reaction', () => {
 
 describe('crates', () => {
   const beforeRound = (round: number, changes: Partial<PartyState> = {}) => ({
-    ...party(QUIET, { round: round - 1, ...changes }),
+    ...party(QUIET, { round: round - 1, turnsLeft: 1, ...changes }),
     currentPlayerId: 1,
     moverId: 1,
   });
@@ -130,15 +130,33 @@ describe('crates', () => {
 
   it('are more common on larger boards', () => {
     const landed = [5, 7, 9, 11].map((size) => {
-      let state = createGame(2, 0, size, [], 'square', 1);
+      let state = createGame(2, 0, size, [], 'square', { seed: 1 });
       const edge = size - 1;
       const open = Array.from({ length: CRATE_ROUNDS }, (_, i) => i);
       for (const i of open) {
         state = act(act(state, at(i % size, 1)), at(edge - (i % size), edge - 1));
       }
+      // The last round before crates is a turn longer.
+      expect(state.party!.crates).toEqual([]);
+      state = act(state, at(0, 1));
       return state.party!.crates.length;
     });
     expect(landed).toEqual([1, 1, 2, 3]);
+  });
+
+  it('land before a different player’s turn each time, even if someone is out', () => {
+    for (const out of [null, 1]) {
+      let now = { round: 0, turnsLeft: 3 };
+      let playerId = 0;
+      const first: number[] = [];
+      while (now.round < 20) {
+        const nextId = (playerId + 1) % 3 === out ? (playerId + 2) % 3 : (playerId + 1) % 3;
+        const next = countTurns(now, playerId, nextId, 3);
+        if (next.round > now.round && next.round % CRATE_ROUNDS === 0) first.push(nextId);
+        [now, playerId] = [next, nextId];
+      }
+      expect(first).toEqual(out === null ? [1, 2, 0, 1] : [2, 2, 0, 2]);
+    }
   });
 
   it('go to whoever owns the cell when they unlock', () => {
@@ -309,7 +327,7 @@ describe('a Party game', () => {
   function playRandomGame(shape: BoardShape, seed: number): Set<PowerUp> {
     const random = seededRandom(seed);
     const choose = <T>(options: readonly T[]) => options[Math.floor(random() * options.length)];
-    const start = createGame(2 + (seed % 3), 0, 7, [], shape, seed, ZONE_CHOICES[seed % 5]);
+    const start = createGame(2 + (seed % 3), 0, 7, [], shape, { seed, zones: ZONE_CHOICES[seed % 5] });
     const used = new Set<PowerUp>();
     let state = freeze(start);
 

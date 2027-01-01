@@ -1,5 +1,6 @@
 import { allPositions, cloneBoard, getCell, getCriticalMass, getNeighbors } from './board';
 import type { Board, Explosion, Position, Shield, Wave } from './types';
+import { isBlock, wearDown } from './specialCells';
 import { getOwnersOutside } from './zones';
 
 interface Obstacles {
@@ -22,10 +23,12 @@ const isNever = () => false;
  * The reaction advances in waves. In each wave every cell at critical mass
  * bursts simultaneously, sending exactly one ball to each neighbour and
  * converting those neighbours to the player. Balls are never created or lost,
- * except that walls and an opponent's shield destroy every ball that reaches them.
+ * except that walls, blocks and an opponent's shield destroy every ball that reaches
+ * them, and that unstable cells make up for the ball they are short of.
  *
  * It ends when every cell is back below critical mass, or as soon as the player
- * has won: a won board can hold too many balls to ever settle.
+ * has won: a won board can hold too many balls to ever settle. Otherwise it always
+ * ends, because unstable cells only last for a few explosions.
  */
 export function placeAndReact(
   board: Board,
@@ -96,7 +99,8 @@ function explode(
   // within a wave cannot affect the outcome.
   for (const { from, to } of explosions) {
     const cell = getCell(board, from)!;
-    cell.count -= to.length;
+    cell.count = Math.max(0, cell.count - to.length);
+    wearDown(cell);
     if (cell.count === 0) cell.owner = null;
     touch(from);
   }
@@ -107,6 +111,11 @@ function explode(
       continue;
     }
     const cell = getCell(board, target)!;
+    if (isBlock(cell)) {
+      wearDown(cell);
+      destroyed.push(target);
+      continue;
+    }
     if (cell.owner !== null && cell.owner !== playerId) captured = true;
     cell.owner = playerId;
     cell.count++;

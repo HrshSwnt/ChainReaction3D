@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { ALL_DOOMED, evaluateBoard } from './ai';
-import { allPositions, cloneBoard, getCell, getCriticalMass } from './board';
+import { allPositions, cloneBoard, getCell, getCriticalMass, getNeighbors } from './board';
 import { createGame, getLegalMoves, isAlive, playAction, playMove } from './engine';
 import { parseBoard } from './notation';
 import { getTargets } from './powerUps';
 import { searchMove } from './search';
 import { BOARD_SHAPES } from './shapes';
 import { seededRandom } from './testing';
-import { ZONE_KINDS } from './types';
+import { SPECIAL_KINDS, ZONE_KINDS } from './types';
 import type { GameState, Position } from './types';
 import { clearArea, isDoomed } from './zones';
 
@@ -26,7 +26,7 @@ function rate(state: GameState, playerId: number): number {
     const { owner, count } = getCell(board, position)!;
     if (owner !== playerId) return score - count;
     const mass = getCriticalMass(board, position);
-    return score + count + 4 - mass + (count === mass - 1 ? 2 : 0);
+    return score + count + 4 - mass + (count >= mass - 1 ? 2 : 0);
   }, hasLasting ? 0 : -ALL_DOOMED);
 }
 
@@ -83,7 +83,7 @@ describe('searchMove', () => {
     for (let seed = 1; seed <= 20; seed++) {
       // One's own, and then one that somebody else used.
       for (const isOwn of [true, false]) {
-        const game = createGame(2, 2, 4, [], 'square', seed);
+        const game = createGame(2, 2, 4, [], 'square', { seed });
         const start = playRandomly(game, 8 + seed, seededRandom(seed));
         // Without crates, whose luck the search does not know.
         const saved: GameState = {
@@ -104,7 +104,7 @@ describe('searchMove', () => {
   it.each(ZONE_KINDS)('takes a %s zone into account when it closes or opens', (kind) => {
     for (let seed = 1; seed <= 20; seed++) {
       // Some of them with little left outside, where the most can go wrong.
-      const start = playRandomly(createGame(2, 2, 4, [], 'square', seed), 4 + seed, seededRandom(seed));
+      const start = playRandomly(createGame(2, 2, 4, [], 'square', { seed }), 4 + seed, seededRandom(seed));
       if (start.phase !== 'playing') continue;
       // Without crates, whose luck the search does not know.
       for (const [closesAt, opensAt] of [[1, 4], [2, 5], [0, 2]]) {
@@ -114,6 +114,24 @@ describe('searchMove', () => {
         const state = { ...start, board, party: { ...start.party!, round: 1, crates: [], zone } };
         if (state.players.every(({ id }) => isAlive(state, id))) expectBestMove(state);
       }
+    }
+  });
+
+  it('takes special cells into account', () => {
+    for (let seed = 1; seed <= 30; seed++) {
+      const random = seededRandom(seed);
+      const start = playRandomly(createGame(2, 2, 4, [], 'square', { seed }), 4 + seed, random);
+      if (start.phase !== 'playing') continue;
+      const board = cloneBoard(start.board);
+      for (const position of allPositions(board)) {
+        const cell = getCell(board, position)!;
+        const kind = SPECIAL_KINDS[Math.floor(random() * 6)];
+        if (!kind || (kind === 'block' && cell.owner !== null)) continue;
+        if (kind === 'unstable' && getNeighbors(board, position).length < 3) continue;
+        cell.special = { kind, left: 1 + Math.floor(random() * 3) };
+      }
+      // Without crates, whose luck the search does not know.
+      expectBestMove({ ...start, board, party: { ...start.party!, round: 1, crates: [] } });
     }
   });
 
@@ -136,7 +154,7 @@ describe('searchMove', () => {
   });
 
   it('leaves the game as it is', () => {
-    const state = playRandomly(createGame(2, 2, 5, [], 'ring', 3), 20, seededRandom(1));
+    const state = playRandomly(createGame(2, 2, 5, [], 'ring', { seed: 3 }), 20, seededRandom(1));
     const before = structuredClone(state);
     searchMove(state, { turns: 4, effort: 10_000 }, seededRandom(1));
     expect(state).toEqual(before);

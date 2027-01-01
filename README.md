@@ -7,7 +7,7 @@ A sleek 3D Chain Reaction board game built with Three.js and Vite.
 ## Features
 
 - 🎮 **3D Rendering** - Glowing balls that sit inside see-through cubes and leap from one to the next, using Three.js
-- 🎁 **Party Mode** - Earn power-ups, open crates, survive the zones and push your luck, on one device or online
+- 🎁 **Party Mode** - Earn power-ups, open crates, survive the zones, use special cells and push your luck, on one device or online
 - 🎓 **Tutorial** - Learn the rules, and then Party mode, in short steps on a real board
 - ❓ **Help** - Explains what every option in the menu does
 - 🎨 **Multiple Board Sizes** - 5×5, 7×7, 9×9, and 11×11 grids
@@ -113,6 +113,19 @@ and then **Learn Party**.
 | 🧱 Clear | Everything inside vanishes, and the zone becomes a wall that swallows balls. Anyone with no ball outside is out. At most twice per game |
 | ❄️ Freeze | Balls inside turn grey and nothing can touch them. Take someone's last ball outside, and their frozen ones are yours |
 
+- **Special cells** - every 5 rounds, a tenth to a fifth of the board changes, even under balls. The
+  number above each cell starts at 3 and drops with every explosion. At zero, the cell is normal
+  again. Nothing explodes by itself: a cell that is suddenly full enough waits for one more ball
+
+| Special cell | What it does |
+| --- | --- |
+| 💥 Unstable | Explodes one ball early, but still sends one to every neighbour. The missing ball appears from nowhere |
+| 🔩 Sturdy | Needs one more ball to explode, and keeps it afterwards |
+| 🪨 Block | Nobody can place a ball there. It swallows 3 balls before it breaks, and stays until then |
+
+Crates, zones and special cells arrive before a different player's turn each time, because whoever
+moves first after that has an advantage.
+
 | Power-up | What it does |
 | --- | --- |
 | ✌️ Double | Place an extra ball |
@@ -123,7 +136,7 @@ and then **Learn Party**.
 | 🎲 Scatter | Three of your balls land on random empty cells |
 
 **Hide power-ups** means others only see how many you have saved. The menu beside it sets
-whether zones are mixed, always of one type, or left out.
+whether zones are mixed, always of one type, or left out. **Special cells** turns those on or off.
 
 ## Playing Online
 
@@ -179,7 +192,7 @@ A more chaotic way to play, where luck matters and power-ups build up during the
 - [x] Party mode in online rooms
 - [x] A help entry for each power-up, and Party lessons in the tutorial
 - [x] Zones that close, clear or freeze for a few rounds
-- [ ] Levels with different instant reaction counts
+- [x] Special cells that need more or fewer balls for a while, and blocks that can be broken
 
 ### Later
 

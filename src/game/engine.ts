@@ -9,6 +9,7 @@ import {
   rewardReaction,
   settleBoard,
 } from './party';
+import { removeSpecials } from './specialCells';
 import { applyPowerUp, canPlaceNow, isValidUse } from './powerUps';
 import { placeAndReact } from './reaction';
 import type { BoardShape } from './shapes';
@@ -18,10 +19,10 @@ import type {
   GameState,
   MoveResult,
   PartyAction,
+  PartyOptions,
   Player,
   Position,
   PowerUp,
-  ZoneChoice,
 } from './types';
 import { isWalledOff, takeFrozenBalls } from './zones';
 
@@ -30,8 +31,8 @@ export const MAX_PLAYERS = 6;
 
 /**
  * Humans take the first seats and AI players the last ones. Seats without an
- * entry in `names` are called "Player 1", "Player 2" and so on. With a `partySeed`, which
- * decides all its luck, it is a Party game. `zones` only matters in those.
+ * entry in `names` are called "Player 1", "Player 2" and so on. With `party`, it is a Party
+ * game. Those have no zones or special cells unless asked for.
  */
 export function createGame(
   playerCount: number,
@@ -39,8 +40,7 @@ export function createGame(
   boardSize: number,
   names: readonly string[] = [],
   boardShape: BoardShape = 'square',
-  partySeed: number | null = null,
-  zones: ZoneChoice = 'none',
+  party: (Pick<PartyOptions, 'seed'> & Partial<PartyOptions>) | null = null,
 ): GameState {
   if (playerCount < MIN_PLAYERS || playerCount > MAX_PLAYERS) {
     throw new RangeError(`Player count must be ${MIN_PLAYERS}-${MAX_PLAYERS}, got ${playerCount}`);
@@ -64,7 +64,7 @@ export function createGame(
     moves: [],
     actions: [],
     winnerId: null,
-    party: partySeed === null ? null : createParty(partySeed, playerCount, zones),
+    party: party && createParty({ zones: 'none', hasSpecialCells: false, ...party }, playerCount),
   };
 }
 
@@ -123,11 +123,13 @@ export function playMove(state: GameState, { x, y }: Position): MoveResult | nul
   return { move, waves, state: next.phase === 'playing' ? endTurn(next) : next };
 }
 
+/** In a Party game, this changes `state.board`, so that has to be a copy already. */
 function endIfWon(state: GameState): GameState {
   const alive = state.players.filter((player) => isAlive(state, player.id));
   if (alive.length !== 1) return state;
   // The winner gets the whole board.
   const party = state.party && { ...state.party, zone: null };
+  if (party) removeSpecials(state.board);
   return { ...state, party, phase: 'gameover', winnerId: alive[0].id };
 }
 
@@ -264,7 +266,7 @@ export function undo(state: GameState): GameState {
     moves: [],
     actions: [],
     winnerId: null,
-    party: party && createParty(party.seed, players.length, party.zones),
+    party: party && createParty(party, players.length),
   };
   return state.actions
     .slice(0, index)
