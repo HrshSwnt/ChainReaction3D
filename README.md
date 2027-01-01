@@ -92,6 +92,10 @@ This project is configured for GitHub Pages deployment via GitHub Actions. Push 
 - [ ] Tutorial that teaches the rules to new players
 - [ ] Quick messages and emotes from a fixed set, which AI players use too
 - [ ] Changing hosts without ending the game. The host can hand over the room or choose a co-host. If the host leaves, the co-host takes over, or else whoever joined first
+- [ ] Names for AI players in the online room before the game starts, shown like "Joe (AI)", without clashing with anyone who joins
+- [ ] A set of light and dark themes that can be switched at any time, even during a game
+- [ ] Main menu with a simulated game playing behind it, blurred and in the distance
+- [ ] Endless chain reactions that keep going behind the result when a winning board can never settle
 
 ### Later
 
