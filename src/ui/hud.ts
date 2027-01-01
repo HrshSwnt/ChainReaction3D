@@ -5,6 +5,9 @@ import type { GameState, Player } from '../game/types';
 import { PLAYER_COLORS } from '../theme';
 import { createElement, query } from './dom';
 
+/** When the countdown changes colour. */
+const HURRY_MS = 10_000;
+
 interface HudHandlers {
   onUndo(): void;
   /** Ends a game on this device, or leaves an online room. */
@@ -17,6 +20,9 @@ export class Hud {
   private readonly currentPlayer: HTMLElement;
   private readonly currentName: HTMLElement;
   private readonly thinking: HTMLElement;
+  private readonly countdown: HTMLElement;
+  private turnEndsAt: number | null = null;
+  private tick: ReturnType<typeof setInterval> | undefined;
   private readonly undoButton: HTMLButtonElement;
   private readonly quitButton: HTMLButtonElement;
   private readonly players: HTMLElement;
@@ -36,6 +42,7 @@ export class Hud {
               <span class="thinking-dot"></span>
               <span class="thinking-dot"></span>
             </span>
+            <span class="countdown" role="timer" aria-label="Seconds left"></span>
           </div>
           <div class="hud-controls">
             <button type="button" class="hud-btn undo-btn" title="Undo your last move">↶ Undo</button>
@@ -48,6 +55,7 @@ export class Hud {
     this.currentPlayer = query(this.element, '.current-player');
     this.currentName = query(this.element, '.current-player .player-label');
     this.thinking = query(this.element, '.ai-thinking');
+    this.countdown = query(this.element, '.countdown');
     this.undoButton = query<HTMLButtonElement>(this.element, '.undo-btn');
     this.players = query(this.element, '.hud-players');
 
@@ -56,7 +64,7 @@ export class Hud {
     this.quitButton.addEventListener('click', () => this.handleQuit());
   }
 
-  update(state: GameState, { waiting, canUndo, online, you, away }: HudStatus) {
+  update(state: GameState, { waiting, canUndo, online, you, away, turnEndsAt }: HudStatus) {
     const current = getCurrentPlayer(state);
     this.currentPlayer.style.setProperty('--player-color', PLAYER_COLORS[current.id].hex);
     const suffix = (player: Player) => {
@@ -64,7 +72,9 @@ export class Hud {
       return player.id === you ? ' (You)' : nameSuffix(player);
     };
     setPlayerLabel(this.currentName, current.name, suffix(current));
-    this.thinking.hidden = !waiting;
+    // Someone who has gone is played by the AI, so their time does not matter.
+    this.setCountdown(away.has(current.id) ? null : turnEndsAt);
+    this.thinking.hidden = !waiting || !this.countdown.hidden;
     this.undoButton.hidden = online;
     this.undoButton.disabled = !canUndo;
     if (this.online !== online || !this.quitButton.textContent) this.resetQuit(online);
@@ -84,6 +94,23 @@ export class Hud {
         return item;
       }),
     );
+  }
+
+  private setCountdown(turnEndsAt: number | null) {
+    this.countdown.hidden = turnEndsAt === null;
+    if (turnEndsAt === this.turnEndsAt) return;
+    this.turnEndsAt = turnEndsAt;
+    clearInterval(this.tick);
+    if (turnEndsAt === null) return;
+
+    const show = () => {
+      const msLeft = Math.max(0, turnEndsAt - Date.now());
+      this.countdown.textContent = String(Math.ceil(msLeft / 1000));
+      this.countdown.classList.toggle('hurry', msLeft <= HURRY_MS);
+      if (msLeft === 0) clearInterval(this.tick);
+    };
+    this.tick = setInterval(show, 200);
+    show();
   }
 
   /** Leaving affects other people online, so there it takes a second tap. */

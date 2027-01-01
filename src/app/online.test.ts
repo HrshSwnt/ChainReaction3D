@@ -5,16 +5,18 @@ import type { GameState, Position } from '../game/types';
 import { MAX_MISSED, PING_MS } from '../net/connection';
 import type { RoomErrorReason } from '../net/connection';
 import { RECONNECT_FOR_MS } from '../net/guestRoom';
-import { RETURN_GRACE_MS } from '../net/hostRoom';
+import { LATE_MOVE_MS, RETURN_GRACE_MS } from '../net/hostRoom';
 import { PROTOCOL_VERSION } from '../net/protocol';
 import { MemoryTransport } from '../net/testing';
 import { GameController } from './controller';
 import type { HudStatus } from './controller';
 import { OnlinePlay } from './online';
 import type { RoomView } from './online';
-import { AI_THINK_MS } from './session';
+import { AI_THINK_MS, TURN_MS } from './session';
 import { DEFAULT_SETTINGS } from './settings';
 
+const UNTIMED = { boardSize: 5, aiCount: 0, turnTimer: false };
+const TIMED = { ...UNTIMED, turnTimer: true };
 const LONG_ENOUGH_TO_NOTICE = PING_MS * (MAX_MISSED + 2);
 
 let transport: MemoryTransport;
@@ -34,14 +36,14 @@ class Device {
 
   constructor(
     readonly name: string,
-    animationMs = 50,
+    public animationMs = 50,
     readonly token = `token-${nextToken++}`,
   ) {
     const noop = () => {};
     this.controller = new GameController(
       {
         showBoard: noop,
-        animateMove: () => new Promise((resolve) => setTimeout(resolve, animationMs)),
+        animateMove: () => new Promise((resolve) => setTimeout(resolve, this.animationMs)),
         setHoverCell: noop,
         setSelectedCell: noop,
         setAmoledMode: noop,
@@ -100,7 +102,7 @@ class Device {
 
 const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
-async function openRoom(guestNames: string[], options = { boardSize: 5, aiCount: 0 }) {
+async function openRoom(guestNames: string[], options = UNTIMED) {
   const host = new Device('Hana');
   void host.online.create(host.name, options);
   await wait(100);
@@ -136,7 +138,7 @@ afterEach(() => void vi.useRealTimers());
 
 describe('entering a room', () => {
   it('shows everyone the same room, with themselves in it', async () => {
-    const { host, guests } = await openRoom(['Ada', 'Joe'], { boardSize: 7, aiCount: 1 });
+    const { host, guests } = await openRoom(['Ada', 'Joe'], { ...UNTIMED, boardSize: 7, aiCount: 1 });
     for (const [you, device] of [host, ...guests].entries()) {
       expect(device.room).toMatchObject({
         isHost: you === 0,
@@ -152,7 +154,7 @@ describe('entering a room', () => {
 
   it('passes on changes to the options, leaving room for everyone', async () => {
     const { host, guests } = await openRoom(['Ada']);
-    host.online.setOptions({ boardSize: 9, aiCount: 6 });
+    host.online.setOptions({ ...UNTIMED, boardSize: 9, aiCount: 6 });
     await wait(50);
     expect(guests[0].room!.lobby).toMatchObject({ boardSize: 9, aiCount: 4 });
   });
@@ -162,7 +164,7 @@ describe('entering a room', () => {
     expect(host.room!.canStart).toBe(false);
     host.online.start();
     expect(host.screen).toBe('room');
-    host.online.setOptions({ boardSize: 5, aiCount: 1 });
+    host.online.setOptions({ ...UNTIMED, boardSize: 5, aiCount: 1 });
     expect(host.room!.canStart).toBe(true);
   });
 
@@ -206,7 +208,7 @@ describe('entering a room', () => {
 
 describe('playing online', () => {
   it.each([1, 2, 3, 4])('keeps every board the same for whole games (seed %i)', async (seed) => {
-    const { host, devices } = await openRoom(['Ada', 'Joe'], { boardSize: 5, aiCount: seed % 2 });
+    const { host, devices } = await openRoom(['Ada', 'Joe'], { ...UNTIMED, boardSize: 5, aiCount: seed % 2 });
     host.online.start();
     await playOn(devices, seededRandom(seed));
     for (const device of devices) {
@@ -217,7 +219,7 @@ describe('playing online', () => {
 
   it('waits for slow devices without losing moves', async () => {
     const host = new Device('Hana', 10);
-    void host.online.create('Hana', { boardSize: 5, aiCount: 1 });
+    void host.online.create('Hana', { ...UNTIMED, boardSize: 5, aiCount: 1 });
     await wait(100);
     const slow = new Device('Ada', 1500);
     void slow.online.join(host.room!.code, 'Ada');
@@ -289,6 +291,113 @@ describe('playing online', () => {
   });
 });
 
+describe('turn timer online', () => {
+  it('tells everyone whether turns are timed', async () => {
+    const { host, guests } = await openRoom(['Ada'], TIMED);
+    expect(guests[0].room!.lobby.turnTimer).toBe(true);
+    host.online.setOptions(UNTIMED);
+    await wait(50);
+    expect(guests[0].room!.lobby.turnTimer).toBe(false);
+
+    host.online.start();
+    await wait(TURN_MS * 3);
+    expect(moveCount(host)).toBe(0);
+    expect(guests[0].status!.turnEndsAt).toBeNull();
+  });
+
+  it('moves for anyone who takes too long, on every device', async () => {
+    const { host, guests } = await openRoom(['Ada'], TIMED);
+    host.online.start();
+    await wait(TURN_MS - 100);
+    expect(moveCount(host)).toBe(0);
+    await wait(300);
+    expect(moveCount(host)).toBe(1);
+    expect(guests[0].board).toEqual(host.board);
+
+    // The guest's own device moves for them, so there is no extra wait.
+    await wait(TURN_MS + 200);
+    expect(moveCount(host)).toBe(2);
+    expect(guests[0].board).toEqual(host.board);
+  });
+
+  it('finishes a whole game with nobody playing', async () => {
+    const { host, devices } = await openRoom(['Ada', 'Joe'], TIMED);
+    host.online.start();
+    for (let i = 0; i < 300 && !devices.every((d) => d.winner); i++) await wait(TURN_MS);
+    for (const device of devices) {
+      expect(device.winner).not.toBeNull();
+      expect(device.board).toEqual(host.board);
+    }
+  });
+
+  it('moves for a guest whose device falls behind, then lets them carry on', async () => {
+    const host = new Device('Hana');
+    void host.online.create('Hana', TIMED);
+    await wait(100);
+    // The host's move takes this device so long to show that it is late for its own turn.
+    const slow = new Device('Ada', LATE_MOVE_MS * 2);
+    void slow.online.join(host.room!.code, 'Ada');
+    await wait(100);
+    host.online.start();
+    host.tap({ x: 0, y: 0 });
+    await wait(TURN_MS + LATE_MOVE_MS - 200);
+    expect(moveCount(host)).toBe(1);
+    expect(slow.canMove).toBe(true);
+
+    await wait(300);
+    expect(moveCount(host)).toBe(2);
+    expect(slow.board).toEqual(host.board);
+    expect(slow.reconnecting).toBe(false);
+
+    slow.animationMs = 50;
+    await playOn([host, slow], seededRandom(6));
+    expect(slow.board).toEqual(host.board);
+  });
+
+  it('settles on one move when a guest taps just as the AI moves for them', async () => {
+    const host = new Device('Hana');
+    void host.online.create('Hana', TIMED);
+    await wait(100);
+    const slow = new Device('Ada', LATE_MOVE_MS * 2);
+    void slow.online.join(host.room!.code, 'Ada');
+    await wait(100);
+    host.online.start();
+    host.tap({ x: 0, y: 0 });
+    // Tap once the host has decided, but before its message arrives.
+    await wait(host.animationMs + TURN_MS + LATE_MOVE_MS + 5);
+    expect(slow.canMove).toBe(true);
+    slow.tap({ x: 2, y: 2 });
+    await wait(100);
+    expect(moveCount(host)).toBe(2);
+    expect(slow.board).toEqual(host.board);
+
+    // The late tap does not disturb the guest's next turn.
+    slow.animationMs = 50;
+    const play = vi.spyOn(slow.controller, 'play');
+    host.tap(getValidMoves(host.state!.board, 0)[0]);
+    await wait(500);
+    expect(slow.canMove).toBe(true);
+    expect(play).not.toHaveBeenCalled();
+    await playOn([host, slow], seededRandom(7));
+    expect(slow.board).toEqual(host.board);
+  });
+
+  it('does not give a guest more time for reconnecting', async () => {
+    const { host, guests } = await openRoom(['Ada'], TIMED);
+    host.online.start();
+    host.tap({ x: 0, y: 0 });
+    await wait(5000);
+    // Ends the guest's connection straight away, rather than waiting for missed pings.
+    transport.links[0].peer.close();
+    transport.links[0].onClose!();
+    await wait(4000);
+    expect(guests[0]).toMatchObject({ reconnecting: false, canMove: true });
+    const difference = guests[0].status!.turnEndsAt! - host.status!.turnEndsAt!;
+    expect(Math.abs(difference)).toBeLessThan(200);
+    expect(guests[0].status!.turnEndsAt! - Date.now()).toBeLessThan(TURN_MS - 8000);
+  });
+});
+
 describe('losing the connection', () => {
   it('lets a guest back into their seat, with the board up to date', async () => {
     const { host, guests, devices } = await openRoom(['Ada', 'Joe']);
@@ -310,7 +419,7 @@ describe('losing the connection', () => {
   });
 
   it('survives repeated drops for everyone during a game', async () => {
-    const { host, devices } = await openRoom(['Ada', 'Joe'], { boardSize: 5, aiCount: 1 });
+    const { host, devices } = await openRoom(['Ada', 'Joe'], { ...UNTIMED, boardSize: 5, aiCount: 1 });
     const random = seededRandom(11);
     host.online.start();
     for (let drop = 1; drop <= 4; drop++) {

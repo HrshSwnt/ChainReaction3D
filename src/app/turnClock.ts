@@ -1,0 +1,41 @@
+/** Counts down one turn at a time. */
+export class TurnClock {
+  private deadline: number | null = null;
+  /** Time remaining while paused. */
+  private msLeft: number | null = null;
+  private paused = false;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+
+  constructor(private readonly onTimeUp: () => void) {}
+
+  /** When the turn ends, or null if it has no limit or the clock is paused. */
+  get endsAt(): number | null {
+    return this.deadline;
+  }
+
+  /** Replaces the previous turn, if any. Null means the new turn has no limit. */
+  start(endsAt: number | null) {
+    this.stop();
+    if (endsAt === null) return;
+    const msLeft = endsAt - Date.now();
+    if (this.paused) {
+      this.msLeft = msLeft;
+    } else {
+      this.deadline = endsAt;
+      this.timer = setTimeout(this.onTimeUp, msLeft);
+    }
+  }
+
+  stop() {
+    clearTimeout(this.timer);
+    this.deadline = null;
+    this.msLeft = null;
+  }
+
+  setPaused(paused: boolean) {
+    if (paused === this.paused) return;
+    this.paused = paused;
+    if (this.deadline !== null) this.start(this.deadline);
+    else if (this.msLeft !== null) this.start(Date.now() + this.msLeft);
+  }
+}

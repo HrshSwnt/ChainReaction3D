@@ -406,6 +406,11 @@ button:focus-visible,
   font-size: 0.85rem;
 }
 
+/* The start button follows directly. */
+.host-options .toggle {
+  margin-bottom: 8px;
+}
+
 .guest-options {
   margin-bottom: 8px;
   color: var(--text-secondary);
@@ -575,6 +580,20 @@ button:focus-visible,
 
 .thinking-dot:nth-child(2) {
   animation-delay: -0.16s;
+}
+
+/* Fixed width, so the name does not shift as the digits change. */
+.countdown {
+  flex: none;
+  min-width: 2ch;
+  color: var(--text-secondary);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.countdown.hurry {
+  color: var(--danger);
 }
 
 @keyframes thinking-pulse {
@@ -760,7 +779,12 @@ button:focus-visible,
   }
 }
 
-@media (max-width: 759px) and (max-height: 620px) {
+@media (max-width: 759px) and (max-height: 700px) {
+  .room-players .name-row {
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+
   .menu-content {
     max-height: calc(100vh - 16px);
     padding-top: 12px;
@@ -782,16 +806,18 @@ button:focus-visible,
 
   .toggles {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 8px;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 8px 16px;
   }
 
-  .toggle {
-    flex-direction: column;
-    gap: 6px;
+  .toggles .toggle {
+    gap: 8px;
     padding: 0;
     font-size: 0.65rem;
-    text-align: center;
+  }
+
+  .toggle-note {
+    display: none;
   }
 
   .menu-actions button {

@@ -3,7 +3,7 @@ import type { RoomErrorReason, Transport } from '../net/connection';
 import { GuestRoom } from '../net/guestRoom';
 import { HostRoom } from '../net/hostRoom';
 import { cleanName } from '../net/protocol';
-import type { Lobby } from '../net/protocol';
+import type { Lobby, RoomOptions } from '../net/protocol';
 import { createRoomCode } from '../net/roomCode';
 import type { GameController } from './controller';
 
@@ -56,7 +56,7 @@ export class OnlinePlay {
     return this.room?.kind === 'host' && this.room.room.lobby.players.length > 1;
   }
 
-  async create(name: string, options: { boardSize: number; aiCount: number }) {
+  async create(name: string, options: RoomOptions) {
     const attempt = this.beginAttempt();
     const room = new HostRoom(cleanName(name, 'Host'), options, {
       onLobby: () => this.refreshRoom(),
@@ -117,7 +117,7 @@ export class OnlinePlay {
     }
   }
 
-  setOptions(options: { boardSize: number; aiCount: number }) {
+  setOptions(options: RoomOptions) {
     if (this.room?.kind === 'host') this.room.room.setOptions(options);
   }
 

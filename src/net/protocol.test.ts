@@ -2,7 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { parseHostMessage, restoreGame } from './protocol';
 import { createRoomCode, createRoomLink, parseRoomCode } from './roomCode';
 
-const game = { gameId: 1, you: 1, boardSize: 5, aiCount: 1, names: ['A', 'B', 'C'], moves: [0, 1], away: [] };
+const game = {
+  gameId: 1,
+  you: 1,
+  boardSize: 5,
+  aiCount: 1,
+  names: ['A', 'B', 'C'],
+  moves: [0, 1],
+  away: [],
+  turnMsLeft: 30_000,
+};
 
 describe('room codes', () => {
   it('can be read back from a code, a spaced code or a link', () => {
@@ -39,6 +48,9 @@ describe('messages from a host', () => {
     { moves: [0.5] },
     { moves: 'none' },
     { away: [40] },
+    { turnMsLeft: 31_000 },
+    { turnMsLeft: -1 },
+    { turnMsLeft: undefined },
   ])('ignores a game with %j', (change) => {
     expect(parseHostMessage({ type: 'game', game: { ...game, ...change } })).toBeNull();
   });

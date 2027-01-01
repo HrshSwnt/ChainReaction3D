@@ -1,3 +1,4 @@
+import { TURN_MS } from '../app/session';
 import type { GameSession } from '../app/session';
 import { isLegalMove } from '../game/engine';
 import type { GameState, Position } from '../game/types';
@@ -175,11 +176,17 @@ export class GuestRoom {
   }
 
   private createSession(game: RunningGame): GameSession {
-    const { you, gameId, boardSize } = game.snapshot;
+    const { you, gameId, boardSize, moves, turnMsLeft } = game.snapshot;
     return {
       online: true,
       you,
       away: game.away,
+      startTurn: (state) => {
+        if (turnMsLeft === null) return null;
+        // Part of the first turn may have passed before this device joined in.
+        const isFirst = state.moves.length === moves.length;
+        return Date.now() + (isFirst ? turnMsLeft : TURN_MS);
+      },
       isLocalTurn: (state) => state.currentPlayerId === you && this.connection !== null,
       nextMove: (state) => this.waitForMove(game, state),
       canUndo: () => false,

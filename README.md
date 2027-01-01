@@ -11,6 +11,7 @@ A sleek 3D Chain Reaction board game built with Three.js and Vite.
 - 👥 **Flexible Players** - 2-6 players with configurable AI opponents
 - 🌐 **Online Multiplayer** - Share a room code or link and play from your own devices
 - ✏️ **Player Names** - Everyone gets a random name, which you can change before starting
+- ⏱️ **Turn Timer** - 30 seconds a turn, then the AI moves for you. Can be turned off
 - 🌑 **AMOLED Mode** - Pure black background for OLED displays
 - ♿ **Accessibility** - Tap-to-confirm mode for users who need extra confirmation
 - ↶ **Undo** - Take back moves if you play accidentally
@@ -46,11 +47,14 @@ npm run check
 
 Undo returns to your previous turn, taking back any AI moves made since.
 
+With the turn timer on, each person has 30 seconds to move before the AI moves for them. In
+games on one device, the timer pauses while the page is out of sight.
+
 ## Playing Online
 
 1. Choose **Play Online**, then **Create a Room**
 2. Send friends the room code or link, for up to 6 players including AI
-3. Pick the board size and any AI players, then start
+3. Pick the board size, any AI players and whether turns are timed, then start
 
 If someone loses their connection, the game tries to put them back in their seat. After
 20 seconds away, the AI plays for them until they return. The host's browser runs the game,
@@ -75,7 +79,6 @@ This project is configured for GitHub Pages deployment via GitHub Actions. Push 
 
 ## Future Enhancements
 
-- [ ] Turn timers
 - [ ] Hint system showing optimal moves
 - [ ] Limited placement zones with turn limits
 - [ ] Power bar system from chain reactions

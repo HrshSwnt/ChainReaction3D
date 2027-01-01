@@ -6,12 +6,16 @@ export interface GameSettings {
   playerNames: string[];
   amoledMode: boolean;
   tapToConfirm: boolean;
+  /** Whether the AI moves for anyone who takes longer than `TURN_SECONDS`. */
+  turnTimer: boolean;
   soundEnabled: boolean;
 }
 
 export const BOARD_SIZES = [5, 7, 9, 11];
 export const PLAYER_COUNTS = [2, 3, 4, 5, 6];
 export const AI_COUNTS = [0, 1, 2, 3, 4, 5, 6];
+
+export const TURN_SECONDS = 30;
 
 export const DEFAULT_SETTINGS: Readonly<GameSettings> = {
   boardSize: 7,
@@ -20,5 +24,6 @@ export const DEFAULT_SETTINGS: Readonly<GameSettings> = {
   playerNames: [],
   amoledMode: false,
   tapToConfirm: false,
+  turnTimer: true,
   soundEnabled: true,
 };

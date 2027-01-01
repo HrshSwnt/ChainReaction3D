@@ -1,18 +1,24 @@
+import { TURN_MS } from '../app/session';
 import { BOARD_SIZES } from '../app/settings';
 import { MAX_PLAYERS, MIN_PLAYERS, createGame, playMove } from '../game/engine';
 import { MAX_NAME_LENGTH } from '../game/names';
 import type { GameState, Position } from '../game/types';
 
 /** Increase when a change would stop older pages from playing with newer ones. */
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
-export interface Lobby {
+/** What the host chooses for the next game. */
+export interface RoomOptions {
+  boardSize: number;
+  aiCount: number;
+  turnTimer: boolean;
+}
+
+export interface Lobby extends RoomOptions {
   /** People in the room, host first. */
   players: string[];
   /** Index in `players` of whoever receives this. */
   you: number;
-  boardSize: number;
-  aiCount: number;
   /** Whether a game is under way. */
   inGame: boolean;
 }
@@ -28,6 +34,8 @@ export interface GameSnapshot {
   /** Each move as a cell number: y * boardSize + x. */
   moves: number[];
   away: number[];
+  /** How long the current player has left, or null if turns are not timed. */
+  turnMsLeft: number | null;
 }
 
 export type RejectReason = 'full' | 'started' | 'version' | 'replaced';
@@ -58,8 +66,12 @@ export function cleanName(name: string, fallback: string): string {
 }
 
 /** Rebuilds a game from a snapshot. Returns null if it breaks the rules. */
-export function restoreGame(snapshot: GameSnapshot): GameState | null {
-  const { names, aiCount, boardSize, moves } = snapshot;
+export function restoreGame({
+  names,
+  aiCount,
+  boardSize,
+  moves,
+}: Pick<GameSnapshot, 'names' | 'aiCount' | 'boardSize' | 'moves'>): GameState | null {
   let state = createGame(names.length, aiCount, boardSize, names);
   for (const cell of moves) {
     const result = playMove(state, fromCellNumber(cell, boardSize));
@@ -125,22 +137,24 @@ function parseMove(data: Record<string, unknown>) {
 
 function parseLobby(data: unknown): Lobby | null {
   if (!isRecord(data)) return null;
-  const { players, you, boardSize, aiCount, inGame } = data;
+  const { players, you, boardSize, aiCount, turnTimer, inGame } = data;
   if (!isNameList(players) || !isCount(you) || you >= players.length) return null;
-  if (!isBoardSize(boardSize) || !isCount(aiCount) || typeof inGame !== 'boolean') return null;
+  if (!isBoardSize(boardSize) || !isCount(aiCount)) return null;
+  if (typeof turnTimer !== 'boolean' || typeof inGame !== 'boolean') return null;
   if (players.length + aiCount > MAX_PLAYERS) return null;
-  return { players, you, boardSize, aiCount, inGame };
+  return { players, you, boardSize, aiCount, turnTimer, inGame };
 }
 
 function parseSnapshot(data: unknown): GameSnapshot | null {
   if (!isRecord(data)) return null;
-  const { gameId, you, boardSize, aiCount, names, moves, away } = data;
+  const { gameId, you, boardSize, aiCount, names, moves, away, turnMsLeft } = data;
   if (!isNameList(names) || names.length < MIN_PLAYERS) return null;
   if (!isCount(gameId) || !isCount(aiCount) || !isCount(you)) return null;
   if (you >= names.length - aiCount) return null;
   if (!isBoardSize(boardSize) || !isSeatList(away)) return null;
   if (!Array.isArray(moves) || !moves.every(isCount)) return null;
-  return { gameId, you, boardSize, aiCount, names, moves, away };
+  if (turnMsLeft !== null && !(isCount(turnMsLeft) && turnMsLeft <= TURN_MS)) return null;
+  return { gameId, you, boardSize, aiCount, names, moves, away, turnMsLeft };
 }
 
 function isRecord(data: unknown): data is Record<string, unknown> {

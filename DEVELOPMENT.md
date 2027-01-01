@@ -18,7 +18,8 @@ src/
 │   ├── controller.ts     # Runs a game: turns, when input counts, what is shown
 │   ├── session.ts        # Where moves come from: this device, the AI or the network
 │   ├── online.ts         # Entering rooms, starting games in them, leaving
-│   └── settings.ts       # Options and their defaults
+│   ├── turnClock.ts      # Countdown for one turn
+│   └── settings.ts       # Options, their defaults and the turn length
 ├── net/                  # Online play. No DOM
 │   ├── hostRoom.ts       # Host's side: seats, checking and passing on moves
 │   ├── guestRoom.ts      # Guest's side: following the host, reconnecting
@@ -39,6 +40,7 @@ src/
 │   ├── setupPanel.ts
 │   ├── onlinePanel.ts    # Online menu and room
 │   ├── choiceGroup.ts    # Row of buttons with one selected
+│   ├── toggle.ts         # On/off switch
 │   ├── hud.ts
 │   ├── gameOverPanel.ts
 │   ├── dom.ts            # Small DOM helpers
@@ -63,6 +65,9 @@ The controller knows the board, UI and audio only through the `BoardView`, `Game
 Starting or leaving a game aborts the previous one's `AbortSignal`. Anything still waiting on
 an animation or someone's move checks it afterwards and stops.
 
+The controller starts a `TurnClock` for each person's turn and plays the AI's choice if it runs
+out. The session decides how long the turn is. AI turns are not timed.
+
 ## Online Play
 
 The host's browser is the referee. Every guest connects to the host, not to each other.
@@ -71,7 +76,10 @@ The host's browser is the referee. Every guest connects to the host, not to each
 - A guest's own move shows at once and goes to the host, which checks it is legal and that
   guest's turn before passing it on. If it does not fit, the host sends that guest the whole
   game again.
-- AI moves are chosen by the host, because the AI breaks ties at random.
+- Each device times its own player and moves for them when time runs out. If the host hears
+  nothing for another 5 seconds (`LATE_MOVE_MS`), it moves for that guest and sends them the
+  game again. Everyone else's countdown is only for show.
+- AI players' moves are chosen by the host, because the AI breaks ties at random.
 - Both sides ping every 3 seconds. After about 15 seconds of silence a connection counts as
   lost, and the guest keeps trying to return for a minute.
 - A guest's seat is tied to a secret kept in their browser tab, so reloading and joining the
@@ -182,7 +190,6 @@ They do not cover layout, appearance or real WebRTC connections, so check these 
 ## Future Improvements
 
 See README.md for the full list of planned features:
-- Turn timers
 - Hint system
 - Power-ups
 - Levels and progression

@@ -33,7 +33,8 @@ const ui = new DomUI(app, settings, {
   },
   online: {
     onCreate: (name) => {
-      void online.create(name, { boardSize: DEFAULT_SETTINGS.boardSize, aiCount: 0 });
+      const { boardSize, turnTimer } = DEFAULT_SETTINGS;
+      void online.create(name, { boardSize, aiCount: 0, turnTimer });
     },
     onJoin: (code, name) => {
       // Keep the code in the address, so that reloading the page can return to the game.
@@ -54,6 +55,8 @@ attachBoardInput(canvasContainer, {
   onTap: (position) => controller.tapCell(position),
   onHover: (position) => controller.hoverCell(position),
 });
+
+document.addEventListener('visibilitychange', () => controller.setHidden(document.hidden));
 
 function leaveRoom() {
   online.leave();

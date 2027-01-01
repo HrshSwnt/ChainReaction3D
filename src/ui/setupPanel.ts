@@ -1,9 +1,10 @@
-import { AI_COUNTS, BOARD_SIZES, PLAYER_COUNTS } from '../app/settings';
+import { AI_COUNTS, BOARD_SIZES, PLAYER_COUNTS, TURN_SECONDS } from '../app/settings';
 import type { GameSettings } from '../app/settings';
 import { MAX_NAME_LENGTH } from '../game/names';
 import { PLAYER_COLORS } from '../theme';
 import { ChoiceGroup, formatBoardSize } from './choiceGroup';
 import { createElement, query } from './dom';
+import { createToggle } from './toggle';
 
 interface SetupPanelHandlers {
   onStart(settings: GameSettings): void;
@@ -13,7 +14,7 @@ interface SetupPanelHandlers {
 }
 
 type NumberSetting = 'boardSize' | 'playerCount' | 'aiCount';
-type ToggleSetting = 'amoledMode' | 'tapToConfirm' | 'soundEnabled';
+type ToggleSetting = 'amoledMode' | 'tapToConfirm' | 'turnTimer' | 'soundEnabled';
 
 /** The pre-game menu. */
 export class SetupPanel {
@@ -62,7 +63,8 @@ export class SetupPanel {
     query(this.element, '.name-list').append(...this.nameRows.map(({ row }) => row));
     query(this.element, '.toggles').append(
       this.createToggle('AMOLED Black Mode', 'amoledMode'),
-      this.createToggle('Tap to Confirm (Accessibility)', 'tapToConfirm'),
+      this.createToggle('Tap to Confirm', 'tapToConfirm', 'Accessibility'),
+      this.createToggle(`Turn Timer (${TURN_SECONDS}s)`, 'turnTimer'),
       this.createToggle('Sound Effects', 'soundEnabled'),
     );
     query(this.element, '.start-btn').addEventListener('click', () =>
@@ -110,20 +112,14 @@ export class SetupPanel {
     return { row, suffix: query(row, '.name-suffix') };
   }
 
-  private createToggle(label: string, setting: ToggleSetting): HTMLElement {
-    const row = createElement(`
-      <label class="toggle">
-        <span>${label}</span>
-        <input type="checkbox" role="switch" />
-      </label>
-    `);
-    const input = query<HTMLInputElement>(row, 'input');
-    input.checked = this.settings[setting];
-    input.addEventListener('change', () => {
-      this.settings[setting] = input.checked;
+  private createToggle(label: string, setting: ToggleSetting, note?: string): HTMLElement {
+    const onChange = (on: boolean) => {
+      this.settings[setting] = on;
       this.handlers.onChange(this.copySettings());
-    });
-    return row;
+    };
+    const { element, input } = createToggle(label, onChange, note);
+    input.checked = this.settings[setting];
+    return element;
   }
 
   private copySettings(): GameSettings {

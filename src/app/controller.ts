@@ -1,9 +1,11 @@
-import { createGame, isLegalMove, playMove, undo } from '../game/engine';
+import { chooseMove } from '../game/ai';
+import { createGame, getCurrentPlayer, isLegalMove, playMove, undo } from '../game/engine';
 import { displayName } from '../game/names';
 import type { Board, GameState, MoveResult, Position, Wave } from '../game/types';
-import { localSession } from './session';
+import { createLocalSession } from './session';
 import type { GameSession } from './session';
 import type { GameSettings } from './settings';
+import { TurnClock } from './turnClock';
 
 /** The 3D board. */
 export interface BoardView {
@@ -23,6 +25,8 @@ export interface HudStatus {
   online: boolean;
   you: number | null;
   away: ReadonlySet<number>;
+  /** When the current player's time runs out, or null if it is not limited. */
+  turnEndsAt: number | null;
 }
 
 /** The menus and heads-up display. */
@@ -44,11 +48,13 @@ export interface GameAudio {
 /** Runs a game: whose turn it is, when input is accepted, and what is shown. */
 export class GameController {
   private state: GameState | null = null;
-  private session: GameSession = localSession;
+  private session: GameSession = createLocalSession(false);
   /** True while a move is animating or someone else's move is awaited. */
   private busy = false;
   private waiting = false;
   private pendingCell: Position | null = null;
+  private readonly clock = new TurnClock(() => this.handleTimeUp());
+  private hidden = false;
   /** Aborted when a game starts or ends, so work from the old one can stop. */
   private game = new AbortController();
 
@@ -71,8 +77,9 @@ export class GameController {
   /** Starts a game shared on this device. */
   startGame(settings: GameSettings) {
     this.applySettings(settings);
-    const { playerCount, aiCount, boardSize, playerNames } = settings;
-    this.play(createGame(playerCount, aiCount, boardSize, playerNames), localSession);
+    const { playerCount, aiCount, boardSize, playerNames, turnTimer } = settings;
+    const state = createGame(playerCount, aiCount, boardSize, playerNames);
+    this.play(state, createLocalSession(turnTimer));
   }
 
   /** Shows a game, which may already be under way, and plays it from there. */
@@ -80,6 +87,7 @@ export class GameController {
     this.stop();
     this.state = state;
     this.session = session;
+    this.updatePaused();
     this.view.showBoard(state.board);
     this.ui.showGame();
     void this.takeTurns(state);
@@ -89,6 +97,7 @@ export class GameController {
   stop() {
     this.game.abort();
     this.game = new AbortController();
+    this.clock.stop();
     this.state = null;
     this.busy = false;
     this.waiting = false;
@@ -107,6 +116,14 @@ export class GameController {
     this.select(null);
     this.view.showBoard(this.state.board);
     this.ui.showGame();
+    this.startClock(this.state);
+    this.refreshHud();
+  }
+
+  /** Call when the page goes out of sight or comes back. */
+  setHidden(hidden: boolean) {
+    this.hidden = hidden;
+    this.updatePaused();
     this.refreshHud();
   }
 
@@ -135,7 +152,24 @@ export class GameController {
       online,
       you,
       away,
+      turnEndsAt: this.clock.endsAt,
     });
+  }
+
+  private startClock(state: GameState) {
+    this.clock.start(getCurrentPlayer(state).isAI ? null : this.session.startTurn(state));
+  }
+
+  /** Online, other people are waiting, so looking away does not stop the clock. */
+  private updatePaused() {
+    this.clock.setPaused(this.hidden && !this.session.online);
+  }
+
+  private handleTimeUp() {
+    // Someone on another device is timed there. Here, the clock is only for show.
+    if (!this.state || this.busy || !this.session.isLocalTurn(this.state)) return;
+    const move = chooseMove(this.state);
+    if (move) void this.takeTurns(this.state, move);
   }
 
   private canTap(position: Position): boolean {
@@ -159,6 +193,7 @@ export class GameController {
     let move = localMove ?? null;
     while (state.phase === 'playing') {
       if (!move) {
+        this.startClock(state);
         if (session.isLocalTurn(state)) break;
         this.waiting = true;
         this.refreshHud();
@@ -171,6 +206,7 @@ export class GameController {
       if (!result) throw new Error(`Illegal move by player ${state.currentPlayerId}`);
       move = null;
 
+      this.clock.stop();
       session.movePlayed(result);
       this.refreshHud();
       this.audio.playPlace();
