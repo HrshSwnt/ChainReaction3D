@@ -6,6 +6,7 @@ import type { GameState } from '../game/types';
 import type { RoomErrorReason } from '../net/connection';
 import { createElement } from './dom';
 import { GameOverPanel } from './gameOverPanel';
+import { HelpDialog } from './helpDialog';
 import { Hud } from './hud';
 import { OnlinePanel } from './onlinePanel';
 import type { OnlinePanelHandlers } from './onlinePanel';
@@ -37,6 +38,7 @@ export class DomUI implements GameUI, OnlineUI, TutorialUI {
   private readonly pause: PausePanel;
   private readonly gameOver: GameOverPanel;
   private readonly tutorial: TutorialPanel;
+  private readonly help: HelpDialog;
   private readonly notice = createElement(
     '<div class="connection-notice" role="status"><p>Connection lost. Reconnecting…</p></div>',
   );
@@ -46,10 +48,11 @@ export class DomUI implements GameUI, OnlineUI, TutorialUI {
     settings: GameSettings,
     handlers: UIHandlers,
   ) {
-    this.online = new OnlinePanel(handlers.online);
+    this.help = new HelpDialog(handlers.onLearn);
+    this.online = new OnlinePanel(handlers.online, () => this.help.open({ inRoom: true }));
     this.setup = new SetupPanel(settings, {
       onStart: handlers.onStart,
-      onLearn: handlers.onLearn,
+      onHelp: () => this.help.open({ inRoom: false }),
       onPlayOnline: ({ playerNames }) => this.openOnline(playerNames[0]),
       onChange: (changed) => {
         applyPageTheme(changed);
@@ -68,6 +71,7 @@ export class DomUI implements GameUI, OnlineUI, TutorialUI {
       this.hud.element,
       this.gameOver.element,
       this.tutorial.element,
+      this.help.element,
     );
     applyPageTheme(settings);
     this.setReconnecting(false);
@@ -124,6 +128,8 @@ export class DomUI implements GameUI, OnlineUI, TutorialUI {
     gameOver = false,
     tutorial = false,
   }) {
+    // A game can start while someone in a room is still reading.
+    if (hud || tutorial) this.help.close();
     this.setup.element.hidden = !setup;
     this.online.element.hidden = !online;
     this.hud.element.hidden = !hud;

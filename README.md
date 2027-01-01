@@ -8,6 +8,7 @@ A sleek 3D Chain Reaction board game built with Three.js and Vite.
 
 - 🎮 **3D Rendering** - Beautiful 3D balls with bloom/glow effects using Three.js
 - 🎓 **Tutorial** - Learn the rules in six short steps on a real board
+- ❓ **Help** - Explains what every option in the menu does
 - 🎨 **Multiple Board Sizes** - 5×5, 7×7, 9×9, and 11×11 grids
 - 👥 **Flexible Players** - 2-6 players with configurable AI opponents
 - 🌐 **Online Multiplayer** - Share a room code or link and play from your own devices
@@ -41,7 +42,7 @@ npm run check
 
 ## Game Rules
 
-Choose **How to Play** in the menu to learn these by playing.
+Choose **Help** and then **Learn to Play** in the menu to learn these by playing.
 
 1. Players take turns placing a ball on an empty cell or one they already own
 2. A cell explodes when it holds as many balls as it has neighbours: 2 in a corner, 3 on an edge, 4 elsewhere
@@ -107,6 +108,13 @@ This project is configured for GitHub Pages deployment via GitHub Actions. Push 
 - [ ] A set of light and dark themes that can be switched at any time, even during a game
 - [ ] Main menu with a simulated game playing behind it, blurred and in the distance
 - [ ] Endless chain reactions that keep going behind the result when a winning board can never settle
+
+### 3D and shaped boards
+
+- [ ] Grid drawn in 3D, with the balls sitting inside cubes
+- [ ] Panning and rotating the view
+- [ ] Boards that are not square, such as an L shape or a hollow 7×7 without its middle 3×3
+- [ ] Boards that bend around an edge, once the grid is 3D
 
 ### Later
 

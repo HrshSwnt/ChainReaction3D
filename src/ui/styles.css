@@ -346,10 +346,68 @@ button:focus-visible,
   text-decoration: underline;
 }
 
-.setup-header {
+.menu-header {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
+}
+
+.help-dialog {
+  width: min(100% - 24px, 480px);
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  color: var(--text-primary);
+}
+
+.help-content {
+  padding: 0 24px 20px;
+}
+
+/* Stays in reach while the explanations scroll. */
+.help-content .menu-header {
+  position: sticky;
+  top: 0;
+  padding: 16px 0 8px;
+  background: var(--bg-secondary);
+}
+
+.help-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.7);
+}
+
+.help-dialog .learn-btn {
+  width: 100%;
+  margin-top: 4px;
+  padding: 10px;
+  font-size: 1rem;
+}
+
+.help-dialog dl {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+  font-size: 0.9rem;
+  line-height: 1.35;
+}
+
+.help-dialog dt {
+  font-weight: 600;
+}
+
+.help-dialog dd {
+  color: var(--text-secondary);
+}
+
+.help-dialog ul {
+  padding-left: 18px;
+}
+
+.help-dialog b {
+  color: var(--text-primary);
+  font-weight: 600;
 }
 
 .menu-actions {
@@ -854,7 +912,7 @@ button:focus-visible,
     max-width: none;
   }
 
-  .setup-header,
+  .menu-header,
   .subtitle,
   .menu-actions {
     grid-column: 1 / -1;
@@ -883,7 +941,7 @@ button:focus-visible,
     font-size: 1.5rem;
   }
 
-  /* Small enough to share one line with the tutorial button. */
+  /* Small enough to share one line with the help button. */
   .setup-content h1 {
     font-size: min(1.5rem, 5.2vw);
     white-space: nowrap;

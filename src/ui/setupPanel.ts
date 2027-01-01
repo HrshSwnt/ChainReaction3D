@@ -10,7 +10,7 @@ import { createToggle } from './toggle';
 interface SetupPanelHandlers {
   onStart(settings: GameSettings): void;
   onPlayOnline(settings: GameSettings): void;
-  onLearn(): void;
+  onHelp(): void;
   /** Called on every change, so preferences can be previewed immediately. */
   onChange(settings: GameSettings): void;
 }
@@ -40,9 +40,9 @@ export class SetupPanel {
     this.element = createElement(`
       <div class="menu-panel">
         <div class="menu-content setup-content">
-          <div class="setup-header">
+          <div class="menu-header">
             <h1>Chain Reaction 3D</h1>
-            <button type="button" class="link-btn learn-btn">How to Play</button>
+            <button type="button" class="link-btn help-btn">Help</button>
           </div>
           <p class="subtitle">A sleek 3D board game</p>
           <div class="choices"></div>
@@ -83,7 +83,7 @@ export class SetupPanel {
     query(this.element, '.online-btn').addEventListener('click', () =>
       this.handlers.onPlayOnline(this.copySettings()),
     );
-    query(this.element, '.learn-btn').addEventListener('click', handlers.onLearn);
+    query(this.element, '.help-btn').addEventListener('click', handlers.onHelp);
     this.render();
   }
 

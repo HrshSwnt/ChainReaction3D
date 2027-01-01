@@ -40,6 +40,7 @@ export class OnlinePanel {
   private readonly nameInput: HTMLInputElement;
   private readonly codeInput: HTMLInputElement;
   private readonly status: HTMLElement;
+  private readonly helpButton: HTMLButtonElement;
   private readonly copyButton: HTMLButtonElement;
   private readonly startButton: HTMLButtonElement;
   private readonly boardSize: ChoiceGroup;
@@ -48,11 +49,17 @@ export class OnlinePanel {
   private room: RoomView | null = null;
   private connecting = false;
 
-  constructor(private readonly handlers: OnlinePanelHandlers) {
+  constructor(
+    private readonly handlers: OnlinePanelHandlers,
+    onHelp: () => void,
+  ) {
     this.element = createElement(`
       <div class="menu-panel">
         <div class="menu-content">
-          <h1>Play Online</h1>
+          <div class="menu-header">
+            <h1>Play Online</h1>
+            <button type="button" class="link-btn help-btn">Help</button>
+          </div>
           <div class="online-entry">
             <label class="setting-group field">
               <span class="setting-label">Your Name</span>
@@ -96,6 +103,7 @@ export class OnlinePanel {
     this.roomView = query(this.element, '.online-room');
     this.nameInput = query<HTMLInputElement>(this.element, '.online-name');
     this.codeInput = query<HTMLInputElement>(this.element, '.room-code-input');
+    this.helpButton = query<HTMLButtonElement>(this.element, '.help-btn');
     this.status = query(this.element, '.online-status');
     this.copyButton = query<HTMLButtonElement>(this.element, '.copy-btn');
     this.startButton = query<HTMLButtonElement>(this.element, '.start-btn');
@@ -115,6 +123,7 @@ export class OnlinePanel {
       this.timer.element,
     );
 
+    this.helpButton.addEventListener('click', onHelp);
     query(this.element, '.join-form').addEventListener('submit', (event) => {
       event.preventDefault();
       this.join();
@@ -143,6 +152,7 @@ export class OnlinePanel {
     this.connecting = connecting;
     this.entry.hidden = false;
     this.roomView.hidden = true;
+    this.helpButton.hidden = true;
     for (const control of this.entry.querySelectorAll<HTMLButtonElement | HTMLInputElement>(
       'input, button:not(.back-btn)',
     )) {
@@ -157,6 +167,7 @@ export class OnlinePanel {
     this.connecting = false;
     this.entry.hidden = true;
     this.roomView.hidden = false;
+    this.helpButton.hidden = false;
     const { lobby, isHost, code, canStart } = room;
 
     query(this.roomView, '.room-code').textContent = code;

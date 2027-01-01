@@ -46,6 +46,7 @@ src/
 │   ├── onlinePanel.ts    # Online menu and room
 │   ├── choiceGroup.ts    # Row of buttons with one selected
 │   ├── toggle.ts         # On/off switch
+│   ├── helpDialog.ts     # What each option does
 │   ├── timerSetting.ts   # Turn length and time-out choices
 │   ├── hud.ts
 │   ├── pausePanel.ts     # Covers the board during a pause
