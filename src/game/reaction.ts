@@ -90,7 +90,7 @@ function explode(
   }));
   const touched = new Map<number, Position>();
   const touch = (p: Position) => touched.set(p.y * board.size + p.x, p);
-  let captured = false;
+  let captured = 0;
   const destroyed: Position[] = [];
   const isShielded = ({ x, y }: Position) =>
     shields.some((shield) => shield.playerId !== playerId && shield.x === x && shield.y === y);
@@ -116,7 +116,7 @@ function explode(
       destroyed.push(target);
       continue;
     }
-    if (cell.owner !== null && cell.owner !== playerId) captured = true;
+    if (cell.owner !== null && cell.owner !== playerId) captured++;
     cell.owner = playerId;
     cell.count++;
     touch(target);

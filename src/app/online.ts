@@ -16,6 +16,8 @@ export interface RoomView {
   lobby: Lobby;
   isHost: boolean;
   canStart: boolean;
+  /** When the next game of a series starts, or null if nothing is counting down to that. */
+  nextGameAt: number | null;
 }
 
 /** The online menus. */
@@ -23,6 +25,8 @@ export interface OnlineUI {
   /** Asks for a name and a room. `error` explains why the last room ended or failed. */
   showEntry(options: { connecting: boolean; error: RoomErrorReason | null }): void;
   showRoom(room: RoomView): void;
+  /** Something in the room changed during a game, or while its result is on screen. */
+  updateRoom(room: RoomView): void;
   /** Mentions something in passing. */
   showNotice(text: string): void;
   /** Blocks the board while the connection is being restored. */
@@ -31,7 +35,7 @@ export interface OnlineUI {
 
 type Room =
   | { kind: 'host'; code: string; room: HostRoom }
-  | { kind: 'guest'; code: string; lobby: Lobby };
+  | { kind: 'guest'; code: string; room: GuestRoom; lobby: Lobby; receivedAt: number };
 
 /** Runs online play: getting into a room, starting games in it, and leaving. */
 export class OnlinePlay {
@@ -91,7 +95,7 @@ export class OnlinePlay {
         const [host] = lobby.players;
         if (hostName !== null && hostName !== host) this.ui.showNotice(`${host} is the host now.`);
         hostName = host;
-        this.room = { kind: 'guest', code, lobby };
+        this.room = { kind: 'guest', code, room, lobby, receivedAt: Date.now() };
         this.refreshRoom();
       }),
       onGame: ifCurrent((state, session) => {
@@ -101,6 +105,7 @@ export class OnlinePlay {
       }),
       onStatus: ifCurrent(() => this.controller.sessionChanged()),
       onEmote: ifCurrent((playerId, emote) => this.controller.receiveEmote(playerId, emote)),
+      onScoreCleared: ifCurrent(() => this.ui.showNotice(`${hostName} cleared the score.`)),
       takeOver: async (inheritance) => attempt === this.attempt && this.takeOver(code, inheritance),
       onReconnecting: ifCurrent(() => this.ui.setReconnecting(true)),
       onReconnected: ifCurrent((gameOver) => {
@@ -147,8 +152,29 @@ export class OnlinePlay {
     this.controller.play(state, session);
   }
 
+  /** Skips the rest of the break once everyone has done this. */
+  setReady() {
+    this.room?.room.setReady();
+  }
+
+  /** Goes back to the room to change something before a series goes on. */
+  hold() {
+    if (this.room?.kind !== 'host') return;
+    this.room.room.hold();
+    this.returnToRoom();
+  }
+
+  endSeries() {
+    if (this.room?.kind === 'host') this.room.room.endSeries();
+  }
+
+  clearScore() {
+    if (this.room?.kind === 'host') this.room.room.clearScore();
+  }
+
   /** Goes from a finished game back to the room, ready for another. */
   returnToRoom() {
+    if (this.room?.kind === 'guest') this.setReady();
     this.controller.stop();
     this.inGame = false;
     this.refreshRoom();
@@ -164,6 +190,7 @@ export class OnlinePlay {
     onLobby: () => this.refreshRoom(),
     onStatus: () => this.controller.sessionChanged(),
     onEmote: (playerId: number, emote: Emote) => this.controller.receiveEmote(playerId, emote),
+    onNextGame: () => this.start(),
   };
 
   private becomeHost(code: string, room: HostRoom, listener: { close(): void }) {
@@ -260,14 +287,19 @@ export class OnlinePlay {
   }
 
   private refreshRoom() {
-    if (this.inGame || !this.room) return;
+    if (!this.room) return;
     const { room: current } = this;
-    const lobby = current.kind === 'host' ? current.room.lobby : current.lobby;
-    this.ui.showRoom({
+    const isHost = current.kind === 'host';
+    const lobby = isHost ? current.room.lobby : current.lobby;
+    const msLeft = lobby.break?.msLeft ?? null;
+    const view = {
       code: current.code,
       lobby,
-      isHost: current.kind === 'host',
-      canStart: current.kind === 'host' && current.room.canStart,
-    });
+      isHost,
+      canStart: isHost && current.room.canStart,
+      nextGameAt: msLeft === null ? null : msLeft + (isHost ? Date.now() : current.receivedAt),
+    };
+    if (this.inGame) this.ui.updateRoom(view);
+    else this.ui.showRoom(view);
   }
 }

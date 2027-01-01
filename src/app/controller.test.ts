@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EMOTE_COOLDOWN_MS } from '../game/emotes';
 import { createGame } from '../game/engine';
 import { parseBoard } from '../game/notation';
+import { seededRandom } from '../game/testing';
 import type { GameState, PartyState, PowerUp } from '../game/types';
 import { AI_EMOTE_DELAY_MS, AI_EMOTE_GAP_MS, GameController } from './controller';
 import type { BoardView, GameAudio, GameUI, HudStatus } from './controller';
@@ -621,9 +622,12 @@ describe('Party mode', () => {
   });
 
   it('plays a whole game between AI players, power-ups included', async () => {
-    const { view, ui, start } = setup();
+    const { view, ui, start } = setup(seededRandom(2));
+    // Now and then, a short game has no power-ups at all.
+    vi.spyOn(Math, 'random').mockImplementation(seededRandom(2));
     start({ playerCount: 3, aiCount: 3, mode: 'party' });
     await vi.runAllTimersAsync();
+    vi.restoreAllMocks();
     expect(ui.showGameOver).toHaveBeenCalledOnce();
     expect(view.animatePowerUp).toHaveBeenCalled();
     expect(ui.showPowerUp).toHaveBeenCalledTimes(view.animatePowerUp.mock.calls.length);

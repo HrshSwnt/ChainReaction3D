@@ -13,6 +13,8 @@ interface Explanation {
   choices?: [name: string, text: string][];
   /** Only in the menu for games on one device. */
   isLocal?: boolean;
+  /** Only in online rooms. */
+  isOnline?: boolean;
 }
 
 const OPTIONS: readonly Explanation[] = [
@@ -82,6 +84,16 @@ const OPTIONS: readonly Explanation[] = [
     ],
   },
   {
+    name: 'Score',
+    text: 'You get a point for each player who is out before you, so a win earns the most. The host can have only wins count. Everyone takes turns to go first.',
+    isOnline: true,
+  },
+  {
+    name: 'Series',
+    text: 'Plays several games back to back, with a short break to look at the score. Whoever gets the most points wins a 🏆, and there are awards for the longest chain reaction, the most captures and the best comeback. The room score carries on.',
+    isOnline: true,
+  },
+  {
     name: 'View',
     text: 'During a game, drag the board to turn it. Pinch or scroll to zoom in, then move around with two fingers or the right mouse button. Tap 🧭 to go back.',
   },
@@ -138,6 +150,9 @@ export class HelpDialog {
     this.element
       .querySelectorAll<HTMLElement>('.local-option')
       .forEach((option) => (option.hidden = inRoom));
+    this.element
+      .querySelectorAll<HTMLElement>('.online-option')
+      .forEach((option) => (option.hidden = !inRoom));
     this.element.showModal();
     this.element.scrollTop = 0;
   }
@@ -147,10 +162,10 @@ export class HelpDialog {
   }
 }
 
-function createExplanation({ name, text, choices, isLocal }: Explanation): HTMLElement {
+function createExplanation({ name, text, choices, isLocal, isOnline }: Explanation): HTMLElement {
   const list = choices?.map(([choice, effect]) => `<li><b>${choice}:</b> ${effect}</li>`).join('');
   return createElement(`
-    <div class="${isLocal ? 'local-option' : ''}">
+    <div class="${isLocal ? 'local-option' : isOnline ? 'online-option' : ''}">
       <dt>${name}</dt>
       <dd>${text}${list ? `<ul>${list}</ul>` : ''}</dd>
     </div>

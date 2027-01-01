@@ -32,7 +32,7 @@ export const MAX_PLAYERS = 6;
 /**
  * Humans take the first seats and AI players the last ones. Seats without an
  * entry in `names` are called "Player 1", "Player 2" and so on. With `party`, it is a Party
- * game. Those have no zones or special cells unless asked for.
+ * game. Those have no zones or special cells unless asked for. `firstId` has the first turn.
  */
 export function createGame(
   playerCount: number,
@@ -41,6 +41,7 @@ export function createGame(
   names: readonly string[] = [],
   boardShape: BoardShape = 'square',
   party: (Pick<PartyOptions, 'seed'> & Partial<PartyOptions>) | null = null,
+  firstId = 0,
 ): GameState {
   if (playerCount < MIN_PLAYERS || playerCount > MAX_PLAYERS) {
     throw new RangeError(`Player count must be ${MIN_PLAYERS}-${MAX_PLAYERS}, got ${playerCount}`);
@@ -58,8 +59,8 @@ export function createGame(
   return {
     board: createBoard(boardSize, boardShape),
     players,
-    currentPlayerId: 0,
-    moverId: 0,
+    currentPlayerId: firstId,
+    moverId: firstId,
     phase: 'playing',
     moves: [],
     actions: [],
@@ -257,11 +258,12 @@ export function undo(state: GameState): GameState {
   if (index < 0) return state;
 
   const { party, players } = state;
+  const firstId = state.actions[0].moverId;
   const start: GameState = {
     ...state,
     board: clearBoard(state.board),
-    currentPlayerId: 0,
-    moverId: 0,
+    currentPlayerId: firstId,
+    moverId: firstId,
     phase: 'playing',
     moves: [],
     actions: [],

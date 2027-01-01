@@ -27,14 +27,14 @@ describe('placeAndReact', () => {
     const board = parseBoard('.. .. ..', '.. a3 ..', '.. .. b1');
     const waves = placeAndReact(board, { x: 1, y: 1 }, 0);
     expect(waves).toHaveLength(1);
-    expect(waves[0].captured).toBe(false);
+    expect(waves[0].captured).toBe(0);
     expect(formatBoard(board)).toEqual(['.. a1 ..', 'a1 .. a1', '.. a1 b1']);
   });
 
   it('captures a neighbour, keeping its balls and adding one', () => {
     const board = parseBoard('a1 b1 ..', '.. .. ..', '.. .. b1');
     const waves = placeAndReact(board, { x: 0, y: 0 }, 0);
-    expect(waves[0].captured).toBe(true);
+    expect(waves[0].captured).toBe(1);
     expect(formatBoard(board)).toEqual(['.. a2 ..', 'a1 .. ..', '.. .. b1']);
   });
 

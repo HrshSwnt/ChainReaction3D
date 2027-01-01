@@ -82,7 +82,8 @@ const ui = new DomUI(app, settings, {
       // The choices that are likely to be meant for the room as well.
       const { mode, hidePowerUps, zones, hasSpecialCells, difficulty } = settings;
       const chosen = { mode, hidePowerUps, zones, hasSpecialCells, difficulty };
-      const options = pickOptions({ ...DEFAULT_SETTINGS, ...chosen });
+      const series = { gameCount: 1, scoring: 'points' as const };
+      const options = pickOptions({ ...DEFAULT_SETTINGS, ...chosen, ...series });
       void online.create(name, options).then(() => {
         if (online.roomCode) rememberRoom(online.roomCode);
       });
@@ -95,6 +96,10 @@ const ui = new DomUI(app, settings, {
     onCoHost: (index) => online.setCoHost(index),
     onHandOver: (index) => online.handOver(index),
     onStart: () => online.start(),
+    onReady: () => online.setReady(),
+    onHold: () => online.hold(),
+    onEndSeries: () => online.endSeries(),
+    onClearScore: () => online.clearScore(),
     onLeave: () => leaveRoom(),
     onBack: () => ui.showSetup(),
   },

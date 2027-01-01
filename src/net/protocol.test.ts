@@ -8,6 +8,7 @@ const game = {
   gameId: 1,
   sync: 2,
   seed: null,
+  first: 0,
   you: 1,
   mode: 'classic' as const,
   hidePowerUps: false,
@@ -19,6 +20,8 @@ const game = {
   difficulty: 'hard' as const,
   turnSeconds: 30,
   timeUp: 'next' as const,
+  gameCount: 3,
+  scoring: 'wins' as const,
   names: ['A', 'B', 'C'],
   actions: [0, 1, 'handOver' as const, 2],
   away: [],
@@ -44,6 +47,10 @@ describe('room codes', () => {
     expect(parseRoomCode(text)).toBeNull();
   });
 });
+
+const tally = { points: 2, wins: 1 };
+const feats = { chain: 9, captures: 20, comeback: null };
+const score = { name: 'Hana', isAI: false, game: null, series: tally, room: tally, trophies: 1, feats };
 
 describe('messages from a host', () => {
   it('accepts a valid game and replays it', () => {
@@ -73,6 +80,10 @@ describe('messages from a host', () => {
     { aiCount: 9 },
     { difficulty: 'impossible' },
     { difficulty: undefined },
+    { first: 3 },
+    { first: undefined },
+    { gameCount: 4 },
+    { scoring: 'captures' },
     { actions: [0.5] },
     { actions: ['win'] },
     { actions: 'none' },
@@ -93,12 +104,14 @@ describe('messages from a host', () => {
   it('accepts only a complete succession', () => {
     const succession = {
       members: [
-        { name: 'Hana', token: 'a' },
-        { name: 'Ada', token: 'b' },
+        { name: 'Hana', token: 'a', hasLeft: false },
+        { name: 'Ada', token: 'b', hasLeft: true },
       ],
       seats: [0, 1],
       pausesUsed: [0, 2, 0],
       lastGameId: 4,
+      scores: [{ ...score, owner: 'a', lastStart: 4 }],
+      series: null,
     };
     const parse = (change: object) =>
       parseHostMessage({ type: 'succession', succession: { ...succession, ...change } });
@@ -106,8 +119,13 @@ describe('messages from a host', () => {
     expect(parse({ seats: null })).not.toBeNull();
     expect(parseHostMessage({ type: 'succession', succession: null })).not.toBeNull();
     for (const change of [
-      { members: [{ name: 'Hana' }] },
-      { members: [{ name: 'Hana', token: '' }] },
+      { members: [{ name: 'Hana', hasLeft: false }] },
+      { members: [{ name: 'Hana', token: '', hasLeft: false }] },
+      { members: [{ name: 'Hana', token: 'a' }] },
+      { scores: [{ ...score, lastStart: 4 }] },
+      { scores: [{ ...score, owner: 1, lastStart: 4 }] }, // Only AI players are numbered
+      { scores: [{ ...score, owner: 'a' }] },
+      { series: undefined },
       { members: 'Hana' },
       { seats: [0, 2] },
       { pausesUsed: [-1] },
@@ -123,8 +141,12 @@ describe('messages from a host', () => {
     const lobby = {
       ...{ mode: 'party', hidePowerUps: true, zones: 'clear', hasSpecialCells: true },
       ...{ boardSize: 5, boardShape: 'ring', aiCount: 1, difficulty: 'easy', turnSeconds: 0, timeUp: 'ai' },
+      ...{ gameCount: 5, scoring: 'points' },
       ...{ inGame: false, coHost: null },
       ...{ players: ['Hana'], you: 0, aiNames: ['Joe'] },
+      scores: [{ ...score, seat: 0 }, { ...score, isAI: true, game: tally, seat: null }],
+      series: { length: 5, played: 2 },
+      break: { msLeft: 4000, ready: [0] },
     };
     const parse = (change: object) =>
       parseHostMessage({ type: 'lobby', lobby: { ...lobby, ...change } });
@@ -138,6 +160,28 @@ describe('messages from a host', () => {
     expect(parse({ hidePowerUps: undefined })).toBeNull();
     expect(parse({ zones: true })).toBeNull();
     expect(parse({ hasSpecialCells: undefined })).toBeNull();
+
+    expect(parse({ series: null, break: null, scores: [] })).not.toBeNull();
+    expect(parse({ break: { msLeft: null, ready: [] } })).not.toBeNull();
+    for (const change of [
+      { series: { length: 4, played: 0 } },
+      { series: { length: 5, played: 6 } },
+      { series: undefined },
+      { break: { msLeft: 1e6, ready: [] } },
+      { break: { msLeft: 0, ready: [1] } },
+      { break: undefined },
+      { scores: undefined },
+      { scores: [{ ...score, seat: 2 }] },
+      { scores: [{ ...score, seat: 0, feats: undefined }] },
+      { scores: [{ ...score, seat: 0, feats: { ...feats, chain: 'long' } }] },
+      { scores: [{ ...score, seat: 0, feats: { ...feats, comeback: 100 } }] },
+      { scores: [score] },
+      { scores: [{ ...score, seat: 0, room: { points: -1, wins: 0 } }] },
+      { scores: [{ ...score, seat: 0, name: 'a name that is far too long' }] },
+      { scores: Array(21).fill({ ...score, seat: 0 }) },
+    ]) {
+      expect(parse(change)).toBeNull();
+    }
   });
 
   it('accepts only known emotes', () => {

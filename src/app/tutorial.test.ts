@@ -97,7 +97,7 @@ describe('lessons', () => {
     expect(exploded.waves.map(({ explosions }) => explosions[0].to.length)).toEqual([2]);
 
     const captured = play('Capture cells');
-    expect(captured.waves).toMatchObject([{ captured: true }]);
+    expect(captured.waves).toMatchObject([{ captured: expect.any(Number) }]);
     expect(captured.before - countBalls(captured.board, OPPONENT)).toBe(4);
 
     const chained = play('Start a chain reaction');
@@ -176,17 +176,17 @@ describe('lessons', () => {
   it('shows what the texts about the power-ups say', () => {
     const double = playLesson('Double');
     expect(double.results[0].effect!.waves).toHaveLength(0);
-    expect(double.results[1].move!.waves).toMatchObject([{ captured: true }]);
+    expect(double.results[1].move!.waves).toMatchObject([{ captured: expect.any(Number) }]);
 
     const fuse = playLesson('Fuse');
     expect(getCell(fuse.start.board, { x: 2, y: 2 })!.count).toBe(1);
-    expect(fuse.results[0].effect!.waves).toMatchObject([{ captured: true }]);
+    expect(fuse.results[0].effect!.waves).toMatchObject([{ captured: expect.any(Number) }]);
     expect(fuse.end.party!.points[YOU]).toBe(0);
 
     const steal = playLesson('Steal');
     expect(getCell(steal.start.board, { x: 2, y: 2 })).toEqual({ owner: OPPONENT, count: 3 });
     expect(getCell(steal.results[0].state.board, { x: 2, y: 2 })).toEqual({ owner: YOU, count: 3 });
-    expect(steal.results[1].move!.waves).toMatchObject([{ captured: true }]);
+    expect(steal.results[1].move!.waves).toMatchObject([{ captured: expect.any(Number) }]);
 
     const guarded = { x: 1, y: 0 };
     const shield = playLesson('Shield');

@@ -21,6 +21,8 @@ src/
 │   ├── ai.ts             # The best move for right now, and what boards are worth
 │   ├── search.ts         # The best move when looking ahead
 │   ├── difficulty.ts     # How well each level of AI plays
+│   ├── score.ts          # Points for a finished game, and who is ahead
+│   ├── awards.ts         # What stood out in a series, and who gets an award for it
 │   ├── timeUp.ts         # What happens when time runs out
 │   ├── emotes.ts         # The messages and emoji that can be sent
 │   ├── aiEmotes.ts       # What AI players say, and when
@@ -42,6 +44,7 @@ src/
 ├── net/                  # Online play. No DOM
 │   ├── hostRoom.ts       # Host's side: seats, checking and passing on moves
 │   ├── guestRoom.ts      # Guest's side: following the host, reconnecting
+│   ├── scoreKeeper.ts    # Everyone's points in a room, and whose turn it is to go first
 │   ├── protocol.ts       # Messages, and checks on incoming ones
 │   ├── connection.ts     # Connection interfaces and keep-alive pings
 │   ├── peerTransport.ts  # The real connections, using PeerJS
@@ -66,6 +69,10 @@ src/
 │   ├── domUI.ts          # Which panel is visible
 │   ├── setupPanel.ts
 │   ├── onlinePanel.ts    # Online menu and room
+│   ├── standings.ts      # Table of points
+│   ├── awardList.ts      # Awards at the end of a series
+│   ├── seriesSetting.ts  # Number of games, and what counts
+│   ├── confirmDialog.ts  # Asks before something that cannot be taken back
 │   ├── modeSetting.ts    # Classic or Party, with what can be set for Party
 │   ├── boardSetting.ts   # Board size and shape choices
 │   ├── aiSetting.ts      # Number of AI players and their difficulty
@@ -137,14 +144,25 @@ The host's browser is the referee. Every guest connects to the host, not to each
   still counts.
 - Emotes go through the host as well, which speaks for the AI players and drops emotes that
   come too fast. Only ids from `emotes.ts` are accepted, so nobody can send text of their own.
+- `ScoreKeeper` adds up finished games by replaying them (`scoreGame`). A score belongs to the
+  person's secret or the AI player's position, so it survives leaving, renaming and a new host.
+  Guests are sent scores without the secrets.
+- Both points and wins are always counted, so changing what counts needs no recalculation.
+- What could earn an award (`findFeats`) is found in the same way, and kept with the score for as
+  long as the series lasts. Each device works out who gets the awards from that.
+- After a game in a series, the host's device counts down from the moment it has shown the last
+  move (`gameEnded`), then starts the next game itself. During a series, someone who loses their
+  connection keeps their seat until they leave, and the AI plays for them.
+- Anyone in `guests` but not in the running game's `seats` joined after it began. They only get
+  the lobby. If nobody else is left when the host goes, they become the host of an open room.
 - Both sides ping every 3 seconds. After about 15 seconds of silence a connection counts as
   lost, and the guest keeps trying to return for two minutes.
 - A guest's seat is tied to a secret kept in their browser tab, so reloading and joining the
   same room again returns them to it. They are sent everything so far and replay it.
 - The host keeps one guest ready to take over: the co-host, or else whoever joined first. Besides
-  what every guest knows, that guest gets a `Succession`, which says who has which seat and secret.
-  They become the host by claiming the room code from the PeerJS server. Only one device can hold
-  a code, so everyone else simply reconnects to the same one and ends up with the same host.
+  what every guest knows, that guest gets a `Succession`, which says who has which seat, secret and
+  score. They become the host by claiming the room code from the PeerJS server. Only one device can
+  hold a code, so everyone else simply reconnects to the same one and ends up with the same host.
 - A host who finds their code taken, after being cut off for a while, joins the new host's room.
 - If the host and the next in line vanish together, the room is lost.
 - `GameSession` hides all this from the controller, which only asks for the next move.
@@ -368,6 +386,7 @@ They do not cover layout, appearance or real WebRTC connections, so check these 
 - [ ] Two devices on different networks can play an online game, in Classic and in Party mode
 - [ ] The setup menu fits without scrolling on desktop and upright phones, with 6 players
 - [ ] The HUD does not cover the board, in wide, square and tall windows and on phones held sideways
+- [ ] A room of six with scores, and the standings between games, on a small phone both ways up
 - [ ] Every theme, on the board and in the menus
 - [ ] Switching the 2D grid on and off during a game
 - [ ] Crates, shields and every power-up, on a flat board, the 2D grid and a bent board

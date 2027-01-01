@@ -3,6 +3,7 @@ import type { Emote } from '../game/emotes';
 import { getCurrentPlayer, getMover } from '../game/engine';
 import type { GameState, Player, PowerUp, ZoneKind } from '../game/types';
 import { getRoundsClosed } from '../game/zones';
+import type { Lobby } from '../net/protocol';
 import { playerColor } from '../theme';
 import { Countdown } from './countdown';
 import { createElement, query } from './dom';
@@ -55,6 +56,8 @@ export class Hud {
   private readonly players = new PlayerList();
   private readonly powerTray: PowerTray;
   private online = false;
+  /** Which game of a series this is, if it is one. */
+  private gameNumber = '';
   /** Runs out if leaving is not confirmed. */
   private confirmTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -114,7 +117,6 @@ export class Hud {
     const mover = getMover(state);
     this.currentPlayer.style.setProperty('--player-color', playerColor(mover.id));
     setPlayerLabel(this.currentName, mover.name, playerSuffix(mover, status));
-    this.showNote(state);
     // Someone who has gone is played by the AI, so their time does not matter.
     const countTo = away.has(mover.id) ? null : turnEndsAt;
     this.timeLeft.hidden = countTo === null;
@@ -127,9 +129,16 @@ export class Hud {
     this.undoButton.hidden = online;
     this.undoButton.disabled = !canUndo;
     if (this.online !== online || !this.quitButton.textContent) this.resetQuit(online);
+    this.showNote(state);
 
     this.players.update(state, status);
     this.powerTray.update(state, status);
+  }
+
+  setSeries({ series, inGame }: Lobby) {
+    // The game is over as soon as the last move is made, but that is still being shown.
+    if (!inGame) return;
+    this.gameNumber = series ? `Game ${series.played + 1} of ${series.length}` : '';
   }
 
   showPowerUp(playerId: number, powerUp: PowerUp) {
@@ -152,7 +161,7 @@ export class Hud {
     if (state.moverId !== current.id) this.setPlayerNote('Moving for ', current);
     else if (missed !== undefined) this.setPlayerNote('🚫 [No move for ]', state.players[missed]);
     else if (last?.action === 'skip') this.setPlayerNote('Skipped ', state.players[last.moverId]);
-    else this.setNote(describeZone(state));
+    else this.setNote(describeZone(state) || (this.online ? this.gameNumber : ''));
   }
 
   private setPlayerNote(text: string, { id, name: playerName }: Player) {

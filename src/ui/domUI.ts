@@ -8,9 +8,11 @@ import type { GameState, PowerUp } from '../game/types';
 import type { RoomErrorReason } from '../net/connection';
 import { THEMES } from '../theme';
 import type { ThemeId } from '../theme';
+import { ConfirmDialog } from './confirmDialog';
 import { createElement } from './dom';
 import { EmotePicker } from './emotePicker';
 import { GameOverPanel } from './gameOverPanel';
+import type { GameOverHandlers } from './gameOverPanel';
 import { HelpDialog } from './helpDialog';
 import { Hud } from './hud';
 import { OnlinePanel } from './onlinePanel';
@@ -19,6 +21,7 @@ import { applyPageTheme } from './pageTheme';
 import { PausePanel } from './pausePanel';
 import type { PowerTrayHandlers } from './powerTray';
 import { SetupPanel } from './setupPanel';
+import { isSeriesOn } from './standings';
 import { ThemePicker } from './themePicker';
 import { Toast } from './toast';
 import { TutorialPanel } from './tutorialPanel';
@@ -45,7 +48,7 @@ interface UIHandlers extends PowerTrayHandlers {
   onContinue(): void;
   onLearn(course: Course): void;
   tutorial: TutorialPanelHandlers;
-  online: OnlinePanelHandlers;
+  online: OnlinePanelHandlers & Pick<GameOverHandlers, 'onReady' | 'onHold'>;
 }
 
 /** Owns the HTML panels and decides which of them are visible. */
@@ -59,7 +62,9 @@ export class DomUI implements GameUI, OnlineUI, TutorialUI {
   private readonly help: HelpDialog;
   private readonly emotes: EmotePicker;
   private readonly themes: ThemePicker;
+  private readonly confirm = new ConfirmDialog();
   private readonly toast = new Toast();
+  private room: RoomView | null = null;
   private readonly resetView = createElement(
     '<button type="button" class="hud-btn reset-view-btn" title="Reset view" aria-label="Reset view" hidden>🧭</button>',
   );
@@ -75,8 +80,14 @@ export class DomUI implements GameUI, OnlineUI, TutorialUI {
     this.help = new HelpDialog(handlers.onLearn);
     this.themes = new ThemePicker(handlers.onTheme, handlers.onFlat);
     const onOpenThemes = () => this.themes.open();
+    // Neither can be taken back, so these ask first.
+    const online = {
+      ...handlers.online,
+      onEndSeries: () => this.confirmEndSeries(),
+      onClearScore: () => this.confirmClearScore(),
+    };
     this.online = new OnlinePanel(
-      handlers.online,
+      online,
       () => this.help.open({ inRoom: true }),
       onOpenThemes,
     );
@@ -91,7 +102,7 @@ export class DomUI implements GameUI, OnlineUI, TutorialUI {
     this.emotes = new EmotePicker(handlers);
     this.hud = new Hud({ ...handlers, onOpenThemes, onOpenEmotes: () => this.emotes.open() });
     this.pause = new PausePanel(handlers.onResume);
-    this.gameOver = new GameOverPanel(handlers.onContinue);
+    this.gameOver = new GameOverPanel({ ...online, onContinue: handlers.onContinue });
     this.tutorial = new TutorialPanel(handlers.tutorial);
     this.resetView.addEventListener('click', handlers.onResetView);
     container.append(
@@ -106,6 +117,7 @@ export class DomUI implements GameUI, OnlineUI, TutorialUI {
       this.help.element,
       this.emotes.element,
       this.themes.element,
+      this.confirm.element,
       this.toast.element,
     );
     this.setReconnecting(false);
@@ -128,8 +140,16 @@ export class DomUI implements GameUI, OnlineUI, TutorialUI {
   }
 
   showRoom(room: RoomView) {
+    this.updateRoom(room);
     this.online.showRoom(room);
     this.setVisible({ online: true });
+  }
+
+  updateRoom(room: RoomView) {
+    this.room = room;
+    this.gameOver.setRoom(room);
+    this.hud.setSeries(room.lobby);
+    this.pause.setRoom(room.lobby);
   }
 
   showGame() {
@@ -187,6 +207,30 @@ export class DomUI implements GameUI, OnlineUI, TutorialUI {
     this.toast.show(text);
   }
 
+  private confirmEndSeries() {
+    this.confirm.ask(
+      {
+        title: 'End the series?',
+        text: 'Its points stay in the room score, but nobody wins the series.',
+        action: 'End Series',
+      },
+      this.handlers.online.onEndSeries,
+    );
+  }
+
+  private confirmClearScore() {
+    const isGoingOn = this.room !== null && isSeriesOn(this.room.lobby);
+    const restart = isGoingOn ? ' The series starts again from game 1.' : '';
+    this.confirm.ask(
+      {
+        title: 'Clear the score?',
+        text: `Everyone goes back to 0 points and loses their trophies.${restart} This cannot be undone.`,
+        action: 'Clear Score',
+      },
+      this.handlers.online.onClearScore,
+    );
+  }
+
   private setVisible({
     setup = false,
     online = false,
@@ -196,6 +240,8 @@ export class DomUI implements GameUI, OnlineUI, TutorialUI {
   }) {
     // A game can start while someone in a room is still reading.
     if (hud || tutorial) this.help.close();
+    // So can the next game of a series, while the host is still deciding.
+    if (hud && !gameOver) this.confirm.close();
     this.setup.element.hidden = !setup;
     this.online.element.hidden = !online;
     this.hud.element.hidden = !hud;

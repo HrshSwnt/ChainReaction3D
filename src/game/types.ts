@@ -178,8 +178,8 @@ export interface Explosion {
 /** Explosions that happen at the same moment of a chain reaction. */
 export interface Wave {
   explosions: Explosion[];
-  /** Whether any opponent cell changed hands. */
-  captured: boolean;
+  /** How many opponent cells changed hands. */
+  captured: number;
   /** Shielded or walled cells and blocks that destroyed a ball, once for each. Only there if there were any. */
   destroyed?: Position[];
 }

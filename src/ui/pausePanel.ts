@@ -1,7 +1,9 @@
 import type { HudStatus } from '../app/controller';
 import type { GameState } from '../game/types';
+import type { Lobby } from '../net/protocol';
 import { Countdown } from './countdown';
 import { createElement, query } from './dom';
+import { Standings, hasScores } from './standings';
 
 /** Covers the board while the game is paused, so nobody gets extra time to plan. */
 export class PausePanel {
@@ -18,6 +20,8 @@ export class PausePanel {
   private readonly reason = query(this.element, '.pause-reason');
   private readonly time = query(this.element, '.pause-time');
   private readonly button = query<HTMLButtonElement>(this.element, 'button');
+  private readonly standings = new Standings();
+  private hasScores = false;
   private readonly countdown = new Countdown((msLeft) => {
     const seconds = Math.ceil(msLeft / 1000);
     const text = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
@@ -26,11 +30,19 @@ export class PausePanel {
 
   constructor(onResume: () => void) {
     this.button.addEventListener('click', onResume);
+    this.button.before(this.standings.element);
     this.hide();
   }
 
-  update(state: GameState, { pause, you, pausesLeft }: HudStatus) {
+  /** The score is shown to read during a pause. */
+  setRoom(lobby: Lobby) {
+    this.hasScores = hasScores(lobby);
+    this.standings.update(lobby);
+  }
+
+  update(state: GameState, { pause, you, pausesLeft, online }: HudStatus) {
     this.element.hidden = pause === null;
+    this.standings.element.hidden = !online || !this.hasScores;
     this.countdown.set(pause?.endsAt ?? null);
     if (!pause) return;
 

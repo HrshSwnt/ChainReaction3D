@@ -53,6 +53,7 @@ interface GuestRoomEvents {
   /** Who is away, or whether the game is paused, has changed. */
   onStatus(): void;
   onEmote(playerId: number, emote: Emote): void;
+  onScoreCleared(): void;
   /**
    * This guest is next in line and the host is gone. Resolves with whether they are
    * the host now, in which case this room is finished.
@@ -137,6 +138,11 @@ export class GuestRoom {
     });
   }
 
+  /** Tells the host that this person is done with the result of the last game. */
+  setReady() {
+    this.connection?.send({ type: 'ready' } satisfies GuestMessage);
+  }
+
   leave() {
     this.left = true;
     const { connection } = this;
@@ -214,6 +220,9 @@ export class GuestRoom {
       case 'emote':
         if (message.gameId !== this.game?.snapshot.gameId) break;
         this.events.onEmote(message.player, message.emote);
+        break;
+      case 'scoreCleared':
+        this.events.onScoreCleared();
         break;
       case 'rejected':
         this.end(message.reason);
@@ -313,6 +322,7 @@ export class GuestRoom {
         const message: GuestMessage = { type: 'action', gameId, sync, index, action };
         this.connection?.send(message);
       },
+      gameEnded: () => {},
       sendEmote: (_playerId, emote) => {
         this.connection?.send({ type: 'emote', gameId, emote } satisfies GuestMessage);
       },

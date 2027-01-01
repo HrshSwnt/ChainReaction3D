@@ -28,7 +28,6 @@ export type RoomErrorReason =
   | 'not-found'
   | 'unreachable'
   | 'full'
-  | 'started'
   | 'version'
   | 'replaced'
   | 'lost';

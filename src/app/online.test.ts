@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getAwards } from '../game/awards';
 import { EMOTE_COOLDOWN_MS } from '../game/emotes';
 import type { Emote } from '../game/emotes';
 import { getLegalMoves, isPartyAction } from '../game/engine';
@@ -12,7 +13,7 @@ import { MAX_MISSED, PING_MS } from '../net/connection';
 import type { RoomErrorReason } from '../net/connection';
 import { RECONNECT_FOR_MS } from '../net/guestRoom';
 import { LATE_MOVE_MS, RETURN_GRACE_MS } from '../net/hostRoom';
-import { MAX_PAUSE_MS, PAUSES_PER_PLAYER, PROTOCOL_VERSION } from '../net/protocol';
+import { BREAK_MS, MAX_PAUSE_MS, PAUSES_PER_PLAYER, PROTOCOL_VERSION } from '../net/protocol';
 import type { RoomOptions } from '../net/protocol';
 import { MemoryTransport } from '../net/testing';
 import { AI_EMOTE_DELAY_MS, GameController } from './controller';
@@ -27,6 +28,7 @@ const UNTIMED: RoomOptions = {
   ...{ mode: 'classic', hidePowerUps: false, zones: 'none', hasSpecialCells: false },
   ...{ boardSize: 5, boardShape: 'square' },
   ...{ aiCount: 0, difficulty: 'medium', turnSeconds: 0, timeUp: 'ai' },
+  ...{ gameCount: 1, scoring: 'points' },
 };
 const TIMED: RoomOptions = { ...UNTIMED, turnSeconds: 30 };
 const LONG_ENOUGH_TO_NOTICE = PING_MS * (MAX_MISSED + 2);
@@ -106,6 +108,7 @@ class Device {
           this.screen = 'room';
           this.room = room;
         },
+        updateRoom: (room) => (this.room = room),
         showNotice: (text) => void this.notices.push(text),
         setReconnecting: (reconnecting) => (this.reconnecting = reconnecting),
       },
@@ -298,7 +301,7 @@ describe('entering a room', () => {
     expect(host.room!.canStart).toBe(true);
   });
 
-  it('explains when there is no such room, it is full, or the game has started', async () => {
+  it('explains when there is no such room, or it is full', async () => {
     const nobody = new Device('Zoe');
     void nobody.online.join('AAAAA', 'Zoe');
     await wait(100);
@@ -306,11 +309,6 @@ describe('entering a room', () => {
 
     const full = await openRoom(['A', 'B', 'C', 'D', 'E', 'F']);
     expect(full.guests[5]).toMatchObject({ screen: 'entry', error: 'full' });
-
-    full.host.online.start();
-    void nobody.online.join(full.code, 'Zoe');
-    await wait(100);
-    expect(nobody).toMatchObject({ screen: 'entry', error: 'started' });
   });
 
   it('turns away a page running a different version', async () => {
@@ -1207,8 +1205,9 @@ describe('changing hosts', () => {
 
   it('ignores being told to take over a room without having a place in it', async () => {
     const { guests, code } = await openRoom(['Ada']);
-    const members = [{ name: 'Hana', token: 'other' }];
-    const succession = { members, seats: null, pausesUsed: [], lastGameId: 0 };
+    const members = [{ name: 'Hana', token: 'other', hasLeft: false }];
+    const score = { scores: [], series: null };
+    const succession = { members, seats: null, pausesUsed: [], lastGameId: 0, ...score };
     transport.links[0].peer.send({ type: 'succession', succession });
     await wait(100);
     transport.dropHost(code);
@@ -1446,5 +1445,386 @@ describe('Party mode online', () => {
     expect(host.state!.actions).toEqual(actions);
     await playOn(devices, random);
     expect(guest.state).toEqual(host.state);
+  });
+});
+
+describe('the score of a room', () => {
+  const FOLLOW = 6000;
+  const SERIES: RoomOptions = { ...UNTIMED, gameCount: 3 };
+  const lobbyOf = (device: Device) => device.room!.lobby;
+  const pointsOf = (device: Device, period: 'room' | 'series' = 'room') =>
+    Object.fromEntries(lobbyOf(device).scores.map((score) => [score.name, score[period].points]));
+  const total = (device: Device) =>
+    Object.values(pointsOf(device)).reduce((sum, points) => sum + points, 0);
+
+  /** Plays one game to its end on every device. */
+  async function playGame(devices: Device[], seed: number) {
+    await wait(100);
+    expect(devices.map((device) => [device.screen, device.winner])).toEqual(
+      devices.map(() => ['game', null]),
+    );
+    await playOn(devices, seededRandom(seed));
+    await wait(500);
+  }
+
+  it('adds up over several games, the same for everyone', async () => {
+    const { host, guests, devices } = await openRoom(['Ada', 'Joe'], { ...UNTIMED, aiCount: 1 });
+    const wins: Record<string, number> = {};
+    for (const seed of [1, 2, 3]) {
+      host.online.start();
+      await playGame(devices, seed);
+      const winner = host.winner!.replace(' (AI)', '');
+      wins[winner] = (wins[winner] ?? 0) + 1;
+      for (const device of devices) {
+        expect(lobbyOf(device).scores).toEqual(lobbyOf(host).scores);
+        const won = lobbyOf(device).scores.find(({ name }) => name === winner)!;
+        expect(won.game).toEqual({ points: 3, wins: 1 });
+      }
+    }
+    for (const { name, room } of lobbyOf(guests[0]).scores) expect(room.wins).toBe(wins[name] ?? 0);
+    expect(total(host)).toBeGreaterThanOrEqual(9);
+    expect(lobbyOf(host).series).toBeNull();
+  });
+
+  it('never tells guests the secrets that scores belong to', async () => {
+    const { host, guests, devices } = await openRoom(['Ada', 'Joe']);
+    const received: string[] = [];
+    // Joe is not next in line to be the host.
+    const link = transport.links[1].peer;
+    const send = link.send.bind(link);
+    link.send = (message) => {
+      received.push(JSON.stringify(message));
+      send(message);
+    };
+    host.online.start();
+    await playGame(devices, 2);
+    expect(received.join()).toContain('"scores"');
+    for (const { token } of [host, guests[0]]) expect(received.join()).not.toContain(token);
+  });
+
+  it('has someone else go first each time', async () => {
+    const { host, devices } = await openRoom(['Ada'], { ...UNTIMED, aiCount: 1 });
+    for (const first of [0, 1, 2, 0]) {
+      host.online.start();
+      await playGame(devices, 4 + first);
+      for (const device of devices) expect(device.state!.moves[0].playerId).toBe(first);
+    }
+  });
+
+  it('can be cleared by the host, but not during a game', async () => {
+    const { host, guests, devices } = await openRoom(['Ada']);
+    host.online.start();
+    await playGame(devices, 1);
+    expect(total(guests[0])).toBe(1);
+
+    guests[0].online.clearScore();
+    await wait(100);
+    expect(total(host)).toBe(1);
+
+    host.online.start();
+    await wait(100);
+    host.online.clearScore();
+    await wait(100);
+    expect(total(guests[0])).toBe(1);
+    await playGame(devices, 2);
+
+    host.online.clearScore();
+    await wait(100);
+    for (const device of devices) expect(pointsOf(device)).toEqual({ Hana: 0, Ada: 0 });
+    expect(guests[0].notices).toEqual(['Hana cleared the score.']);
+  });
+
+  it('is kept for someone who leaves, and theirs again when they return', async () => {
+    const { host, guests, code, devices } = await openRoom(['Ada', 'Joe']);
+    host.online.start();
+    await playGame(devices, 3);
+    const before = pointsOf(host);
+    // Whoever has points, so that there is something to keep.
+    const leaver = guests.find(({ name }) => before[name] > 0)!;
+    leaver.online.leave();
+    await wait(100);
+    expect(pointsOf(host)).toEqual(before);
+    const gone = lobbyOf(host).scores.find(({ name }) => name === leaver.name)!;
+    expect(gone.seat).toBeNull();
+
+    void leaver.online.join(code, 'Renamed');
+    await wait(200);
+    expect(pointsOf(leaver)).toMatchObject({ Renamed: before[leaver.name] });
+    expect(lobbyOf(leaver).scores).toHaveLength(3);
+  });
+
+  it('comes back with an AI player who is removed and added again', async () => {
+    const options = { ...UNTIMED, aiCount: 2 };
+    const { host, devices } = await openRoom(['Ada'], options);
+    host.online.start();
+    await playGame(devices, 5);
+    const before = lobbyOf(host).scores;
+    host.online.setOptions({ ...options, aiCount: 0 });
+    expect(lobbyOf(host).scores.filter(({ seat }) => seat === null).every(({ isAI }) => isAI)).toBe(true);
+    host.online.setOptions(options);
+    expect(lobbyOf(host).scores).toEqual(before);
+  });
+
+  it('passes to the next host, along with an unfinished game', async () => {
+    const { host, guests, devices } = await openRoom(['Ada', 'Joe']);
+    host.online.start();
+    await playGame(devices, 3);
+    const before = pointsOf(host);
+    const random = seededRandom(4);
+    host.online.start();
+    await playOn(devices, random, () => moveCount(host) >= 6);
+    host.online.leave();
+    await wait(FOLLOW);
+    await playOn(guests, random);
+    await wait(500);
+    const after = pointsOf(guests[0]);
+    expect(pointsOf(guests[1])).toEqual(after);
+    // The winner gets 2 points, whoever that is. The AI finished the game for Hana.
+    const sum = (points: Record<string, number>) => points.Hana + points.Ada + points.Joe;
+    expect(sum(after)).toBeGreaterThanOrEqual(sum(before) + 2);
+    for (const name of ['Hana', 'Ada', 'Joe']) {
+      expect(after[name]).toBeGreaterThanOrEqual(before[name]);
+    }
+    const hana = lobbyOf(guests[0]).scores.find(({ name }) => name === 'Hana')!;
+    expect(hana.seat).toBeNull();
+  });
+
+  describe('in a series', () => {
+    it('goes on by itself after a break, and ends with a trophy', async () => {
+      const { host, guests, devices } = await openRoom(['Ada', 'Joe'], SERIES);
+      host.online.start();
+      for (const played of [1, 2]) {
+        await playGame(devices, played);
+        expect(lobbyOf(guests[0])).toMatchObject({ series: { length: 3, played }, inGame: false });
+        const { nextGameAt } = guests[0].room!;
+        expect(nextGameAt! - Date.now()).toBeLessThanOrEqual(BREAK_MS);
+        await wait(BREAK_MS);
+      }
+      await playGame(devices, 3);
+      await wait(2 * BREAK_MS);
+      for (const device of devices) {
+        expect(device.winner).not.toBeNull();
+        const { series, scores, break: nextBreak } = lobbyOf(device);
+        expect([series, nextBreak]).toEqual([{ length: 3, played: 3 }, null]);
+        const best = Math.max(...scores.map((score) => score.series.points));
+        const champions = scores.filter(({ trophies }) => trophies === 1);
+        expect(champions.length).toBeGreaterThan(0);
+        for (const { series: tally } of champions) expect(tally.points).toBe(best);
+        expect(getAwards(scores).map(({ kind }) => kind)).toContain('chain');
+        expect(scores.map(({ feats }) => feats)).toEqual(
+          lobbyOf(host).scores.map(({ feats }) => feats),
+        );
+      }
+
+      // The next one starts from nothing, but the room keeps counting.
+      const before = pointsOf(host);
+      host.online.start();
+      await wait(100);
+      expect(pointsOf(guests[0])).toEqual(before);
+      expect(Object.values(pointsOf(guests[0], 'series'))).toEqual([0, 0, 0]);
+      expect(lobbyOf(guests[0]).series).toEqual({ length: 3, played: 0 });
+      expect(getAwards(lobbyOf(guests[0]).scores)).toEqual([]);
+    });
+
+    it('goes on at once when everyone is ready', async () => {
+      const { host, guests, devices } = await openRoom(['Ada', 'Joe'], SERIES);
+      host.online.start();
+      await playGame(devices, 1);
+      host.online.setReady();
+      guests[0].online.setReady();
+      await wait(100);
+      expect(lobbyOf(guests[1]).break!.ready).toEqual([0, 1]);
+      // Going back to the room also means being done with the result.
+      guests[1].online.returnToRoom();
+      await playGame(devices, 2);
+      expect(lobbyOf(host).series!.played).toBe(2);
+      expect(lobbyOf(host).break!.ready).toEqual([]);
+    });
+
+    it('waits for as long as the host is holding it, with other options if they like', async () => {
+      const { host, guests, devices } = await openRoom(['Ada'], SERIES);
+      host.online.start();
+      await playGame(devices, 1);
+      host.online.hold();
+      await wait(100);
+      expect(host.screen).toBe('room');
+      guests[0].online.setReady();
+      await wait(5 * BREAK_MS);
+      expect(guests[0]).toMatchObject({ screen: 'game', room: { nextGameAt: null } });
+      expect(lobbyOf(guests[0]).break).toEqual({ msLeft: null, ready: [1] });
+
+      host.online.setOptions({ ...SERIES, boardSize: 7 });
+      host.online.start();
+      await playGame(devices, 2);
+      expect(guests[0].state!.board.size).toBe(7);
+      expect(lobbyOf(guests[0]).series).toEqual({ length: 3, played: 2 });
+    });
+
+    it('can be ended early, which keeps the points but has no winner', async () => {
+      const { host, guests, devices } = await openRoom(['Ada'], SERIES);
+      host.online.start();
+      await playGame(devices, 1);
+      host.online.endSeries();
+      await wait(2 * BREAK_MS);
+      expect(lobbyOf(guests[0])).toMatchObject({ series: null, break: null, inGame: false });
+      expect(total(guests[0])).toBe(1);
+      expect(lobbyOf(host).scores.every(({ trophies }) => trophies === 0)).toBe(true);
+    });
+
+    it('starts again from the first game if the score is cleared', async () => {
+      const { host, guests, devices } = await openRoom(['Ada'], SERIES);
+      host.online.start();
+      await playGame(devices, 1);
+      expect(getAwards(lobbyOf(guests[0]).scores)).not.toEqual([]);
+      host.online.clearScore();
+      await wait(100);
+      expect(lobbyOf(guests[0]).series).toEqual({ length: 3, played: 0 });
+      expect(getAwards(lobbyOf(guests[0]).scores)).toEqual([]);
+      await wait(BREAK_MS);
+      await playGame(devices, 2);
+      expect(lobbyOf(guests[0]).series).toEqual({ length: 3, played: 1 });
+      expect(total(host)).toBe(1);
+    });
+
+    it('keeps the seat of someone who drops out, and the AI plays for them', async () => {
+      const { host, guests, devices } = await openRoom(['Ada', 'Joe'], SERIES);
+      host.online.start();
+      const random = seededRandom(1);
+      await playOn(devices, random, () => moveCount(host) >= 3);
+      const join = vi.spyOn(transport, 'join').mockRejectedValue(new Error('offline'));
+      transport.cut(transport.links[0]);
+      await playOn([host, guests[1]], random);
+      // Nobody waits for them in the break either, once they have been gone for a while.
+      await wait(RETURN_GRACE_MS);
+      await playOn([host, guests[1]], random, () => moveCount(host) >= 4 && host.winner === null);
+      expect([...host.status!.away]).toEqual([1]);
+      expect(host.state!.players.map(({ name }) => name)).toEqual(['Hana', 'Ada', 'Joe']);
+
+      join.mockRestore();
+      await wait(5000);
+      expect(host.status!.away.size).toBe(0);
+      expect(guests[0]).toMatchObject({ screen: 'game', status: { you: 1 } });
+      await playOn(devices, random);
+      expect(guests[0].board).toEqual(host.board);
+    });
+
+    it('goes on without someone who leaves, unless nobody else is left', async () => {
+      const { host, guests, devices } = await openRoom(['Ada', 'Joe'], SERIES);
+      host.online.start();
+      await wait(100);
+      guests[0].online.leave();
+      await playOn([host, guests[1]], seededRandom(1));
+      await wait(500);
+      expect(lobbyOf(host).players).toEqual(['Hana', 'Joe']);
+      await wait(BREAK_MS);
+      await playGame([host, guests[1]], 2);
+      expect(host.state!.players).toHaveLength(2);
+
+      guests[1].online.leave();
+      await wait(2 * BREAK_MS);
+      expect(lobbyOf(host)).toMatchObject({ series: null, break: null, players: ['Hana'] });
+      expect(devices[0].winner).not.toBeNull();
+    });
+
+    it('lets people who come during a game play in the next one', async () => {
+      const { host, guests, code, devices } = await openRoom(['Ada'], { ...SERIES, aiCount: 1 });
+      host.online.start();
+      const random = seededRandom(1);
+      await playOn(devices, random, () => moveCount(host) >= 4);
+      const late = new Device('Zoe');
+      void late.online.join(code, 'Zoe');
+      await wait(200);
+      expect(late).toMatchObject({ screen: 'room', room: { lobby: { inGame: true, you: 2 } } });
+      // None of this may affect the game they are not in.
+      const [, link] = transport.links;
+      link.send({ type: 'pause', gameId: 1, paused: true });
+      link.send({ type: 'emote', gameId: 1, emote: 'laugh' });
+      link.send({ type: 'action', gameId: 1, sync: 0, index: moveCount(host), action: 24 });
+      await wait(100);
+      expect(host.status!.pause).toBeNull();
+      expect(host.emotes).toEqual([]);
+
+      await playOn(devices, random);
+      await wait(500);
+      expect(pointsOf(host).Zoe).toBe(0);
+      // Nobody has to wait for someone who has no result to look at.
+      host.online.setReady();
+      guests[0].online.setReady();
+      await playGame([...devices, late], 2);
+      expect(host.state!.players.map(({ name }) => name).slice(0, 3)).toEqual(['Hana', 'Ada', 'Zoe']);
+      expect(late.board).toEqual(host.board);
+    });
+
+    it('forgets someone who was waiting and left again', async () => {
+      const { host, code, devices } = await openRoom(['Ada'], SERIES);
+      host.online.start();
+      await wait(100);
+      const late = new Device('Zoe');
+      void late.online.join(code, 'Zoe');
+      await wait(200);
+      late.online.leave();
+      await wait(100);
+      expect(lobbyOf(host)).toMatchObject({ players: ['Hana', 'Ada'], inGame: true });
+      await playGame(devices, 1);
+      expect(Object.keys(pointsOf(host))).toEqual(['Hana', 'Ada']);
+    });
+
+    it('opens the room again if only someone who was waiting is left', async () => {
+      const host = new Device('Hana');
+      void host.online.create('Hana', { ...UNTIMED, aiCount: 1 });
+      await wait(100);
+      host.online.start();
+      const late = new Device('Zoe');
+      void late.online.join(host.room!.code, 'Zoe');
+      await wait(200);
+      host.online.leave();
+      await wait(FOLLOW);
+      expect(late).toMatchObject({ screen: 'room', room: { isHost: true, canStart: true } });
+      expect(lobbyOf(late)).toMatchObject({ players: ['Zoe'], inGame: false });
+    });
+
+    it.each(['during a game', 'between games'])('survives a change of host %s', async (when) => {
+      const { host, guests, devices } = await openRoom(['Ada', 'Joe', 'Kai'], SERIES);
+      host.online.start();
+      const random = seededRandom(2);
+      await playOn(devices, random, () => when === 'during a game' && moveCount(host) >= 5);
+      if (when === 'between games') await wait(500);
+      host.online.leave();
+      await wait(FOLLOW);
+      await playOn(guests, random);
+      await wait(500);
+      for (const guest of guests) {
+        expect(lobbyOf(guest)).toMatchObject({ series: { length: 3, played: 1 } });
+        expect(lobbyOf(guest).players).toEqual(['Ada', 'Joe', 'Kai']);
+      }
+      expect(guests[0].room!.isHost).toBe(true);
+      await wait(BREAK_MS);
+      await playGame(guests, 3);
+      await wait(BREAK_MS);
+      await playGame(guests, 4);
+      for (const guest of guests) {
+        expect(lobbyOf(guest).series).toEqual({ length: 3, played: 3 });
+        expect(lobbyOf(guest).scores).toEqual(lobbyOf(guests[0]).scores);
+      }
+      expect(lobbyOf(guests[0]).scores.some(({ trophies }) => trophies > 0)).toBe(true);
+    });
+
+    it('can be handed over while it is on hold', async () => {
+      const { host, guests, devices } = await openRoom(['Ada', 'Joe'], SERIES);
+      host.online.start();
+      await playGame(devices, 1);
+      host.online.hold();
+      await wait(100);
+      const featsOf = (device: Device) =>
+        Object.fromEntries(lobbyOf(device).scores.map(({ name, feats }) => [name, feats]));
+      const before = featsOf(host);
+      host.online.handOver(2);
+      await wait(FOLLOW);
+      expect(featsOf(guests[1])).toEqual(before);
+      expect(guests[1].room).toMatchObject({ isHost: true, lobby: { players: ['Joe', 'Ada', 'Hana'] } });
+      await wait(BREAK_MS);
+      await playGame(devices, 2);
+      expect(lobbyOf(host).series).toEqual({ length: 3, played: 2 });
+    });
   });
 });

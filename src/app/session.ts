@@ -50,6 +50,8 @@ export interface GameSession {
   canUndo(state: GameState): boolean;
   /** Called for every action as soon as it is taken, before it is animated. */
   actionPlayed(action: Action, before: GameState, after: GameState): void;
+  /** Called once the last move of the game has been shown. */
+  gameEnded(): void;
   /** Tells the other devices what the person here, or an AI player, said. */
   sendEmote(playerId: number, emote: Emote): void;
 }
@@ -98,6 +100,7 @@ export function createLocalSession(
     },
     canUndo,
     actionPlayed: () => {},
+    gameEnded: () => {},
     sendEmote: () => {},
   };
 }

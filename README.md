@@ -18,6 +18,7 @@ A sleek 3D Chain Reaction board game built with Three.js and Vite.
 - 🌐 **Online Multiplayer** - Share a room code or link and play from your own devices
 - ✏️ **Player Names** - Everyone gets a random name, which you can change before starting
 - ⏱️ **Turn Timer** - 15 to 90 seconds a turn or no limit, with a choice of what happens when time runs out
+- 🏆 **Scores and Series** - Online rooms keep score, and can play up to 10 games back to back
 - ⏸️ **Pausing** - Take a break, on one device or online
 - 😂 **Messages and Emotes** - Cheer or tease the others, and watch the AI players answer back
 - 🧭 **Movable View** - Drag to turn and tilt the board, pinch or scroll to zoom in
@@ -156,6 +157,29 @@ The host 👑 can tap a player in the room to make them the co-host, or to hand 
 This takes about 5 seconds, or up to a couple of minutes if the host's connection drops without
 warning. Anyone who reloads the page can join again to get their seat back.
 
+### Scores and Series
+
+The room keeps score for as long as it is open, and the turn to go first moves on with every game.
+You get a point for each player who is out before you, so a win is worth 1 point with two players
+and 3 with four. Players who go out in the same reaction get the same. AI players score too. The
+host can choose **Score: wins** in the room to count only games won.
+
+Next to the start button, the host sets how many games to play: 1, 3, 5, 7 or 10. With more than
+one, it is a series:
+
+- Between games, everyone sees the standings for 10 seconds, or less once everyone is ready.
+- **Hold** stops the countdown and takes the host to the room, for example to change the board.
+- **End Series** stops early. The points stay, but nobody wins the series.
+- Most points wins a trophy 🏆. If that is a tie, whoever won more games does, or else they share it.
+- Awards at the end go to the longest chain reaction 💥, the most captured cells 🎯, and the best
+  comeback 🚀: winning a game after having the smallest part of the balls.
+
+**Clear Score** takes everyone back to 0, after asking. Only the host can do that, and only between
+games. Players who leave keep their points in case they come back from the same browser tab, and
+people who join during a game wait in the room for the next one.
+
+### Pausing and Privacy
+
 Anyone can pause the game, up to 3 times each per game. Whoever paused it or the host can resume
 it, and it resumes by itself after 2 minutes.
 
@@ -193,6 +217,14 @@ A more chaotic way to play, where luck matters and power-ups build up during the
 - [x] A help entry for each power-up, and Party lessons in the tutorial
 - [x] Zones that close, clear or freeze for a few rounds
 - [x] Special cells that need more or fewer balls for a while, and blocks that can be broken
+
+### Online rooms
+
+- [x] Score that carries on from game to game
+- [x] Series of games back to back
+- [x] Awards after a series, such as the longest chain reaction
+- [ ] Another board or mode for every game of a series
+- [ ] Scores and series on one device
 
 ### Later
 

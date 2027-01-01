@@ -3,10 +3,12 @@ import { AI_THINK_MS, thinkAndChoose } from '../app/session';
 import type { GameSession } from '../app/session';
 import { TurnClock } from '../app/turnClock';
 import { chooseMove } from '../game/ai';
+import { findFeats } from '../game/awards';
 import { EMOTE_COOLDOWN_MS } from '../game/emotes';
 import type { Emote } from '../game/emotes';
 import { MAX_PLAYERS, MIN_PLAYERS, getMover, isTurnGoingOn, playAction } from '../game/engine';
 import { MAX_NAME_LENGTH, generateNames } from '../game/names';
+import { scoreGame } from '../game/score';
 import { chooseTimeUpAction } from '../game/timeUp';
 import type { TimeUpRule } from '../game/timeUp';
 import type { Action, GameState } from '../game/types';
@@ -14,12 +16,14 @@ import { keepAlive } from './connection';
 import type { Connection } from './connection';
 import type { Inheritance } from './guestRoom';
 import {
+  BREAK_MS,
   MAX_PAUSE_MS,
   PAUSES_PER_PLAYER,
   PROTOCOL_VERSION,
   SEEDS,
   cleanName,
   fromWire,
+  openGame,
   parseGuestMessage,
   restoreGame,
   toWire,
@@ -32,9 +36,12 @@ import type {
   PauseStatus,
   RejectReason,
   RoomOptions,
+  Series,
   Succession,
   WireAction,
 } from './protocol';
+import { ScoreKeeper } from './scoreKeeper';
+import type { Entrant } from './scoreKeeper';
 
 /** How long a disconnected player has to return before the AI plays for them. */
 export const RETURN_GRACE_MS = 20_000;
@@ -58,6 +65,8 @@ const FOLLOW_MS = 15_000;
 interface Guest extends Member {
   /** Null while disconnected. */
   connection: Connection | null;
+  /** Whether that was on purpose. */
+  hasLeft: boolean;
   /** When the AI may play for them; only meaningful while disconnected. */
   aiTakesOverAt: number;
   /** What they did, by position in the game, held until the game gets to it. */
@@ -93,6 +102,8 @@ interface HostRoomEvents {
   /** Who is away, or whether the game is paused, has changed. */
   onStatus(): void;
   onEmote(playerId: number, emote: Emote): void;
+  /** The break is over, so the host's device has to start the next game of the series. */
+  onNextGame(): void;
 }
 
 /**
@@ -109,6 +120,12 @@ export class HostRoom {
   private latestGame: RunningGame | null = null;
   private lastGameId = 0;
   private closed = false;
+  private scores = new ScoreKeeper();
+  private series: Series | null = null;
+  /** The countdown to the next game of a series. `endsAt` is null while it is on hold. */
+  private nextGame: { endsAt: number | null; timer: ReturnType<typeof setTimeout> } | null = null;
+  /** Secrets of everyone who is done with the result of the last game. */
+  private ready = new Set<string>();
   private coHost: Guest | null = null;
   /** Who has been told how to take over. */
   private heir: Guest | null = null;
@@ -120,6 +137,7 @@ export class HostRoom {
   ) {
     this.options = this.fitOptions(options);
     this.nameAIs();
+    this.scores.setPresent(this.entrants);
   }
 
   /** Carries on a room whose host is gone. Everyone else has yet to connect. */
@@ -127,7 +145,7 @@ export class HostRoom {
     { token, options, aiNames, succession, hasHostLeft, game }: Inheritance,
     events: HostRoomEvents,
   ): HostRoom {
-    const { members, seats, pausesUsed, lastGameId } = succession;
+    const { members, seats, pausesUsed, lastGameId, scores, series } = succession;
     const host = members.find((member) => member.token === token)!;
     const room = new HostRoom(host, options, events);
     const graceEndsAt = Date.now() + RETURN_GRACE_MS;
@@ -141,10 +159,12 @@ export class HostRoom {
         lastEmoteAt: 0,
       }),
     );
-    if (hasHostLeft) oldHost.aiTakesOverAt = 0;
+    if (hasHostLeft) Object.assign(oldHost, { aiTakesOverAt: 0, hasLeft: true });
     // The old host now counts as the last to have joined.
     room.guests = [...others, oldHost].filter((guest) => guest.token !== token);
     room.lastGameId = lastGameId;
+    room.scores = new ScoreKeeper(scores);
+    room.series = series;
     room.aiNames = aiNames;
     room.nameAIs();
 
@@ -166,9 +186,11 @@ export class HostRoom {
       if (pause && !isPauserGone) room.pause(running, pause.by!, pause.endsAt! - Date.now());
       room.updateAway(running);
     } else {
-      if (hasHostLeft) room.guests = room.guests.filter((guest) => guest !== oldHost);
+      room.guests = room.guests.filter((guest) => !guest.hasLeft);
       setTimeout(() => room.forgetAbsent(), FOLLOW_MS);
     }
+    room.scores.setPresent(room.entrants);
+    room.startBreak();
     return room;
   }
 
@@ -179,9 +201,22 @@ export class HostRoom {
   get canStart(): boolean {
     return (
       this.game === null &&
-      this.guests.every((guest) => guest.connection) &&
-      1 + this.guests.length + this.options.aiCount >= MIN_PLAYERS
+      // During a series, the AI plays for anyone who is missing.
+      (this.isSeriesOn || this.guests.every((guest) => guest.connection)) &&
+      this.entrants.length >= MIN_PLAYERS
     );
+  }
+
+  private get isSeriesOn(): boolean {
+    return this.series !== null && this.series.played < this.series.length;
+  }
+
+  /** Everyone who is in the next game, by seat. */
+  private get entrants(): Entrant[] {
+    return [
+      ...[this.host, ...this.guests].map(({ token, name }) => ({ owner: token, name })),
+      ...this.aiNames.slice(0, this.options.aiCount).map((name, i) => ({ owner: i, name })),
+    ];
   }
 
   /** Whether the guest at this index in the lobby's list can be reached right now. */
@@ -218,20 +253,61 @@ export class HostRoom {
     };
   }
 
-  /** Begins a game with everyone in the room. */
+  /** The host is done with the result of the last game. */
+  setReady() {
+    this.markReady(this.host);
+  }
+
+  /** Keeps the next game of a series from starting by itself. */
+  hold() {
+    if (!this.nextGame) return;
+    clearTimeout(this.nextGame.timer);
+    this.nextGame.endsAt = null;
+    this.announceLobby();
+  }
+
+  /** Ends a series before its last game, without a winner. */
+  endSeries() {
+    if (this.game || !this.isSeriesOn) return;
+    this.series = null;
+    this.endBreak();
+    this.removeAbsent();
+    this.announceLobby();
+  }
+
+  /** Takes everyone back to 0, and a series back to its first game. */
+  clearScore() {
+    if (this.game) return;
+    this.scores.clear();
+    this.series = this.isSeriesOn ? { ...this.series!, played: 0 } : null;
+    this.broadcast({ type: 'scoreCleared' });
+    this.announceLobby();
+  }
+
+  /** Begins a game with everyone in the room, and a series if that is what the host chose. */
   start(): { state: GameState; session: GameSession } {
     if (!this.canStart) throw new Error('Not ready to start');
-    const { players, aiNames } = this.lobby;
+    this.endBreak();
+    this.ready.clear();
+    if (!this.isSeriesOn) {
+      const { gameCount } = this.options;
+      this.series = gameCount > 1 ? { length: gameCount, played: 0 } : null;
+      this.scores.startSeries();
+    }
+    const { entrants } = this;
+    const gameId = ++this.lastGameId;
     const snapshot = {
       ...this.options,
-      gameId: ++this.lastGameId,
+      gameId,
+      first: this.scores.chooseFirst(entrants, gameId),
       seed: this.options.mode === 'party' ? Math.floor(Math.random() * SEEDS) : null,
-      names: [...players, ...aiNames],
+      names: entrants.map(({ name }) => name),
       actions: [],
     };
     const game = this.beginGame(snapshot, [null, ...this.guests]);
+    findAway(game);
+    this.announceLobby();
     this.guests.forEach((guest) => this.sendGame(guest, game));
-    this.updateHeir();
     return this.resume()!;
   }
 
@@ -270,6 +346,7 @@ export class HostRoom {
       if (connection) setTimeout(() => connection.close(), 500);
     }
     this.guests = [];
+    this.endBreak();
     this.endGame();
   }
 
@@ -308,6 +385,7 @@ export class HostRoom {
       },
       canUndo: () => false,
       actionPlayed: (action, _before, after) => this.recordAction(game, action, after),
+      gameEnded: () => this.startBreak(),
       sendEmote: (playerId, emote) => this.passOnEmote(game, playerId, emote),
     };
   }
@@ -366,20 +444,75 @@ export class HostRoom {
     const index = actions.length;
     actions.push(action);
     if (!isTurnGoingOn(played, after)) game.clock.stop();
-    for (const guest of this.guests) {
+    for (const guest of getGuests(game)) {
       // Their device still shows it as their turn, so it needs the whole game again.
       if (guest === game.overruled) this.sendGame(guest, game);
       else guest.connection?.send({ type: 'action', gameId, index, action });
     }
     game.overruled = null;
-    if (after.phase === 'gameover') this.finishGame();
+    if (after.phase === 'gameover') this.finishGame(game);
   }
 
-  /** Reopens the room. Anyone who never came back loses their place. */
-  private finishGame() {
+  /** Adds up the score and reopens the room. */
+  private finishGame({ snapshot, seats }: RunningGame) {
+    const { names, boardSize, actions } = snapshot;
+    const entrants = names.map((name, seat): Entrant => {
+      const isPerson = seat < seats.length;
+      return { name, owner: isPerson ? (seats[seat] ?? this.host).token : seat - seats.length };
+    });
+    const played = actions.map((action) => fromWire(action, boardSize));
+    const start = openGame(snapshot);
+    this.scores.addGame(entrants, scoreGame(start, played), findFeats(start, played));
+    if (this.series) {
+      this.series = { ...this.series, played: this.series.played + 1 };
+      if (!this.isSeriesOn) this.scores.awardTrophies(this.options.scoring);
+    }
     this.endGame();
-    this.guests = this.guests.filter((guest) => guest.connection);
+    this.removeAbsent();
     this.announceLobby();
+  }
+
+  /** Anyone who never came back loses their place, but not until the end of a series. */
+  private removeAbsent(absent = this.guests.filter((guest) => !guest.connection)) {
+    const isKept = (guest: Guest) => this.isSeriesOn && !this.game && !guest.hasLeft;
+    this.guests = this.guests.filter((guest) => !absent.includes(guest) || isKept(guest));
+    if (this.game) return;
+    if (this.isSeriesOn && this.entrants.length < MIN_PLAYERS) this.endSeries();
+  }
+
+  /** Starts counting down to the next game, if there is one. */
+  private startBreak() {
+    if (this.closed || this.game || !this.isSeriesOn || this.nextGame) return;
+    this.nextGame = {
+      endsAt: Date.now() + BREAK_MS,
+      timer: setTimeout(() => this.goOn(), BREAK_MS),
+    };
+    this.announceLobby();
+  }
+
+  private endBreak() {
+    clearTimeout(this.nextGame?.timer);
+    this.nextGame = null;
+  }
+
+  private goOn() {
+    if (this.canStart) this.events.onNextGame();
+    else this.endSeries();
+  }
+
+  private markReady({ token }: Member) {
+    if (this.game || !this.isSeriesOn) return;
+    this.ready.add(token);
+    if (!this.goOnIfReady()) this.announceLobby();
+  }
+
+  /** Cuts the break short if nobody needs it. Returns whether it did. */
+  private goOnIfReady(): boolean {
+    if (!this.nextGame?.endsAt || !this.ready.has(this.host.token)) return false;
+    const isGone = (guest: Guest) => !guest.connection && guest.aiTakesOverAt <= Date.now();
+    if (!this.guests.every((guest) => this.ready.has(guest.token) || isGone(guest))) return false;
+    this.goOn();
+    return true;
   }
 
   private handleEmote(guest: Guest, gameId: number, emote: Emote) {
@@ -388,6 +521,7 @@ export class HostRoom {
     if (Date.now() - guest.lastEmoteAt < MIN_EMOTE_GAP_MS) return;
     guest.lastEmoteAt = Date.now();
     const seat = game.seats.indexOf(guest);
+    if (seat === -1) return;
     this.passOnEmote(game, seat, emote);
     this.events.onEmote(seat, emote);
   }
@@ -422,7 +556,7 @@ export class HostRoom {
       game.gate.setClosed(false);
     }
     const { gameId } = game.snapshot;
-    for (const guest of this.guests) {
+    for (const guest of getGuests(game)) {
       const status = pauseStatusFor(game, game.seats.indexOf(guest));
       guest.connection?.send({ type: 'pause', gameId, ...status } satisfies HostMessage);
     }
@@ -442,9 +576,7 @@ export class HostRoom {
     if (guest) {
       if (guest.connection) reject(guest.connection, 'replaced');
       guest.connection = connection;
-    } else if (this.game) {
-      reject(connection, 'started');
-      return;
+      guest.hasLeft = false;
     } else if (1 + this.guests.length >= MAX_PLAYERS) {
       reject(connection, 'full');
       return;
@@ -453,6 +585,7 @@ export class HostRoom {
         token,
         name: this.uniqueName(cleanName(name, 'Guest')),
         connection,
+        hasLeft: false,
         aiTakesOverAt: 0,
         sent: new Map(),
         sync: 0,
@@ -461,21 +594,27 @@ export class HostRoom {
       this.guests.push(guest);
       this.options = this.fitOptions(this.options);
       this.nameAIs();
+      // There is no result for them to look at.
+      this.ready.add(token);
     }
 
-    const seated = guest;
-    connection.onMessage = (data) => this.handleMessage(seated, data);
-    connection.onClose = () => this.handleDisconnect(seated, RETURN_GRACE_MS);
+    const member = guest;
+    connection.onMessage = (data) => this.handleMessage(member, data);
+    connection.onClose = () => this.handleDisconnect(member, RETURN_GRACE_MS);
     this.announceLobby();
-    if (this.game) {
+    // Anyone who joined since it started waits for the next one.
+    if (this.game?.seats.includes(member)) {
       this.updateAway(this.game);
-      this.sendGame(seated, this.game);
+      this.sendGame(member, this.game);
     }
   }
 
   private handleMessage(guest: Guest, data: unknown) {
     const message = parseGuestMessage(data);
-    if (message?.type === 'leave') {
+    const isPlaying = this.game !== null && this.game.seats.includes(guest);
+    if (message?.type === 'ready') {
+      this.markReady(guest);
+    } else if (message?.type === 'leave') {
       guest.connection?.close();
       this.handleDisconnect(guest, 0);
       // Nobody should have to wait for someone who has gone for good.
@@ -485,6 +624,8 @@ export class HostRoom {
       }
     } else if (message?.type === 'emote') {
       this.handleEmote(guest, message.gameId, message.emote);
+    } else if (!isPlaying) {
+      // Nothing else makes sense from someone without a seat.
     } else if (message?.type === 'pause' && message.gameId === this.game?.snapshot.gameId) {
       this.setPaused(this.game, this.game.seats.indexOf(guest), message.paused);
     } else if (message?.type === 'action' && message.gameId === this.game?.snapshot.gameId) {
@@ -502,19 +643,17 @@ export class HostRoom {
     guest.connection = null;
     guest.sent.clear();
     guest.aiTakesOverAt = Date.now() + graceMs;
-    if (this.game) {
+    guest.hasLeft = graceMs === 0;
+    if (this.game?.seats.includes(guest)) {
       this.updateAway(this.game);
-    } else {
-      this.guests = this.guests.filter((other) => other !== guest);
-      this.announceLobby();
+      return;
     }
+    this.removeAbsent([guest]);
+    if (!this.goOnIfReady()) this.announceLobby();
   }
 
   private updateAway(game: RunningGame) {
-    game.away.clear();
-    game.seats.forEach((guest, seat) => {
-      if (guest && !guest.connection) game.away.add(seat);
-    });
+    findAway(game);
     this.broadcast({ type: 'away', players: [...game.away] });
     this.updateHeir();
     this.events.onStatus();
@@ -523,6 +662,7 @@ export class HostRoom {
 
   private announceLobby() {
     if (this.closed) return;
+    this.scores.setPresent(this.entrants);
     this.guests.forEach((guest, i) => {
       guest.connection?.send({ type: 'lobby', lobby: this.lobbyFor(i + 1) } satisfies HostMessage);
     });
@@ -532,24 +672,31 @@ export class HostRoom {
 
   /** Keeps whoever is next in line ready, because the host can drop out at any moment. */
   private updateHeir() {
-    const heir = this.coHost?.connection ? this.coHost : this.guests.find((g) => g.connection);
+    const { game } = this;
+    const connected = [this.coHost, ...this.guests].filter((guest) => guest?.connection);
+    // Someone who is not in the game could not carry it on.
+    const heir = connected.find((guest) => game?.seats.includes(guest)) ?? connected[0];
     if (this.heir && this.heir !== heir) tellHeir(this.heir, null);
     this.heir = heir ?? null;
     if (!heir) return;
 
-    const members = [this.host, ...this.guests].map(({ name, token }) => ({ name, token }));
+    const members = [{ ...this.host, hasLeft: false }, ...this.guests].map(
+      ({ name, token, hasLeft }) => ({ name, token, hasLeft }),
+    );
     const indexOf = (guest: Guest | null) => (guest ? this.guests.indexOf(guest) + 1 : 0);
     tellHeir(heir, {
       members,
-      seats: this.game && this.game.seats.map(indexOf),
-      pausesUsed: this.game?.pausesUsed ?? [],
+      seats: game?.seats.includes(heir) ? game.seats.map(indexOf) : null,
+      pausesUsed: game?.pausesUsed ?? [],
       lastGameId: this.lastGameId,
+      scores: [...this.scores.all],
+      series: this.series,
     });
   }
 
   private forgetAbsent() {
     if (this.closed || this.game) return;
-    this.guests = this.guests.filter((guest) => guest.connection);
+    this.removeAbsent();
     this.announceLobby();
   }
 
@@ -560,15 +707,27 @@ export class HostRoom {
   }
 
   private lobbyFor(you: number): Lobby {
-    const players = [this.host, ...this.guests].map(({ name }) => name);
+    const { entrants, series, nextGame } = this;
+    const people = [this.host, ...this.guests];
+    const endsAt = nextGame?.endsAt ?? null;
     const coHost = this.coHost ? this.guests.indexOf(this.coHost) + 1 : 0;
     return {
       ...this.options,
-      players,
+      players: people.map(({ name }) => name),
       you,
       inGame: this.game !== null,
       coHost: coHost || null,
       aiNames: this.aiNames.slice(0, this.options.aiCount),
+      // Without the owners, which are secrets.
+      scores: this.scores.all.map(({ owner, lastStart: _lastStart, ...score }) => {
+        const seat = entrants.findIndex((entrant) => entrant.owner === owner);
+        return { ...score, seat: seat === -1 ? null : seat };
+      }),
+      series,
+      break: nextGame && {
+        msLeft: endsAt && Math.max(0, endsAt - Date.now()),
+        ready: people.flatMap(({ token }, i) => (this.ready.has(token) ? [i] : [])),
+      },
     };
   }
 
@@ -620,6 +779,19 @@ export class HostRoom {
 /** The time for a turn stands still during a pause, and while a power-up is shown. */
 function updateClock({ clock, pause, isShowingPowerUp }: RunningGame) {
   clock.setPaused(pause !== null || isShowingPowerUp);
+}
+
+/** Brings up to date who is disconnected. */
+function findAway({ seats, away }: RunningGame) {
+  away.clear();
+  seats.forEach((guest, seat) => {
+    if (guest && !guest.connection) away.add(seat);
+  });
+}
+
+/** The people in a game, besides the host. */
+function getGuests({ seats }: RunningGame): Guest[] {
+  return seats.filter((guest) => guest !== null);
 }
 
 function tellHeir(guest: Guest, succession: Succession | null) {

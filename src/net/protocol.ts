@@ -1,4 +1,4 @@
-import { BOARD_SIZES, GAME_MODES, TURN_LENGTHS } from '../app/settings';
+import { BOARD_SIZES, GAME_MODES, SERIES_LENGTHS, TURN_LENGTHS } from '../app/settings';
 import type { GameMode } from '../app/settings';
 import { DIFFICULTIES } from '../game/difficulty';
 import type { Difficulty } from '../game/difficulty';
@@ -6,6 +6,9 @@ import { EMOTE_IDS } from '../game/emotes';
 import type { Emote } from '../game/emotes';
 import { MAX_PLAYERS, MIN_PLAYERS, createGame, isPartyAction, playAction } from '../game/engine';
 import { MAX_NAME_LENGTH } from '../game/names';
+import type { Feats } from '../game/awards';
+import { SCORINGS } from '../game/score';
+import type { Score, Scoring, Tally } from '../game/score';
 import { BOARD_SHAPES } from '../game/shapes';
 import type { BoardShape } from '../game/shapes';
 import { TIME_UP_RULES } from '../game/timeUp';
@@ -20,13 +23,18 @@ import type {
   PowerUpUse,
   ZoneChoice,
 } from '../game/types';
+import { MAX_SCORES } from './scoreKeeper';
+import type { KeptScore } from './scoreKeeper';
 
 /** Increase when a change would stop older pages from playing with newer ones. */
-export const PROTOCOL_VERSION = 14;
+export const PROTOCOL_VERSION = 15;
 
 /** An online game resumes by itself after this long, so nobody can hold it up forever. */
 export const MAX_PAUSE_MS = 120_000;
 export const PAUSES_PER_PLAYER = 3;
+
+/** Between the games of a series. */
+export const BREAK_MS = 10_000;
 
 /** How many different games luck can lead to. */
 export const SEEDS = 2 ** 32;
@@ -44,7 +52,7 @@ export type WireAction =
   | `grounded:${number}`
   | 'scatter';
 
-/** What the host chooses for the next game. */
+/** What the host chooses for the next game, or the next series. */
 export interface RoomOptions {
   mode: GameMode;
   hidePowerUps: boolean;
@@ -56,6 +64,29 @@ export interface RoomOptions {
   difficulty: Difficulty;
   turnSeconds: number;
   timeUp: TimeUpRule;
+  /** One of `SERIES_LENGTHS`. */
+  gameCount: number;
+  scoring: Scoring;
+}
+
+/** Several games back to back, for one of `SERIES_LENGTHS` above 1. */
+export interface Series {
+  length: number;
+  /** How many of the games are finished. */
+  played: number;
+}
+
+/** The time between two games of a series. */
+export interface Break {
+  /** How long until the next game, or null while the host is holding it. */
+  msLeft: number | null;
+  /** Indices in `players` of those who do not want to wait. */
+  ready: number[];
+}
+
+export interface LobbyScore extends Score {
+  /** Index among `players` and then `aiNames`, or null if they are not here any more. */
+  seat: number | null;
 }
 
 export interface Lobby extends RoomOptions {
@@ -69,6 +100,12 @@ export interface Lobby extends RoomOptions {
   coHost: number | null;
   /** As many as `aiCount`. Nobody in the room has one of these names. */
   aiNames: string[];
+  /** Everyone here, and those who left with points. */
+  scores: LobbyScore[];
+  /** The one being played, or the last one if that was the latest thing to happen. */
+  series: Series | null;
+  /** Null unless a series is about to go on. */
+  break: Break | null;
 }
 
 export interface Member {
@@ -80,12 +117,17 @@ export interface Member {
 /** What the next host needs, besides what every guest knows, to take over the room. */
 export interface Succession {
   /** Everyone with a place in the room, in order of joining but with the host first. */
-  members: Member[];
-  /** Index in `members` of the person in each seat, or null if no game is running. */
+  members: (Member & { hasLeft: boolean })[];
+  /**
+   * Index in `members` of the person in each seat. Null if no game is running, or if whoever
+   * receives this is not in it, and so could not carry it on.
+   */
   seats: number[] | null;
   /** By seat. */
   pausesUsed: number[];
   lastGameId: number;
+  scores: KeptScore[];
+  series: Series | null;
 }
 
 export interface PauseStatus {
@@ -108,6 +150,8 @@ export interface GameSnapshot extends RoomOptions, PauseStatus {
   sync: number;
   /** Where the luck comes from in a Party game. Null in Classic. */
   seed: number | null;
+  /** The seat of whoever has the first turn. */
+  first: number;
   you: number;
   names: string[];
   actions: WireAction[];
@@ -116,7 +160,7 @@ export interface GameSnapshot extends RoomOptions, PauseStatus {
   turnMsLeft: number;
 }
 
-export type RejectReason = 'full' | 'started' | 'version' | 'replaced';
+export type RejectReason = 'full' | 'version' | 'replaced';
 
 export type GuestMessage =
   /** `token` is a secret that lets the same guest reclaim their seat. */
@@ -124,6 +168,8 @@ export type GuestMessage =
   | { type: 'action'; gameId: number; sync: number; index: number; action: WireAction }
   | { type: 'pause'; gameId: number; paused: boolean }
   | { type: 'emote'; gameId: number; emote: Emote }
+  /** Done with the result of the last game. */
+  | { type: 'ready' }
   | { type: 'leave' };
 
 export type HostMessage =
@@ -134,6 +180,7 @@ export type HostMessage =
   | ({ type: 'pause'; gameId: number } & PauseStatus)
   | { type: 'emote'; gameId: number; player: number; emote: Emote }
   | { type: 'rejected'; reason: RejectReason }
+  | { type: 'scoreCleared' }
   /** Sent only to whoever is next in line to be the host, or null if that changed. */
   | { type: 'succession'; succession: Succession | null }
   /** The host is stepping down, and may be leaving altogether. */
@@ -180,10 +227,13 @@ export function pickOptions({
   difficulty,
   turnSeconds,
   timeUp,
+  gameCount,
+  scoring,
 }: RoomOptions): RoomOptions {
   const party = { hidePowerUps, zones, hasSpecialCells };
   const board = { boardSize, boardShape };
-  return { mode, ...party, ...board, aiCount, difficulty, turnSeconds, timeUp };
+  const timer = { turnSeconds, timeUp };
+  return { mode, ...party, ...board, aiCount, difficulty, ...timer, gameCount, scoring };
 }
 
 /** Trims a name to what the game allows, or returns `fallback` if nothing is left. */
@@ -191,17 +241,8 @@ export function cleanName(name: string, fallback: string): string {
   return name.trim().slice(0, MAX_NAME_LENGTH).trim() || fallback;
 }
 
-/** Rebuilds a game from a snapshot. Returns null if it breaks the rules. */
-export function restoreGame({
-  names,
-  aiCount,
-  boardSize,
-  boardShape,
-  seed,
-  zones,
-  hasSpecialCells,
-  actions,
-}: Pick<
+/** What a game starts with. */
+type Opening = Pick<
   GameSnapshot,
   | 'names'
   | 'aiCount'
@@ -210,12 +251,23 @@ export function restoreGame({
   | 'seed'
   | 'zones'
   | 'hasSpecialCells'
-  | 'actions'
->): GameState | null {
+  | 'first'
+>;
+
+/** The game of a snapshot before anything happened. */
+export function openGame(opening: Opening): GameState {
+  const { names, aiCount, boardSize, boardShape, seed, zones, hasSpecialCells, first } = opening;
   const party = seed === null ? null : { seed, zones, hasSpecialCells };
-  let state = createGame(names.length, aiCount, boardSize, names, boardShape, party);
-  for (const action of actions) {
-    const result = playAction(state, fromWire(action, boardSize));
+  return createGame(names.length, aiCount, boardSize, names, boardShape, party, first);
+}
+
+/** Rebuilds a game from a snapshot. Returns null if it breaks the rules. */
+export function restoreGame(
+  snapshot: Opening & Pick<GameSnapshot, 'actions'>,
+): GameState | null {
+  let state = openGame(snapshot);
+  for (const action of snapshot.actions) {
+    const result = playAction(state, fromWire(action, snapshot.boardSize));
     if (!result) return null;
     state = result.state;
   }
@@ -247,6 +299,8 @@ export function parseGuestMessage(data: unknown): GuestMessage | null {
       const isValid = isCount(gameId) && isOneOf(EMOTE_IDS, emote);
       return isValid ? { type: 'emote', gameId, emote } : null;
     }
+    case 'ready':
+      return { type: 'ready' };
     case 'leave':
       return { type: 'leave' };
     default:
@@ -281,11 +335,13 @@ export function parseHostMessage(data: unknown): HostMessage | null {
       return isValid ? { type: 'emote', gameId, player, emote } : null;
     }
     case 'rejected': {
-      const reason = (['full', 'started', 'version', 'replaced'] as const).find(
+      const reason = (['full', 'version', 'replaced'] as const).find(
         (known) => known === data.reason,
       );
       return reason ? { type: 'rejected', reason } : null;
     }
+    case 'scoreCleared':
+      return { type: 'scoreCleared' };
     case 'succession': {
       if (data.succession === null) return { type: 'succession', succession: null };
       const succession = parseSuccession(data.succession);
@@ -308,16 +364,18 @@ function parseAction(data: Record<string, unknown>) {
 
 function parseOptions(data: Record<string, unknown>): RoomOptions | null {
   const { mode, hidePowerUps, zones, hasSpecialCells, boardSize, boardShape } = data;
-  const { aiCount, difficulty, turnSeconds, timeUp } = data;
+  const { aiCount, difficulty, turnSeconds, timeUp, gameCount, scoring } = data;
   if (!isOneOf(GAME_MODES, mode)) return null;
   if (typeof hidePowerUps !== 'boolean' || typeof hasSpecialCells !== 'boolean') return null;
   if (!isOneOf(ZONE_CHOICES, zones)) return null;
   if (!isOneOf(BOARD_SIZES, boardSize) || !isOneOf(BOARD_SHAPES, boardShape)) return null;
   if (!isCount(aiCount) || !isOneOf(DIFFICULTIES, difficulty)) return null;
   if (!isOneOf(TURN_LENGTHS, turnSeconds) || !isOneOf(TIME_UP_RULES, timeUp)) return null;
+  if (!isOneOf(SERIES_LENGTHS, gameCount) || !isOneOf(SCORINGS, scoring)) return null;
   const party = { hidePowerUps, zones, hasSpecialCells };
   const board = { boardSize, boardShape };
-  return { mode, ...party, ...board, aiCount, difficulty, turnSeconds, timeUp };
+  const timer = { turnSeconds, timeUp };
+  return { mode, ...party, ...board, aiCount, difficulty, ...timer, gameCount, scoring };
 }
 
 function parseLobby(data: unknown): Lobby | null {
@@ -329,23 +387,103 @@ function parseLobby(data: unknown): Lobby | null {
   if (!isNameList(players) || !players.length || !isCount(you) || you >= players.length) return null;
   if (players.length + options.aiCount > MAX_PLAYERS) return null;
   if (coHost !== null && !(isCount(coHost) && coHost < players.length)) return null;
-  return { ...options, players, you, inGame, coHost, aiNames };
+  const series = parseSeries(data.series);
+  const nextBreak = parseBreak(data.break, players.length);
+  const scores = parseList(data.scores, (score) =>
+    parseLobbyScore(score, players.length + aiNames.length),
+  );
+  if (series === undefined || nextBreak === undefined || !scores) return null;
+  return { ...options, players, you, inGame, coHost, aiNames, scores, series, break: nextBreak };
+}
+
+/** Returns undefined if it is not valid, because null means that there is no series. */
+function parseSeries(data: unknown): Series | null | undefined {
+  if (data === null) return null;
+  if (!isRecord(data)) return undefined;
+  const { length, played } = data;
+  if (!isOneOf(SERIES_LENGTHS, length) || !isCount(played) || played > length) return undefined;
+  return { length, played };
+}
+
+/** Returns undefined if it is not valid, because null means that there is no break. */
+function parseBreak(data: unknown, playerCount: number): Break | null | undefined {
+  if (data === null) return null;
+  if (!isRecord(data)) return undefined;
+  const { msLeft, ready } = data;
+  if (msLeft !== null && !(isCount(msLeft) && msLeft <= BREAK_MS)) return undefined;
+  if (!isSeatList(ready) || !ready.every((i) => i < playerCount)) return undefined;
+  return { msLeft, ready };
+}
+
+function parseLobbyScore(data: unknown, seatCount: number): LobbyScore | null {
+  const score = parseScore(data);
+  if (!score) return null;
+  const { seat } = data as { seat: unknown };
+  return seat === null || (isCount(seat) && seat < seatCount) ? { ...score, seat } : null;
+}
+
+function parseKeptScore(data: unknown): KeptScore | null {
+  const score = parseScore(data);
+  if (!score) return null;
+  const { owner, lastStart } = data as { owner: unknown; lastStart: unknown };
+  if (!isCount(lastStart)) return null;
+  if (score.isAI) return isCount(owner) ? { ...score, owner, lastStart } : null;
+  return isToken(owner) ? { ...score, owner, lastStart } : null;
+}
+
+function parseScore(data: unknown): Score | null {
+  if (!isRecord(data)) return null;
+  const { name, isAI, trophies } = data;
+  const [series, room] = [parseTally(data.series), parseTally(data.room)];
+  const game = data.game === null ? null : parseTally(data.game);
+  if (!isString(name, MAX_NAME_LENGTH) || typeof isAI !== 'boolean') return null;
+  const feats = parseFeats(data.feats);
+  if (!series || !room || (data.game !== null && !game) || !isCount(trophies)) return null;
+  return feats && { name, isAI, game, series, room, trophies, feats };
+}
+
+function parseTally(data: unknown): Tally | null {
+  if (!isRecord(data) || !isCount(data.points) || !isCount(data.wins)) return null;
+  return { points: data.points, wins: data.wins };
+}
+
+function parseFeats(data: unknown): Feats | null {
+  if (!isRecord(data)) return null;
+  const { chain, captures, comeback } = data;
+  if (!isCount(chain) || !isCount(captures)) return null;
+  if (comeback !== null && !(isCount(comeback) && comeback < 100)) return null;
+  return { chain, captures, comeback };
+}
+
+/** Returns null if any of the scores is not valid. */
+function parseList<T>(data: unknown, parse: (item: unknown) => T | null): T[] | null {
+  if (!Array.isArray(data) || data.length > MAX_SCORES) return null;
+  const items = data.map(parse);
+  return items.includes(null) ? null : (items as T[]);
 }
 
 function parseSuccession(data: unknown): Succession | null {
   if (!isRecord(data)) return null;
   const { members, seats, pausesUsed, lastGameId } = data;
-  const isMember = (value: unknown): value is Member =>
-    isRecord(value) && isString(value.name, MAX_NAME_LENGTH) && isToken(value.token);
+  const isMember = (value: unknown): value is Succession['members'][number] =>
+    isRecord(value) &&
+    isString(value.name, MAX_NAME_LENGTH) &&
+    isToken(value.token) &&
+    typeof value.hasLeft === 'boolean';
   if (!Array.isArray(members) || members.length > MAX_PLAYERS) return null;
   if (!members.every(isMember) || !isCount(lastGameId)) return null;
   if (!Array.isArray(pausesUsed) || !pausesUsed.every(isCount)) return null;
+  const scores = parseList(data.scores, parseKeptScore);
+  const series = parseSeries(data.series);
+  if (!scores || series === undefined) return null;
   if (seats !== null && !(isSeatList(seats) && seats.every((i) => i < members.length))) return null;
   return {
-    members: members.map(({ name, token }) => ({ name, token })),
+    members: members.map(({ name, token, hasLeft }) => ({ name, token, hasLeft })),
     seats,
     pausesUsed,
     lastGameId,
+    scores,
+    series,
   };
 }
 
@@ -358,12 +496,13 @@ function parsePauseStatus(data: Record<string, unknown>): PauseStatus | null {
 
 function parseSnapshot(data: unknown): GameSnapshot | null {
   if (!isRecord(data)) return null;
-  const { gameId, sync, seed, you, names, actions, away, turnMsLeft } = data;
+  const { gameId, sync, seed, first, you, names, actions, away, turnMsLeft } = data;
   const options = parseOptions(data);
   const pause = parsePauseStatus(data);
   if (!options || !pause || !isCount(gameId) || !isCount(sync) || !isCount(you)) return null;
   if (options.mode === 'party' ? !(isCount(seed) && seed < SEEDS) : seed !== null) return null;
   if (!isNameList(names) || names.length < MIN_PLAYERS) return null;
+  if (!isCount(first) || first >= names.length) return null;
   if (pause.pausedBy !== null && pause.pausedBy >= names.length) return null;
   if (you >= names.length - options.aiCount || !isSeatList(away)) return null;
   if (!Array.isArray(actions) || !actions.every(isWireAction)) return null;
@@ -374,6 +513,7 @@ function parseSnapshot(data: unknown): GameSnapshot | null {
     gameId,
     sync,
     seed: seed as number | null,
+    first,
     you,
     names,
     actions,

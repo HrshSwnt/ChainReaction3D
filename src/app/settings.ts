@@ -37,6 +37,9 @@ export const AI_COUNTS = [0, 1, 2, 3, 4, 5, 6];
 /** In seconds. 0 means no limit. */
 export const TURN_LENGTHS = [0, 15, 30, 60, 90];
 
+/** How many games an online room can play back to back. 1 is not a series. */
+export const SERIES_LENGTHS = [1, 3, 5, 7, 10];
+
 export const DEFAULT_SETTINGS: Readonly<GameSettings> = {
   mode: 'classic',
   hidePowerUps: false,

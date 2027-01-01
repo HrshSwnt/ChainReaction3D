@@ -465,6 +465,7 @@ export class GameController {
       this.audio.playWin();
       this.view.continueReaction(state.board, state.winnerId);
       this.ui.showGameOver(displayName(state.players[state.winnerId]), session.online);
+      session.gameEnded();
     }
   }
 

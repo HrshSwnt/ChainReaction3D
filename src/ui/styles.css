@@ -337,6 +337,7 @@ button:focus-visible,
 .toggle input:focus-visible,
 .party-options > :focus-visible,
 .label-choice select:focus-visible,
+.game-count:focus-visible,
 .timer-setting select:focus-visible {
   outline: 2px solid var(--text-primary);
   outline-offset: 2px;
@@ -690,11 +691,22 @@ button:focus-visible,
 
 .room-players .player-name {
   flex: 1;
+  white-space: nowrap;
 }
 
 .room-players .name-suffix {
   flex: none;
   font-size: 0.85rem;
+}
+
+.player-badges {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+
+.player-badges:empty {
+  display: none;
 }
 
 .player-badge {
@@ -761,6 +773,52 @@ button:focus-visible,
 
 .toast:empty {
   display: none;
+}
+
+/* Someone who left, whose points are kept. */
+.room-players .absent {
+  background: none;
+  border-style: dashed;
+}
+
+.room-players .absent .player-name,
+.room-players .absent .player-score {
+  color: var(--text-secondary);
+}
+
+.player-score {
+  flex: none;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.start-row {
+  display: flex;
+  gap: 8px;
+}
+
+.start-row .start-btn {
+  flex: 1;
+  min-width: 0;
+}
+
+.room-actions {
+  display: flex;
+}
+
+.room-actions .text-btn {
+  white-space: nowrap;
+}
+
+.game-count {
+  flex: none;
+  padding: 0 10px;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text-primary);
+  font: inherit;
+  cursor: pointer;
 }
 
 /* The start button follows directly. */
@@ -1329,6 +1387,153 @@ button:focus-visible,
   background-clip: text;
 }
 
+/* The score, and the way to the next game */
+.standings {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.standings th,
+.standings td {
+  padding: 5px 0 5px 14px;
+  font-weight: 400;
+  text-align: right;
+}
+
+.standings th:first-child {
+  /* Names shorten to leave room for the numbers. */
+  width: 99%;
+  max-width: 0;
+  padding-left: 0;
+  text-align: left;
+}
+
+.standings thead th {
+  border-bottom: 1px solid var(--border);
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}
+
+.standings tbody th > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.standings .is-you th,
+.standings .of-series,
+.without-series .of-room {
+  font-weight: 700;
+}
+
+.standings thead .of-series {
+  font-weight: 400;
+}
+
+.standings .absent,
+.standings .of-game {
+  color: var(--text-secondary);
+}
+
+.without-series .of-series {
+  display: none;
+}
+
+.pause-content .standings {
+  margin-top: 20px;
+}
+
+/* What the last game gave would be confusing in the middle of another. */
+.pause-content .of-game {
+  display: none;
+}
+
+.room-result {
+  margin-bottom: 12px;
+}
+
+.next-game {
+  margin-top: 16px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.awards {
+  display: grid;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  font-size: 0.9rem;
+  text-align: left;
+}
+
+.awards > div {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.awards dt {
+  flex: none;
+  color: var(--text-secondary);
+}
+
+.awards dd {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.award-winner {
+  /* Wraps rather than shortens, so that nobody who shares an award is left out. */
+  min-width: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+.end-actions {
+  display: flex;
+  justify-content: center;
+}
+
+.award-value {
+  flex: none;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* More to show, and the players above or beside it should stay in sight. */
+.with-score .gameover-content {
+  max-width: 440px;
+  max-height: 100%;
+  padding: 28px 32px 20px;
+  overflow-y: auto;
+}
+
+.with-score h2 {
+  margin-bottom: 16px;
+  font-size: 1.5rem;
+}
+
+.break-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.break-actions button {
+  flex: 1;
+  padding: 12px 6px;
+  font-size: 1rem;
+  white-space: nowrap;
+}
+
 /* Tutorial */
 .in-tutorial #game-canvas {
   padding: 24px 24px 24px 348px;
@@ -1489,6 +1694,10 @@ button:focus-visible,
     justify-content: start;
   }
 
+  .gameover-panel.with-score {
+    padding: 116px 0 12px;
+  }
+
   .emote-spot {
     top: calc(100% + 4px);
     left: 0;
@@ -1504,6 +1713,10 @@ button:focus-visible,
 @media (max-aspect-ratio: 7/5) and (max-width: 800px) {
   .hud-players {
     grid-template-columns: repeat(3, minmax(0, auto));
+  }
+
+  .gameover-panel.with-score {
+    padding-top: 136px;
   }
 
   /* Inwards from the edge of the screen. */
@@ -1592,6 +1805,54 @@ button:focus-visible,
 
   .setting-group {
     margin-bottom: 14px;
+  }
+
+  .with-score .gameover-content {
+    padding: 14px 20px 8px;
+  }
+
+  .with-score h2 {
+    margin-bottom: 8px;
+    font-size: 1.15rem;
+  }
+
+  .awards {
+    gap: 3px;
+    margin-top: 8px;
+    padding-top: 6px;
+  }
+
+  /* Names need the room more. */
+  .awards .unit {
+    display: none;
+  }
+
+  .standings th,
+  .standings td {
+    padding: 4px 0 4px 10px;
+  }
+
+  .next-game,
+  .break-actions {
+    margin-top: 10px;
+  }
+
+  /* On the edge, like power-ups in a game, to leave room for names. */
+  .room-players .name-row {
+    position: relative;
+  }
+
+  .room-players .player-badges {
+    position: absolute;
+    top: -9px;
+    right: 6px;
+    padding: 0 2px;
+    background: var(--bg-secondary);
+    border-radius: 6px;
+  }
+
+  .room-players .player-badge {
+    font-size: 0.7rem;
   }
 
   .hud-panel {
@@ -1741,7 +2002,7 @@ button:focus-visible,
     margin-bottom: 8px;
   }
 
-  .leave-btn {
+  .room-actions .text-btn {
     margin-top: 2px;
     padding: 6px;
   }
@@ -1811,6 +2072,10 @@ button:focus-visible,
   .menu-content {
     padding-top: 8px;
     padding-bottom: 8px;
+  }
+
+  .online-room {
+    margin-top: 4px;
   }
 
   .button-group button {
@@ -1966,5 +2231,59 @@ button:focus-visible,
 @media (max-height: 500px) and (min-aspect-ratio: 7/5) and (min-width: 740px) {
   #app {
     --names-width: 190px;
+  }
+}
+
+/* Phones on their side, where the players are to the left. */
+@media (max-height: 450px) and (min-aspect-ratio: 7/5) {
+  .gameover-panel.with-score {
+    padding: 8px 76px 8px 228px;
+  }
+
+  .with-score .gameover-content {
+    width: 100%;
+    padding: 10px 20px 4px;
+  }
+
+  .with-score h2 {
+    margin-bottom: 4px;
+    font-size: 1.1rem;
+  }
+
+  .standings,
+  .awards {
+    font-size: 0.85rem;
+  }
+
+  .awards {
+    gap: 2px;
+    margin-top: 4px;
+    padding-top: 4px;
+  }
+
+  .standings th,
+  .standings td {
+    padding-top: 2px;
+    padding-bottom: 2px;
+  }
+
+  .next-game,
+  .break-actions {
+    margin-top: 6px;
+  }
+
+  .break-actions button,
+  .with-score .primary-btn {
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+
+  .with-score .room-result {
+    margin-bottom: 4px;
+  }
+
+  .with-score .text-btn {
+    margin-top: 0;
+    padding: 6px;
   }
 }
