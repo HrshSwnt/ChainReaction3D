@@ -3,46 +3,52 @@
 ## Project Structure
 
 ```
-ChainReaction3D/
-├── src/
-│   ├── game/           # Core game logic
-│   │   ├── types.ts    # TypeScript types and interfaces
-│   │   ├── board.ts    # Board state and game rules
-│   │   └── engine.ts   # Game engine, moves, AI
-│   ├── render/         # 3D rendering
-│   │   └── renderer.ts # Three.js renderer with bloom
-│   ├── ui/             # User interface
-│   │   ├── gameui.ts   # UI panels and controls
-│   │   └── styles.css  # Styling
-│   ├── audio/          # Sound effects
-│   │   └── manager.ts  # Web Audio API wrapper
-│   ├── main.ts         # Entry point
-│   └── vite-env.d.ts   # Vite type declarations
-├── .github/workflows/  # GitHub Actions
-│   └── deploy.yml      # Auto-deploy to Pages
-├── index.html          # HTML template
-├── package.json        # Dependencies
-├── tsconfig.json       # TypeScript config
-├── vite.config.ts      # Vite config
-└── README.md          # Project documentation
+src/
+├── main.ts               # Creates the parts below and connects them
+├── theme.ts              # Player colours
+├── game/                 # Rules. Pure functions, no DOM or Three.js
+│   ├── types.ts
+│   ├── board.ts          # Grid queries, critical mass, legal cells
+│   ├── reaction.ts       # Chain reactions, resolved in waves
+│   ├── engine.ts         # Turns, elimination, winning, undo
+│   ├── ai.ts             # Move choice
+│   └── testing.ts        # Board notation and seeded random for tests
+├── app/
+│   ├── controller.ts     # Runs a game: turns, AI pacing, when input counts
+│   └── settings.ts       # Options and their defaults
+├── input/
+│   └── boardInput.ts     # Pointer events to cell taps and hovers
+├── render/
+│   ├── renderer.ts       # Scene, camera, bloom, grid, hover rings
+│   ├── ballLayer.ts      # Ball meshes and move animations
+│   ├── boardLayout.ts    # Cell and world coordinates
+│   └── animator.ts       # Timed animations driven by the render loop
+├── ui/
+│   ├── domUI.ts          # Which panel is visible
+│   ├── setupPanel.ts
+│   ├── hud.ts
+│   ├── gameOverPanel.ts
+│   ├── dom.ts            # Small DOM helpers
+│   └── styles.css
+└── audio/
+    └── manager.ts        # Synthesised sound effects
 ```
 
-## Key Components
+Tests sit next to the code they cover, as `*.test.ts`.
 
-### Game Logic (`src/game/`)
-- **Board** - 2D grid with cells containing balls
-- **Engine** - Handles moves, chain reactions, win conditions
-- **AI** - Simple heuristic-based AI (can be improved)
+## How a Move Flows
 
-### Renderer (`src/render/`)
-- **Three.js** - Orthographic camera for clean grid view
-- **Bloom** - UnrealBloomPass for glowing balls
-- **Animation** - Smooth scale and position transitions
+1. `boardInput` turns a tap into a cell and calls `GameController.tapCell`.
+2. The controller calls `playMove`, which returns the next `GameState` and the list of
+   explosion waves. The previous state is never modified.
+3. `BallLayer.animateMove` plays the waves, moving the existing meshes from cell to cell.
+4. When it finishes, the controller adopts the new state and continues with any AI turns.
 
-### UI (`src/ui/`)
-- **Setup Panel** - Game configuration before start
-- **HUD** - Current player, controls, player list
-- **Game Over** - Winner announcement
+The controller knows the board, UI and audio only through the `BoardView`, `GameUI` and
+`GameAudio` interfaces, so its tests use simple stand-ins.
+
+Starting or leaving a game increments a session number. Anything still waiting on an
+animation or AI delay compares it afterwards and stops if it has changed.
 
 ## Running the Game
 
@@ -61,68 +67,71 @@ npm run preview
 
 ## Game Rules Implementation
 
-### Threshold System
-- Board size determines explosion threshold
-- 5×5, 4×4 → 2 balls
-- 6×6 → 3 balls  
-- 7×7, 8×8 → 4 balls
-- 9×9+ → 5 balls
+### Critical Mass
+A cell explodes when it holds as many balls as it has neighbours, on every board size:
+- Corner: 2
+- Edge: 3
+- Elsewhere: 4
 
 ### Chain Reactions
-1. Place ball on cell
-2. If count >= threshold, detonate
-3. Detonation captures adjacent opponent cells
-4. Captured cells may chain-detonate
-5. Continue until no more chains
+1. Add the ball to the cell.
+2. Every cell at critical mass explodes at the same moment. This is one wave.
+3. Each exploding cell loses one ball per neighbour, and each neighbour gains one and
+   changes to the player's colour. Balls are never created or lost.
+4. Repeat until no cell is at critical mass, or the player owns every ball.
 
-### Win Condition
-- Last player with balls on board wins
-- Draw if board clears completely
+The second stopping condition matters: a won board can hold too many balls to ever settle,
+so its final position may show cells above their limit. During play, no cell at rest does.
+
+### Turns and Winning
+- A player with no balls is out, once they have had their first turn. Their turns are skipped.
+- The last player left wins. Draws cannot happen, because balls never leave the board.
 
 ## Customizing
 
-### Adding New Colors
-Edit `src/game/types.ts`:
-```typescript
-export const PLAYER_COLORS = {
-  // ... existing colors
-  purple: { hex: '#aa00ff', emissive: '#3a0057', name: 'Purple' },
-};
-```
+### Player Colors
+Edit `src/theme.ts`. Colors are matched to players by position in the list.
 
 ### Adjusting AI Difficulty
-Edit `getAIMove()` in `src/game/engine.ts`:
-- Increase/decrease scoring weights
-- Add lookahead for better strategy
-- Implement minimax for stronger AI
+`chooseMove()` in `src/game/ai.ts` plays out each legal move and scores the result with
+`evaluateBoard()`. Change the weights there, or search further ahead for a stronger AI.
 
 ### Changing Visual Style
 - Colors: `src/ui/styles.css`
-- 3D appearance: `src/render/renderer.ts`
-- Bloom settings: `UnrealBloomPass` parameters
+- Lighting, bloom and background: `src/render/renderer.ts`
+- Ball materials and animation timing: `src/render/ballLayer.ts`
+- Space kept clear for the HUD: the padding on `#game-canvas` in `src/ui/styles.css`
 
 ## Deployment
 
 The project auto-deploys to GitHub Pages on push to `main`:
 
 1. Push to GitHub
-2. GitHub Actions builds the project
+2. GitHub Actions tests and builds the project
 3. Deploys `dist/` to Pages
-4. Access at `https://yourusername.github.io/ChainReaction3D/`
+4. Live at <https://hrshswnt.github.io/ChainReaction3D/>
+
+The repository's Pages source must be set to **GitHub Actions** (Settings → Pages). A fork
+needs this done once before its first deploy.
 
 ## Testing
 
-Manual testing checklist:
-- [ ] Board sizes (5×5 to 11×11)
-- [ ] Player counts (2-6)
-- [ ] AI players (0-3)
-- [ ] Chain reactions
-- [ ] Undo functionality
-- [ ] Win detection
+```bash
+npm test            # Run once
+npm run test:watch  # Re-run on change
+npm run check       # Type check, then test
+```
+
+The tests cover the rules (including full random games on every board size), the AI, turn
+handling, and that the balls drawn after each move match the real board. Pull requests run
+them too.
+
+They do not cover layout or appearance, so check these by hand after visual changes:
+- [ ] The setup menu fits without scrolling on desktop and mobile
+- [ ] The HUD does not cover the board, in wide, square and tall windows
 - [ ] AMOLED mode
 - [ ] Sound effects
-- [ ] Mobile touch
-- [ ] Tap-to-confirm mode
+- [ ] Touch input
 
 ## Performance Tips
 

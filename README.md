@@ -2,6 +2,8 @@
 
 A sleek 3D Chain Reaction board game built with Three.js and Vite.
 
+**[▶ Play it in your browser](https://hrshswnt.github.io/ChainReaction3D/)**
+
 ## Features
 
 - 🎮 **3D Rendering** - Beautiful 3D balls with bloom/glow effects using Three.js
@@ -27,26 +29,32 @@ npm run build
 
 # Preview production build
 npm run preview
+
+# Type check and run the tests
+npm run check
 ```
 
 ## Game Rules
 
-1. Players take turns placing balls on the grid
-2. When a cell reaches the threshold (depends on board size), it explodes
-3. Exploding cells capture adjacent opponent cells
-4. Captured cells may chain-explode if they reach the threshold
-5. Last player with balls on the board wins
+1. Players take turns placing a ball on an empty cell or one they already own
+2. A cell explodes when it holds as many balls as it has neighbours: 2 in a corner, 3 on an edge, 4 elsewhere
+3. An exploding cell sends one ball to each neighbour and captures it, along with any balls already there
+4. Captured cells explode in turn if they reach their own limit, and a cell can explode more than once
+5. A player with no balls left after their first turn is out, and the last player standing wins
+
+Undo returns to your previous turn, taking back any AI moves made since.
 
 ## Tech Stack
 
 - **Three.js** - 3D rendering with bloom post-processing
 - **TypeScript** - Type-safe game logic
 - **Vite** - Fast build tool and dev server
-- **Vanilla JS** - No framework overhead, pure game loop
+- **Vitest** - Tests for the rules, AI, turn handling and animations
+- **No UI framework** - Plain DOM and a single render loop
 
 ## Deployment
 
-This project is configured for GitHub Pages deployment via GitHub Actions. Push to `main` and the workflow will automatically build and deploy.
+This project is configured for GitHub Pages deployment via GitHub Actions. Push to `main` and the workflow tests, builds and deploys to <https://hrshswnt.github.io/ChainReaction3D/>.
 
 ## Future Enhancements
 
