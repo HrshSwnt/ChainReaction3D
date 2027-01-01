@@ -45,6 +45,7 @@ src/
 │   ├── hostRoom.ts       # Host's side: seats, checking and passing on moves
 │   ├── guestRoom.ts      # Guest's side: following the host, reconnecting
 │   ├── scoreKeeper.ts    # Everyone's points in a room, and whose turn it is to go first
+│   ├── surprise.ts       # Picks another board or mode for the next game of a series
 │   ├── protocol.ts       # Messages, and checks on incoming ones
 │   ├── connection.ts     # Connection interfaces and keep-alive pings
 │   ├── peerTransport.ts  # The real connections, using PeerJS
@@ -153,6 +154,8 @@ The host's browser is the referee. Every guest connects to the host, not to each
 - After a game in a series, the host's device counts down from the moment it has shown the last
   move (`gameEnded`), then starts the next game itself. During a series, someone who loses their
   connection keeps their seat until they leave, and the AI plays for them.
+- Surprise boards are picked as soon as a game ends, by changing the room's options. So everyone
+  sees what is next, and the host can change it like any other option.
 - Anyone in `guests` but not in the running game's `seats` joined after it began. They only get
   the lobby. If nobody else is left when the host goes, they become the host of an open room.
 - Both sides ping every 3 seconds. After about 15 seconds of silence a connection counts as

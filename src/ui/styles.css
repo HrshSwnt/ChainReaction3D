@@ -338,6 +338,7 @@ button:focus-visible,
 .party-options > :focus-visible,
 .label-choice select:focus-visible,
 .game-count:focus-visible,
+.surprise:focus-visible,
 .timer-setting select:focus-visible {
   outline: 2px solid var(--text-primary);
   outline-offset: 2px;
@@ -810,7 +811,8 @@ button:focus-visible,
   white-space: nowrap;
 }
 
-.game-count {
+.game-count,
+.surprise {
   flex: none;
   padding: 0 10px;
   background: var(--bg-tertiary);
@@ -1460,6 +1462,15 @@ button:focus-visible,
   overflow-wrap: anywhere;
 }
 
+.next-setup {
+  margin-top: 16px;
+  font-weight: 700;
+}
+
+.next-setup:not([hidden]) + .next-game {
+  margin-top: 4px;
+}
+
 .awards {
   display: grid;
   gap: 8px;
@@ -1781,6 +1792,31 @@ button:focus-visible,
 }
 
 @media (max-width: 600px) {
+  /* All three fit on one line, and the button can use two for its text. */
+  .start-row {
+    gap: 6px;
+  }
+
+  .game-count,
+  .surprise {
+    flex: 0 1 auto;
+    min-width: 0;
+    padding: 0 2px 0 6px;
+    font-size: 0.8rem;
+  }
+
+  .start-row .start-btn {
+    min-height: 44px;
+    padding: 2px 6px;
+    font-size: 1rem;
+    line-height: 1.15;
+  }
+
+  .start-row .surprise:not([hidden]) + .start-btn {
+    min-width: 84px;
+    font-size: 0.85rem;
+  }
+
   .menu-actions button {
     font-size: 1rem;
   }
@@ -1832,6 +1868,7 @@ button:focus-visible,
     padding: 4px 0 4px 10px;
   }
 
+  .next-setup,
   .next-game,
   .break-actions {
     margin-top: 10px;
@@ -2267,6 +2304,7 @@ button:focus-visible,
     padding-bottom: 2px;
   }
 
+  .next-setup,
   .next-game,
   .break-actions {
     margin-top: 6px;

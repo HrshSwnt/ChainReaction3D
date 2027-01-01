@@ -152,7 +152,7 @@ export class OnlinePanel {
     this.clearButton = query<HTMLButtonElement>(this.element, '.clear-btn');
     this.endButton = query<HTMLButtonElement>(this.element, '.end-btn');
     query(this.element, '.room-names .label-choice').append(this.series.scoring);
-    this.startButton.before(this.series.gameCount);
+    this.startButton.before(this.series.gameCount, this.series.surprise);
 
     const indexOf = (name: string) => this.room?.lobby.players.indexOf(name) ?? -1;
     this.playerDialog = new PlayerDialog({
@@ -276,6 +276,7 @@ export class OnlinePanel {
     // The length of a series is settled once it has begun.
     const isGoingOn = isSeriesOn(lobby);
     this.series.gameCount.hidden = !isHost || isGoingOn;
+    this.series.surprise.hidden = !isHost || (!isGoingOn && lobby.gameCount === 1);
     this.endButton.hidden = !isHost || !isGoingOn;
     this.startButton.disabled = !canStart;
     this.startButton.textContent = canStart ? describeStart(lobby) : 'Waiting for Players…';

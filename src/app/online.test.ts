@@ -13,7 +13,13 @@ import { MAX_MISSED, PING_MS } from '../net/connection';
 import type { RoomErrorReason } from '../net/connection';
 import { RECONNECT_FOR_MS } from '../net/guestRoom';
 import { LATE_MOVE_MS, RETURN_GRACE_MS } from '../net/hostRoom';
-import { BREAK_MS, MAX_PAUSE_MS, PAUSES_PER_PLAYER, PROTOCOL_VERSION } from '../net/protocol';
+import {
+  BREAK_MS,
+  MAX_PAUSE_MS,
+  PAUSES_PER_PLAYER,
+  PROTOCOL_VERSION,
+  pickOptions,
+} from '../net/protocol';
 import type { RoomOptions } from '../net/protocol';
 import { MemoryTransport } from '../net/testing';
 import { AI_EMOTE_DELAY_MS, GameController } from './controller';
@@ -28,7 +34,7 @@ const UNTIMED: RoomOptions = {
   ...{ mode: 'classic', hidePowerUps: false, zones: 'none', hasSpecialCells: false },
   ...{ boardSize: 5, boardShape: 'square' },
   ...{ aiCount: 0, difficulty: 'medium', turnSeconds: 0, timeUp: 'ai' },
-  ...{ gameCount: 1, scoring: 'points' },
+  ...{ gameCount: 1, surprise: 'none', scoring: 'points' },
 };
 const TIMED: RoomOptions = { ...UNTIMED, turnSeconds: 30 };
 const LONG_ENOUGH_TO_NOTICE = PING_MS * (MAX_MISSED + 2);
@@ -1206,7 +1212,7 @@ describe('changing hosts', () => {
   it('ignores being told to take over a room without having a place in it', async () => {
     const { guests, code } = await openRoom(['Ada']);
     const members = [{ name: 'Hana', token: 'other', hasLeft: false }];
-    const score = { scores: [], series: null };
+    const score = { scores: [], series: null, past: [] };
     const succession = { members, seats: null, pausesUsed: [], lastGameId: 0, ...score };
     transport.links[0].peer.send({ type: 'succession', succession });
     await wait(100);
@@ -1807,6 +1813,71 @@ describe('the score of a room', () => {
         expect(lobbyOf(guest).scores).toEqual(lobbyOf(guests[0]).scores);
       }
       expect(lobbyOf(guests[0]).scores.some(({ trophies }) => trophies > 0)).toBe(true);
+    });
+
+    it('can surprise everyone with another board or mode for every game', async () => {
+      const options: RoomOptions = { ...SERIES, gameCount: 5, surprise: 'all' };
+      const { host, guests, devices } = await openRoom(['Ada', 'Joe'], options);
+      host.online.start();
+      const played: string[] = [];
+      for (let game = 1; game <= 5; game++) {
+        const { mode, boardSize, boardShape } = lobbyOf(guests[0]);
+        await playGame(devices, game);
+        for (const { state } of devices) {
+          expect(state!.board).toMatchObject({ size: boardSize, shape: boardShape });
+          expect(state!.party !== null).toBe(mode === 'party');
+        }
+        played.push(boardShape);
+        // What comes next is known during the break.
+        expect(lobbyOf(guests[1])).toMatchObject(pickOptions(lobbyOf(host)));
+        expect(lobbyOf(host).boardShape).not.toBe(boardShape);
+        await wait(BREAK_MS);
+      }
+      expect(played[0]).toBe(SERIES.boardShape);
+      expect(new Set(played).size).toBe(5);
+      expect(lobbyOf(host).series).toEqual({ length: 5, played: 5 });
+    });
+
+    it('lets the host change a surprise, and does not surprise anyone with a single game', async () => {
+      const { host, guests, devices } = await openRoom(['Ada'], { ...SERIES, surprise: 'board' });
+      host.online.start();
+      await playGame(devices, 1);
+      host.online.hold();
+      host.online.setOptions({ ...pickOptions(lobbyOf(host)), boardSize: 5, boardShape: 'l', surprise: 'none' });
+      host.online.start();
+      await playGame(devices, 2);
+      expect(guests[0].state!.board).toMatchObject({ size: 5, shape: 'l' });
+      expect(lobbyOf(host)).toMatchObject({ boardSize: 5, boardShape: 'l' });
+
+      host.online.endSeries();
+      await wait(100);
+      host.online.returnToRoom();
+      host.online.setOptions({ ...SERIES, gameCount: 1, surprise: 'all' });
+      host.online.start();
+      await playGame(devices, 3);
+      expect(lobbyOf(host)).toMatchObject({ mode: 'classic', boardSize: 5, boardShape: 'square' });
+    });
+
+    it('does not bring back a board after the host has changed', async () => {
+      const options: RoomOptions = { ...SERIES, gameCount: 7, surprise: 'board' };
+      const { host, guests, devices } = await openRoom(['Ada', 'Joe'], options);
+      host.online.start();
+      const shapes: string[] = [];
+      for (let game = 1; game <= 3; game++) {
+        shapes.push(lobbyOf(host).boardShape);
+        await playGame(devices, game);
+        if (game < 3) await wait(BREAK_MS);
+      }
+      const { boardShape } = lobbyOf(host);
+      host.online.leave();
+      await wait(FOLLOW);
+      expect(lobbyOf(guests[0])).toMatchObject({ boardShape, surprise: 'board' });
+      for (let game = 4; game <= 7; game++) {
+        shapes.push(lobbyOf(guests[0]).boardShape);
+        if (lobbyOf(guests[0]).break) await wait(BREAK_MS);
+        await playGame(guests, game);
+      }
+      expect(new Set(shapes).size).toBe(7);
     });
 
     it('can be handed over while it is on hold', async () => {

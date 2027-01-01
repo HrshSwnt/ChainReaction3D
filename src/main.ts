@@ -82,7 +82,7 @@ const ui = new DomUI(app, settings, {
       // The choices that are likely to be meant for the room as well.
       const { mode, hidePowerUps, zones, hasSpecialCells, difficulty } = settings;
       const chosen = { mode, hidePowerUps, zones, hasSpecialCells, difficulty };
-      const series = { gameCount: 1, scoring: 'points' as const };
+      const series = { gameCount: 1, surprise: 'none' as const, scoring: 'points' as const };
       const options = pickOptions({ ...DEFAULT_SETTINGS, ...chosen, ...series });
       void online.create(name, options).then(() => {
         if (online.roomCode) rememberRoom(online.roomCode);

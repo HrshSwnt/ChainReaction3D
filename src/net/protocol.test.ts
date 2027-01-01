@@ -21,6 +21,7 @@ const game = {
   turnSeconds: 30,
   timeUp: 'next' as const,
   gameCount: 3,
+  surprise: 'none',
   scoring: 'wins' as const,
   names: ['A', 'B', 'C'],
   actions: [0, 1, 'handOver' as const, 2],
@@ -83,6 +84,7 @@ describe('messages from a host', () => {
     { first: 3 },
     { first: undefined },
     { gameCount: 4 },
+    { surprise: 'size' },
     { scoring: 'captures' },
     { actions: [0.5] },
     { actions: ['win'] },
@@ -112,6 +114,7 @@ describe('messages from a host', () => {
       lastGameId: 4,
       scores: [{ ...score, owner: 'a', lastStart: 4 }],
       series: null,
+      past: [{ mode: 'party', boardSize: 7, boardShape: 'ring' }],
     };
     const parse = (change: object) =>
       parseHostMessage({ type: 'succession', succession: { ...succession, ...change } });
@@ -126,6 +129,8 @@ describe('messages from a host', () => {
       { scores: [{ ...score, owner: 1, lastStart: 4 }] }, // Only AI players are numbered
       { scores: [{ ...score, owner: 'a' }] },
       { series: undefined },
+      { past: undefined },
+      { past: [{ mode: 'party', boardSize: 6, boardShape: 'ring' }] },
       { members: 'Hana' },
       { seats: [0, 2] },
       { pausesUsed: [-1] },
@@ -141,7 +146,7 @@ describe('messages from a host', () => {
     const lobby = {
       ...{ mode: 'party', hidePowerUps: true, zones: 'clear', hasSpecialCells: true },
       ...{ boardSize: 5, boardShape: 'ring', aiCount: 1, difficulty: 'easy', turnSeconds: 0, timeUp: 'ai' },
-      ...{ gameCount: 5, scoring: 'points' },
+      ...{ gameCount: 5, surprise: 'all', scoring: 'points' },
       ...{ inGame: false, coHost: null },
       ...{ players: ['Hana'], you: 0, aiNames: ['Joe'] },
       scores: [{ ...score, seat: 0 }, { ...score, isAI: true, game: tally, seat: null }],

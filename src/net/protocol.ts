@@ -25,9 +25,11 @@ import type {
 } from '../game/types';
 import { MAX_SCORES } from './scoreKeeper';
 import type { KeptScore } from './scoreKeeper';
+import { SURPRISES } from './surprise';
+import type { Setup, Surprise } from './surprise';
 
 /** Increase when a change would stop older pages from playing with newer ones. */
-export const PROTOCOL_VERSION = 15;
+export const PROTOCOL_VERSION = 16;
 
 /** An online game resumes by itself after this long, so nobody can hold it up forever. */
 export const MAX_PAUSE_MS = 120_000;
@@ -66,6 +68,8 @@ export interface RoomOptions {
   timeUp: TimeUpRule;
   /** One of `SERIES_LENGTHS`. */
   gameCount: number;
+  /** Only matters in a series. The first game is always what the host chose. */
+  surprise: Surprise;
   scoring: Scoring;
 }
 
@@ -128,6 +132,8 @@ export interface Succession {
   lastGameId: number;
   scores: KeptScore[];
   series: Series | null;
+  /** What the games of the series were played on so far. */
+  past: Setup[];
 }
 
 export interface PauseStatus {
@@ -228,12 +234,14 @@ export function pickOptions({
   turnSeconds,
   timeUp,
   gameCount,
+  surprise,
   scoring,
 }: RoomOptions): RoomOptions {
   const party = { hidePowerUps, zones, hasSpecialCells };
   const board = { boardSize, boardShape };
   const timer = { turnSeconds, timeUp };
-  return { mode, ...party, ...board, aiCount, difficulty, ...timer, gameCount, scoring };
+  const series = { gameCount, surprise, scoring };
+  return { mode, ...party, ...board, aiCount, difficulty, ...timer, ...series };
 }
 
 /** Trims a name to what the game allows, or returns `fallback` if nothing is left. */
@@ -364,7 +372,7 @@ function parseAction(data: Record<string, unknown>) {
 
 function parseOptions(data: Record<string, unknown>): RoomOptions | null {
   const { mode, hidePowerUps, zones, hasSpecialCells, boardSize, boardShape } = data;
-  const { aiCount, difficulty, turnSeconds, timeUp, gameCount, scoring } = data;
+  const { aiCount, difficulty, turnSeconds, timeUp, gameCount, surprise, scoring } = data;
   if (!isOneOf(GAME_MODES, mode)) return null;
   if (typeof hidePowerUps !== 'boolean' || typeof hasSpecialCells !== 'boolean') return null;
   if (!isOneOf(ZONE_CHOICES, zones)) return null;
@@ -372,10 +380,12 @@ function parseOptions(data: Record<string, unknown>): RoomOptions | null {
   if (!isCount(aiCount) || !isOneOf(DIFFICULTIES, difficulty)) return null;
   if (!isOneOf(TURN_LENGTHS, turnSeconds) || !isOneOf(TIME_UP_RULES, timeUp)) return null;
   if (!isOneOf(SERIES_LENGTHS, gameCount) || !isOneOf(SCORINGS, scoring)) return null;
+  if (!isOneOf(SURPRISES, surprise)) return null;
   const party = { hidePowerUps, zones, hasSpecialCells };
   const board = { boardSize, boardShape };
   const timer = { turnSeconds, timeUp };
-  return { mode, ...party, ...board, aiCount, difficulty, ...timer, gameCount, scoring };
+  const series = { gameCount, surprise, scoring };
+  return { mode, ...party, ...board, aiCount, difficulty, ...timer, ...series };
 }
 
 function parseLobby(data: unknown): Lobby | null {
@@ -455,11 +465,19 @@ function parseFeats(data: unknown): Feats | null {
   return { chain, captures, comeback };
 }
 
-/** Returns null if any of the scores is not valid. */
+/** Returns null if any of the items is not valid. */
 function parseList<T>(data: unknown, parse: (item: unknown) => T | null): T[] | null {
   if (!Array.isArray(data) || data.length > MAX_SCORES) return null;
   const items = data.map(parse);
   return items.includes(null) ? null : (items as T[]);
+}
+
+function parseSetup(data: unknown): Setup | null {
+  if (!isRecord(data)) return null;
+  const { mode, boardSize, boardShape } = data;
+  if (!isOneOf(GAME_MODES, mode)) return null;
+  if (!isOneOf(BOARD_SIZES, boardSize) || !isOneOf(BOARD_SHAPES, boardShape)) return null;
+  return { mode, boardSize, boardShape };
 }
 
 function parseSuccession(data: unknown): Succession | null {
@@ -475,7 +493,8 @@ function parseSuccession(data: unknown): Succession | null {
   if (!Array.isArray(pausesUsed) || !pausesUsed.every(isCount)) return null;
   const scores = parseList(data.scores, parseKeptScore);
   const series = parseSeries(data.series);
-  if (!scores || series === undefined) return null;
+  const past = parseList(data.past, parseSetup);
+  if (!scores || series === undefined || !past) return null;
   if (seats !== null && !(isSeatList(seats) && seats.every((i) => i < members.length))) return null;
   return {
     members: members.map(({ name, token, hasLeft }) => ({ name, token, hasLeft })),
@@ -484,6 +503,7 @@ function parseSuccession(data: unknown): Succession | null {
     lastGameId,
     scores,
     series,
+    past,
   };
 }
 

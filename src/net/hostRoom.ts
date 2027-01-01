@@ -42,6 +42,8 @@ import type {
 } from './protocol';
 import { ScoreKeeper } from './scoreKeeper';
 import type { Entrant } from './scoreKeeper';
+import { pickSurprise } from './surprise';
+import type { Setup } from './surprise';
 
 /** How long a disconnected player has to return before the AI plays for them. */
 export const RETURN_GRACE_MS = 20_000;
@@ -122,6 +124,8 @@ export class HostRoom {
   private closed = false;
   private scores = new ScoreKeeper();
   private series: Series | null = null;
+  /** What the games of the series were played on so far. */
+  private past: Setup[] = [];
   /** The countdown to the next game of a series. `endsAt` is null while it is on hold. */
   private nextGame: { endsAt: number | null; timer: ReturnType<typeof setTimeout> } | null = null;
   /** Secrets of everyone who is done with the result of the last game. */
@@ -145,7 +149,7 @@ export class HostRoom {
     { token, options, aiNames, succession, hasHostLeft, game }: Inheritance,
     events: HostRoomEvents,
   ): HostRoom {
-    const { members, seats, pausesUsed, lastGameId, scores, series } = succession;
+    const { members, seats, pausesUsed, lastGameId, scores, series, past } = succession;
     const host = members.find((member) => member.token === token)!;
     const room = new HostRoom(host, options, events);
     const graceEndsAt = Date.now() + RETURN_GRACE_MS;
@@ -165,6 +169,7 @@ export class HostRoom {
     room.lastGameId = lastGameId;
     room.scores = new ScoreKeeper(scores);
     room.series = series;
+    room.past = past;
     room.aiNames = aiNames;
     room.nameAIs();
 
@@ -280,6 +285,7 @@ export class HostRoom {
     if (this.game) return;
     this.scores.clear();
     this.series = this.isSeriesOn ? { ...this.series!, played: 0 } : null;
+    this.past = [];
     this.broadcast({ type: 'scoreCleared' });
     this.announceLobby();
   }
@@ -292,6 +298,7 @@ export class HostRoom {
     if (!this.isSeriesOn) {
       const { gameCount } = this.options;
       this.series = gameCount > 1 ? { length: gameCount, played: 0 } : null;
+      this.past = [];
       this.scores.startSeries();
     }
     const { entrants } = this;
@@ -469,7 +476,17 @@ export class HostRoom {
     }
     this.endGame();
     this.removeAbsent();
+    if (this.series) this.surprise(snapshot);
     this.announceLobby();
+  }
+
+  /** Changes what is played next, if that is what the host chose. They can still change it. */
+  private surprise({ mode, boardSize, boardShape }: Setup) {
+    this.past = [...this.past, { mode, boardSize, boardShape }];
+    const { surprise } = this.options;
+    if (surprise === 'none') return;
+    const setup = pickSurprise(this.past, surprise, this.entrants.length);
+    this.options = { ...this.options, ...setup };
   }
 
   /** Anyone who never came back loses their place, but not until the end of a series. */
@@ -691,6 +708,7 @@ export class HostRoom {
       lastGameId: this.lastGameId,
       scores: [...this.scores.all],
       series: this.series,
+      past: this.past,
     });
   }
 

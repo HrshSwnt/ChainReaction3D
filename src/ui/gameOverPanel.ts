@@ -1,5 +1,7 @@
 import type { RoomView } from '../app/online';
+import type { Lobby } from '../net/protocol';
 import { AwardList } from './awardList';
+import { describeBoard } from './boardSetting';
 import { Countdown } from './countdown';
 import { createElement, query } from './dom';
 import { Standings, describeSeriesWinner, hasScores, isSeriesOn } from './standings';
@@ -26,6 +28,7 @@ export class GameOverPanel {
       <div class="gameover-content">
         <h2 role="status"></h2>
         <div class="room-result">
+          <p class="next-setup"></p>
           <p class="next-game" role="status"></p>
           <div class="break-actions">
             <button type="button" class="primary-btn ready-btn"></button>
@@ -43,6 +46,7 @@ export class GameOverPanel {
   `);
   private readonly title = query(this.element, 'h2');
   private readonly roomResult = query(this.element, '.room-result');
+  private readonly nextSetup = query(this.element, '.next-setup');
   private readonly nextGame = query(this.element, '.next-game');
   private readonly breakActions = query(this.element, '.break-actions');
   private readonly readyButton = query<HTMLButtonElement>(this.element, '.ready-btn');
@@ -99,6 +103,7 @@ export class GameOverPanel {
     this.clearButton.hidden = !room?.isHost || !hasScores(room.lobby);
     this.countdown.set(isGoingOn ? room.nextGameAt : null);
     this.nextGame.hidden = this.breakActions.hidden = !isGoingOn;
+    this.nextSetup.hidden = !isGoingOn || room.lobby.surprise === 'none';
     if (!room) return;
 
     const { lobby, isHost, nextGameAt } = room;
@@ -106,6 +111,7 @@ export class GameOverPanel {
     this.standings.update(lobby);
     this.awards.update(lobby);
     if (!isGoingOn) return;
+    this.nextSetup.textContent = describeNext(lobby);
     if (nextGameAt === null) {
       this.nextGame.textContent = nextBreak
         ? `${players[0]} is holding the series.`
@@ -128,4 +134,10 @@ export class GameOverPanel {
     if (isSeriesOn(lobby)) return `${this.winnerName} wins game ${series.played} of ${series.length}`;
     return describeSeriesWinner(lobby);
   }
+}
+
+/** Such as "🎲 Next: 7×7 Ring board", with the mode if that changes as well. */
+function describeNext(lobby: Lobby): string {
+  const mode = lobby.mode === 'party' ? 'Party' : 'Classic';
+  return `🎲 Next: ${lobby.surprise === 'all' ? `${mode}, ` : ''}${describeBoard(lobby)}`;
 }

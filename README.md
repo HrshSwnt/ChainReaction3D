@@ -168,6 +168,9 @@ Next to the start button, the host sets how many games to play: 1, 3, 5, 7 or 10
 one, it is a series:
 
 - Between games, everyone sees the standings for 10 seconds, or less once everyone is ready.
+- Surprise boards 🎲: with **Any board**, every game after the first picks another shape, and the
+  size varies. With **Anything**, it picks Classic or Party as well. The break shows what is next,
+  and boards that would be too crowded or take too long for the number of players are left out.
 - **Hold** stops the countdown and takes the host to the room, for example to change the board.
 - **End Series** stops early. The points stay, but nobody wins the series.
 - Most points wins a trophy 🏆. If that is a tie, whoever won more games does, or else they share it.
@@ -223,7 +226,7 @@ A more chaotic way to play, where luck matters and power-ups build up during the
 - [x] Score that carries on from game to game
 - [x] Series of games back to back
 - [x] Awards after a series, such as the longest chain reaction
-- [ ] Another board or mode for every game of a series
+- [x] Another board or mode for every game of a series
 - [ ] Scores and series on one device
 
 ### Later

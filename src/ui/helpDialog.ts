@@ -94,6 +94,16 @@ const OPTIONS: readonly Explanation[] = [
     isOnline: true,
   },
   {
+    name: 'Surprise Boards',
+    text: 'In a series, the first game is on the board you choose. After that:',
+    choices: [
+      ['Same board', 'nothing changes.'],
+      ['Any board', 'every game has another shape, and the size varies.'],
+      ['Anything', 'some games are also in the other mode.'],
+    ],
+    isOnline: true,
+  },
+  {
     name: 'View',
     text: 'During a game, drag the board to turn it. Pinch or scroll to zoom in, then move around with two fingers or the right mouse button. Tap 🧭 to go back.',
   },
