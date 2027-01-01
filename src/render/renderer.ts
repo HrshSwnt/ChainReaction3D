@@ -9,7 +9,9 @@ import { prefersReducedMotion } from '../reducedMotion';
 import { DEFAULT_THEME, THEMES } from '../theme';
 import type { Theme } from '../theme';
 import { BallLayer } from './ballLayer';
-import { BOARD_WORLD_SIZE, BoardLayout } from './boardLayout';
+import { BoardCamera } from './boardCamera';
+import { BoardGrid, CellMarker } from './boardGrid';
+import { BoardLayout } from './boardLayout';
 
 /** Longest step fed to animations, so they resume smoothly after a hidden tab. */
 const MAX_FRAME_SECONDS = 0.25;
@@ -23,33 +25,25 @@ const LIGHT = {
   light: { key: 2.6, ambient: 2 },
 };
 
-/** Draws the board with Three.js, seen from directly above. */
+/** Draws the board with Three.js. */
 export class Renderer implements BoardView {
   private readonly scene = new THREE.Scene();
-  private readonly camera = new THREE.OrthographicCamera();
+  private readonly view = new BoardCamera();
   private readonly renderer: THREE.WebGLRenderer;
   private readonly composer: EffectComposer;
-  private readonly raycaster = new THREE.Raycaster();
-  private readonly boardPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
   private readonly balls = new BallLayer();
-  private readonly grid = new THREE.LineSegments(
-    new THREE.BufferGeometry(),
-    new THREE.LineBasicMaterial(),
-  );
+  private readonly grid = new BoardGrid();
   private readonly bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.14, 0.1, 0.2);
   private readonly keyLight = new THREE.DirectionalLight();
   private readonly ambientLight = new THREE.AmbientLight();
-  private readonly hoverRing = createRing(0.35);
-  private readonly selectedRing = createRing(0.9);
+  private readonly hoverMarker = new CellMarker(0.4);
+  private readonly selectedMarker = new CellMarker(1);
   private layout = new BoardLayout(1);
   /** The move being animated, if any. */
   private running: MoveResult | null = null;
 
   constructor(private readonly container: HTMLElement) {
-    this.camera.position.set(0, 10, 0);
-    this.camera.lookAt(0, 0, 0);
-
     this.renderer = new THREE.WebGLRenderer({ powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(getPixelRatio());
     container.appendChild(this.renderer.domElement);
@@ -57,7 +51,7 @@ export class Renderer implements BoardView {
     // Post-processing bypasses the canvas's own antialiasing, so multisample here.
     const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
     this.composer = new EffectComposer(this.renderer, target);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
+    this.composer.addPass(new RenderPass(this.scene, this.view.camera));
     this.composer.addPass(this.bloom);
     // Converts to sRGB; without it colours come out far too dark. Tone mapping is left
     // off because it would crush the dark background and shift the player colours.
@@ -67,10 +61,10 @@ export class Renderer implements BoardView {
     this.scene.add(
       this.ambientLight,
       this.keyLight,
-      this.grid,
+      this.grid.group,
       this.balls.group,
-      this.hoverRing,
-      this.selectedRing,
+      this.hoverMarker.group,
+      this.selectedMarker.group,
     );
     this.setTheme(THEMES[DEFAULT_THEME]);
 
@@ -94,7 +88,8 @@ export class Renderer implements BoardView {
   showBoard(board: Board) {
     if (board.size !== this.layout.size) {
       this.layout = new BoardLayout(board.size);
-      this.rebuildGrid();
+      this.grid.show(this.layout);
+      this.fitBoard();
     }
     this.running = null;
     this.balls.show(board);
@@ -117,19 +112,19 @@ export class Renderer implements BoardView {
   }
 
   setHoverCell(position: Position | null) {
-    this.placeRing(this.hoverRing, position);
+    this.hoverMarker.place(this.layout, position);
   }
 
   setSelectedCell(position: Position | null) {
-    this.placeRing(this.selectedRing, position);
+    this.selectedMarker.place(this.layout, position);
   }
 
   /** Recolours everything in place, so this does not disturb a move in progress. */
   setTheme(theme: Theme) {
     this.scene.background = new THREE.Color(theme.background);
-    this.grid.material.color.set(theme.grid);
-    this.hoverRing.material.color.set(theme.text);
-    this.selectedRing.material.color.set(theme.text);
+    this.grid.setColor(theme.grid);
+    this.hoverMarker.setTheme(theme);
+    this.selectedMarker.setTheme(theme);
     this.balls.setTheme(theme);
     // On a light board, the board itself would glow and wash everything out.
     this.bloom.enabled = !theme.isLight;
@@ -153,67 +148,30 @@ export class Renderer implements BoardView {
       ((clientX - rect.left) / rect.width) * 2 - 1,
       1 - ((clientY - rect.top) / rect.height) * 2,
     );
-    this.raycaster.setFromCamera(pointer, this.camera);
-    const point = this.raycaster.ray.intersectPlane(this.boardPlane, new THREE.Vector3());
-    return point && this.layout.toCell(point);
-  }
-
-  private placeRing(ring: THREE.Mesh, position: Position | null) {
-    ring.visible = position !== null;
-    if (!position) return;
-    const { x, z } = this.layout.toWorld(position);
-    ring.position.set(x, 0.01, z);
-    ring.scale.setScalar(this.layout.cellSize);
-  }
-
-  private rebuildGrid() {
-    const half = BOARD_WORLD_SIZE / 2;
-    const points: THREE.Vector3[] = [];
-    for (let i = 0; i <= this.layout.size; i++) {
-      const offset = -half + i * this.layout.cellSize;
-      points.push(new THREE.Vector3(-half, 0, offset), new THREE.Vector3(half, 0, offset));
-      points.push(new THREE.Vector3(offset, 0, -half), new THREE.Vector3(offset, 0, half));
-    }
-    this.grid.geometry.dispose();
-    this.grid.geometry = new THREE.BufferGeometry().setFromPoints(points);
+    return this.view.pickCell(this.layout, pointer);
   }
 
   private resize() {
     const { clientWidth: width, clientHeight: height } = this.container;
     if (width === 0 || height === 0) return;
-
-    // The container's CSS padding marks the area covered by the HUD. Fit the board
-    // in what is left and centre it there.
-    const style = getComputedStyle(this.container);
-    const [top, right, bottom, left] = [
-      style.paddingTop,
-      style.paddingRight,
-      style.paddingBottom,
-      style.paddingLeft,
-    ].map(parseFloat);
-    const boardPixels = Math.max(1, Math.min(width - left - right, height - top - bottom));
-    const unitsPerPixel = BOARD_WORLD_SIZE / boardPixels;
-    const centerX = (left + width - right) / 2;
-    const centerY = (top + height - bottom) / 2;
-    this.camera.left = -centerX * unitsPerPixel;
-    this.camera.right = (width - centerX) * unitsPerPixel;
-    this.camera.top = centerY * unitsPerPixel;
-    this.camera.bottom = (centerY - height) * unitsPerPixel;
-    this.camera.updateProjectionMatrix();
-
+    this.fitBoard();
     this.renderer.setSize(width, height);
     this.composer.setSize(width, height);
     // Resizing clears the canvas, which would show until the next frame.
     this.composer.render();
   }
-}
 
-/** A flat ring sized for a 1x1 cell. */
-function createRing(opacity: number) {
-  const ring = new THREE.Mesh(
-    new THREE.RingGeometry(0.42, 0.46, 48).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ transparent: true, opacity }),
-  );
-  ring.visible = false;
-  return ring;
+  private fitBoard() {
+    const { clientWidth: width, clientHeight: height } = this.container;
+    // The container's CSS padding marks the area covered by the HUD.
+    const style = getComputedStyle(this.container);
+    this.view.fit(this.layout, {
+      width,
+      height,
+      top: parseFloat(style.paddingTop),
+      right: parseFloat(style.paddingRight),
+      bottom: parseFloat(style.paddingBottom),
+      left: parseFloat(style.paddingLeft),
+    });
+  }
 }

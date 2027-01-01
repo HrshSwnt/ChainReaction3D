@@ -43,12 +43,15 @@ html, body {
   left: 0;
 }
 
-/* Behind the menus, the board is a blurred background that covers the whole screen. */
+/*
+ * Behind the menus, the board is a blurred background that covers the whole screen. It is
+ * larger than that, because its far side looks narrower.
+ */
 .in-menus #game-canvas {
   top: 50%;
   left: 50%;
-  width: max(100vw, 100vh);
-  height: max(100vw, 100vh);
+  width: max(125vw, 125vh);
+  height: max(125vw, 125vh);
   padding: 0;
   filter: blur(4px);
   transform: translate(-50%, -50%);

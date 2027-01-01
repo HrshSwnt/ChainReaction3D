@@ -1,3 +1,4 @@
+import { Vector2, Vector3 } from 'three';
 import type { BufferGeometry, Mesh, MeshStandardMaterial } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { chooseMove } from '../game/ai';
@@ -9,7 +10,8 @@ import type { Board, GameState } from '../game/types';
 import { THEMES } from '../theme';
 import { Animator } from './animator';
 import { BallLayer } from './ballLayer';
-import { BoardLayout } from './boardLayout';
+import { BoardCamera } from './boardCamera';
+import { BOARD_WORLD_SIZE, BoardLayout } from './boardLayout';
 
 const FRAME = 1 / 60;
 
@@ -33,18 +35,77 @@ describe('BoardLayout', () => {
   it.each([5, 7, 9, 11])('round-trips every cell on a %i board', (size) => {
     const layout = new BoardLayout(size);
     for (const position of allPositions(size)) {
-      expect(layout.toCell(layout.toWorld(position))).toEqual(position);
+      expect(layout.toNearestCell(layout.toWorld(position))).toEqual(position);
     }
-    expect(layout.toCell({ x: 4.1, z: 0 })).toBeNull();
-    expect(layout.toCell({ x: 0, z: -4.1 })).toBeNull();
+    expect(layout.toNearestCell({ x: 4.1, z: 0 })).toEqual({ x: size - 1, y: (size - 1) / 2 });
+    expect(layout.toNearestCell({ x: 0, z: -4.1 })).toEqual({ x: (size - 1) / 2, y: 0 });
   });
 
-  it('keeps every resting ball inside its cell', () => {
+  it('keeps every resting ball inside its cube', () => {
     const layout = new BoardLayout(7);
     for (const count of [1, 2, 3]) {
-      const { x, z } = layout.ballOffset(0, count, 0);
-      expect(Math.hypot(x, z) + layout.ballRadius).toBeLessThan(layout.cellSize / 2);
+      for (let angle = 0; angle < 7; angle += 0.1) {
+        for (const offset of Object.values(layout.ballOffset(0, count, angle))) {
+          expect(Math.abs(offset) + layout.ballRadius).toBeLessThan(layout.cellSize / 2);
+        }
+      }
     }
+  });
+});
+
+describe('BoardCamera', () => {
+  const screens = [
+    { name: 'laptop', width: 1280, height: 800, top: 24, right: 230, bottom: 24, left: 230 },
+    { name: 'phone', width: 375, height: 667, top: 156, right: 12, bottom: 56, left: 12 },
+    { name: 'sideways phone', width: 667, height: 375, top: 24, right: 230, bottom: 24, left: 230 },
+    { name: 'tutorial', width: 1280, height: 800, top: 24, right: 24, bottom: 24, left: 348 },
+  ];
+  const half = BOARD_WORLD_SIZE / 2;
+
+  describe.each(screens)('on a $name', (screen) => {
+    it.each([5, 7, 9, 11])('fits a %i board into the clear area and picks its cells', (size) => {
+      const layout = new BoardLayout(size);
+      const view = new BoardCamera();
+      view.fit(layout, screen);
+      const project = (x: number, y: number, z: number) =>
+        new Vector3(x, y, z).project(view.camera);
+
+      const corners = [-half, half].flatMap((x) =>
+        [0, layout.cellSize].flatMap((y) => [-half, half].map((z) => project(x, y, z))),
+      );
+      const xs = corners.map(({ x }) => ((x + 1) / 2) * screen.width);
+      const ys = corners.map(({ y }) => ((1 - y) / 2) * screen.height);
+      const gaps = {
+        left: Math.min(...xs) - screen.left,
+        right: screen.width - screen.right - Math.max(...xs),
+        top: Math.min(...ys) - screen.top,
+        bottom: screen.height - screen.bottom - Math.max(...ys),
+      };
+      // Centred, and touching either both sides or both the top and bottom.
+      expect(gaps.left).toBeCloseTo(gaps.right);
+      expect(gaps.top).toBeCloseTo(gaps.bottom);
+      expect(Math.min(gaps.left, gaps.top)).toBeCloseTo(0);
+
+      for (const position of allPositions(size)) {
+        const { x, y, z } = layout.toWorld(position);
+        const { x: screenX, y: screenY } = project(x, y, z);
+        expect(view.pickCell(layout, new Vector2(screenX, screenY))).toEqual(position);
+      }
+    });
+  });
+
+  it('picks the outer cells right up to the edge, and nothing beyond it', () => {
+    const layout = new BoardLayout(7);
+    const view = new BoardCamera();
+    view.fit(layout, screens[0]);
+    const pick = (x: number, z: number) => {
+      const point = new Vector3(x, layout.cellSize, z).project(view.camera);
+      return view.pickCell(layout, new Vector2(point.x, point.y));
+    };
+    expect(pick(-half + 0.01, half - 0.01)).toEqual({ x: 0, y: 6 });
+    expect(pick(half - 0.01, -half + 0.01)).toEqual({ x: 6, y: 0 });
+    expect(pick(half + 0.1, 0)).toBeNull();
+    expect(pick(0, half + 0.1)).toBeNull();
   });
 });
 

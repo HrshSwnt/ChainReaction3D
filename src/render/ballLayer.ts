@@ -6,6 +6,7 @@ import { DEFAULT_THEME, THEMES } from '../theme';
 import type { Theme } from '../theme';
 import { Animator } from './animator';
 import { BoardLayout } from './boardLayout';
+import type { WorldPoint } from './boardLayout';
 
 const PLACE_SECONDS = 0.18;
 const WAVE_SECONDS = 0.32;
@@ -14,6 +15,8 @@ const MIN_WAVE_SECONDS = 0.14;
 const WAVE_SPEEDUP = 0.94;
 /** Slow, because it goes on behind the result and big flashes in quick succession are unpleasant. */
 const BACKGROUND_WAVE_SECONDS = 0.55;
+/** How high balls fly, in cells. Enough to clear the wall between two cubes. */
+const HOP = 0.75;
 
 interface CellBalls {
   owner: number | null;
@@ -21,7 +24,7 @@ interface CellBalls {
   /** Current rotation of the cluster about its centre. */
   angle: number;
   /** World position of the cell centre. */
-  center: { x: number; z: number };
+  center: WorldPoint;
   criticalMass: number;
 }
 
@@ -165,13 +168,12 @@ export class BallLayer {
       const eased = easeInOutQuad(t);
       this.ringMaterial.opacity = 0.8 * (1 - t);
       for (const ring of rings) ring.scale.setScalar(this.layout.cellSize * (0.2 + 0.6 * eased));
-      // The camera looks straight down, so height is shown by swelling the ball.
-      const lift = Math.sin(t * Math.PI);
+      const lift = Math.sin(t * Math.PI) * this.layout.cellSize * HOP;
       for (const { mesh, target, from } of flights) {
         mesh.position.x = THREE.MathUtils.lerp(from.x, target.center.x, eased);
         mesh.position.z = THREE.MathUtils.lerp(from.z, target.center.z, eased);
-        mesh.position.y = this.layout.ballRadius * (1 + lift * 3);
-        mesh.scale.setScalar(this.layout.ballRadius * (1 + lift * 0.35));
+        mesh.position.y = THREE.MathUtils.lerp(from.y, target.center.y, eased) + lift;
+        mesh.scale.setScalar(this.layout.ballRadius);
       }
     });
     if (generation !== this.generation) return;
@@ -186,7 +188,7 @@ export class BallLayer {
   /** A ring that spreads out from an exploding cell. */
   private addRing({ center }: CellBalls): THREE.Mesh {
     const ring = new THREE.Mesh(this.ringGeometry, this.ringMaterial);
-    ring.position.set(center.x, 0.02, center.z);
+    ring.position.copy(center);
     this.group.add(ring);
     return ring;
   }
@@ -202,16 +204,16 @@ export class BallLayer {
     cell.meshes.forEach((mesh, i) => {
       const offset = this.layout.ballOffset(i, count, cell.angle);
       mesh.material = isCritical ? critical : resting;
-      mesh.position.x += (cell.center.x + offset.x - mesh.position.x) * follow;
-      mesh.position.z += (cell.center.z + offset.z - mesh.position.z) * follow;
-      mesh.position.y = this.layout.ballRadius;
+      for (const axis of ['x', 'y', 'z'] as const) {
+        mesh.position[axis] += (cell.center[axis] + offset[axis] - mesh.position[axis]) * follow;
+      }
       mesh.scale.setScalar(this.layout.ballRadius * pulse * mesh.userData.scale);
     });
   }
 
   private addBall(cell: CellBalls): THREE.Mesh {
     const mesh = new THREE.Mesh(this.ballGeometry, this.materials[cell.owner!].resting);
-    mesh.position.set(cell.center.x, this.layout.ballRadius, cell.center.z);
+    mesh.position.copy(cell.center);
     mesh.userData.scale = 1;
     cell.meshes.push(mesh);
     this.group.add(mesh);

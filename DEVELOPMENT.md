@@ -40,7 +40,9 @@ src/
 ├── input/
 │   └── boardInput.ts     # Pointer events to cell taps and hovers
 ├── render/
-│   ├── renderer.ts       # Scene, camera, bloom, grid, hover rings
+│   ├── renderer.ts       # Scene, lights, bloom, render loop
+│   ├── boardCamera.ts    # Fits the board on screen, finds the cell under a point
+│   ├── boardGrid.ts      # The cubes, and the marker for a hovered or selected one
 │   ├── ballLayer.ts      # Ball meshes and move animations
 │   ├── boardLayout.ts    # Cell and world coordinates
 │   └── animator.ts       # Timed animations driven by the render loop
@@ -245,7 +247,7 @@ They do not cover layout, appearance or real WebRTC connections, so check these 
 
 ## Performance Tips
 
-- Three.js uses orthographic camera (faster than perspective)
+- The cubes' walls are drawn as whole rows and columns, in a single draw call
 - Bloom pass can be expensive on mobile
 - Behind the menus, the board is drawn at low resolution, since it is blurred anyway
 - Ball count is limited by board size
