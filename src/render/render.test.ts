@@ -57,7 +57,7 @@ describe('BoardCamera', () => {
   const screens = [
     { name: 'laptop', width: 1280, height: 800, top: 24, right: 230, bottom: 24, left: 230 },
     { name: 'phone', width: 375, height: 667, top: 156, right: 12, bottom: 56, left: 12 },
-    { name: 'sideways phone', width: 667, height: 375, top: 24, right: 230, bottom: 24, left: 230 },
+    { name: 'sideways phone', width: 667, height: 375, top: 8, right: 88, bottom: 8, left: 170 },
     { name: 'tutorial', width: 1280, height: 800, top: 24, right: 24, bottom: 24, left: 348 },
   ];
   const half = BOARD_WORLD_SIZE / 2;

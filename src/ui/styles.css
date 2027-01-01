@@ -1387,3 +1387,87 @@ button:focus-visible,
     padding-bottom: 10px;
   }
 }
+
+/* Phones on their side. The board can use the whole height if the HUD beside it is slim. */
+@media (max-height: 500px) and (min-aspect-ratio: 7/5) {
+  #app {
+    --names-width: 154px;
+  }
+
+  #game-canvas {
+    padding: 8px 88px 8px calc(var(--names-width) + 16px);
+  }
+
+  .hud-panel {
+    padding: 8px;
+  }
+
+  .hud-top {
+    margin-bottom: 8px;
+  }
+
+  .current-player,
+  .player-item {
+    max-width: var(--names-width);
+  }
+
+  .current-player {
+    gap: 6px;
+    padding: 8px 10px;
+  }
+
+  .current-player .player-label {
+    font-size: 0.85rem;
+  }
+
+  .turn-note {
+    flex-direction: column;
+  }
+
+  .hud-players {
+    gap: 6px;
+  }
+
+  .player-item {
+    padding: 4px 10px;
+  }
+
+  .hud-controls {
+    top: 8px;
+    right: 8px;
+    align-items: flex-end;
+  }
+
+  .hud-controls .btn-label {
+    display: none;
+  }
+
+  /* Asking to confirm takes two lines here instead of covering the board. */
+  .hud-btn {
+    min-width: 44px;
+    max-width: 72px;
+    min-height: 38px;
+    padding: 6px;
+  }
+
+  .theme-open-btn {
+    right: 8px;
+    bottom: 8px;
+  }
+
+  .in-tutorial #game-canvas {
+    padding: 8px 12px 8px 272px;
+  }
+
+  .tutorial-panel {
+    left: 12px;
+    width: 248px;
+    padding: 16px;
+  }
+}
+
+@media (max-height: 500px) and (min-aspect-ratio: 7/5) and (min-width: 740px) {
+  #app {
+    --names-width: 190px;
+  }
+}

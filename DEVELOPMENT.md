@@ -238,7 +238,7 @@ balls drawn after each move match the real board. Pull requests run them too.
 They do not cover layout, appearance or real WebRTC connections, so check these by hand:
 - [ ] Two devices on different networks can play an online game
 - [ ] The setup menu fits without scrolling on desktop and upright phones, with 6 players
-- [ ] The HUD does not cover the board, in wide, square and tall windows
+- [ ] The HUD does not cover the board, in wide, square and tall windows and on phones held sideways
 - [ ] Every theme, on the board and in the menus
 - [ ] The chain reaction carries on behind the result
 - [ ] Neither that nor the game behind the menus is shown if the device asks for reduced motion
