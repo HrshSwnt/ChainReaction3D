@@ -6,7 +6,6 @@ import { DEFAULT_THEME, THEMES } from '../theme';
 import type { Theme } from '../theme';
 import { Animator } from './animator';
 import { BoardLayout } from './boardLayout';
-import type { WorldPoint } from './boardLayout';
 
 const PLACE_SECONDS = 0.18;
 const WAVE_SECONDS = 0.32;
@@ -24,7 +23,11 @@ interface CellBalls {
   /** Current rotation of the cluster about its centre. */
   angle: number;
   /** World position of the cell centre. */
-  center: WorldPoint;
+  center: THREE.Vector3;
+  /** Away from the board, which is the way balls jump. */
+  up: THREE.Vector3;
+  /** Turns things that lie flat on top of the board to lie flat here. */
+  rotation: THREE.Quaternion;
   criticalMass: number;
 }
 
@@ -32,6 +35,7 @@ interface Flight {
   mesh: THREE.Mesh;
   target: CellBalls;
   from: THREE.Vector3;
+  up: THREE.Vector3;
 }
 
 /**
@@ -84,11 +88,14 @@ export class BallLayer {
     this.layout = new BoardLayout(board);
     this.cells = this.layout.positions.map((position) => {
       const { owner, count } = getCell(board, position)!;
+      const up = this.layout.getUp(position);
       const cell: CellBalls = {
         owner,
         meshes: [],
         angle: (position.x * 1.7 + position.y * 2.9) % (Math.PI * 2),
         center: this.layout.toWorld(position),
+        up,
+        rotation: new THREE.Quaternion().setFromUnitVectors(THREE.Object3D.DEFAULT_UP, up),
         criticalMass: getCriticalMass(board, position),
       };
       for (let i = 0; i < count; i++) this.addBall(cell);
@@ -160,11 +167,13 @@ export class BallLayer {
 
     for (const { from, to } of wave.explosions) {
       const source = this.cellAt(from);
-      for (const target of to) {
+      for (const position of to) {
+        const target = this.cellAt(position);
         const mesh = source.meshes.pop()!;
         mesh.material = material;
         mesh.userData.scale = 1;
-        flights.push({ mesh, target: this.cellAt(target), from: mesh.position.clone() });
+        const up = source.up.clone().add(target.up).normalize();
+        flights.push({ mesh, target, from: mesh.position.clone(), up });
       }
       if (source.meshes.length === 0) source.owner = null;
     }
@@ -174,10 +183,8 @@ export class BallLayer {
       this.ringMaterial.opacity = 0.8 * (1 - t);
       for (const ring of rings) ring.scale.setScalar(this.layout.cellSize * (0.2 + 0.6 * eased));
       const lift = Math.sin(t * Math.PI) * this.layout.cellSize * HOP;
-      for (const { mesh, target, from } of flights) {
-        mesh.position.x = THREE.MathUtils.lerp(from.x, target.center.x, eased);
-        mesh.position.z = THREE.MathUtils.lerp(from.z, target.center.z, eased);
-        mesh.position.y = THREE.MathUtils.lerp(from.y, target.center.y, eased) + lift;
+      for (const { mesh, target, from, up } of flights) {
+        mesh.position.lerpVectors(from, target.center, eased).addScaledVector(up, lift);
         mesh.scale.setScalar(this.layout.ballRadius);
       }
     });
@@ -191,9 +198,10 @@ export class BallLayer {
   }
 
   /** A ring that spreads out from an exploding cell. */
-  private addRing({ center }: CellBalls): THREE.Mesh {
+  private addRing({ center, rotation }: CellBalls): THREE.Mesh {
     const ring = new THREE.Mesh(this.ringGeometry, this.ringMaterial);
     ring.position.copy(center);
+    ring.quaternion.copy(rotation);
     this.group.add(ring);
     return ring;
   }
@@ -207,11 +215,12 @@ export class BallLayer {
     const { critical, resting } = this.materials[cell.owner];
 
     cell.meshes.forEach((mesh, i) => {
-      const offset = this.layout.ballOffset(i, count, cell.angle);
+      const place = this.layout
+        .ballOffset(i, count, cell.angle)
+        .applyQuaternion(cell.rotation)
+        .add(cell.center);
       mesh.material = isCritical ? critical : resting;
-      for (const axis of ['x', 'y', 'z'] as const) {
-        mesh.position[axis] += (cell.center[axis] + offset[axis] - mesh.position[axis]) * follow;
-      }
+      mesh.position.lerp(place, follow);
       mesh.scale.setScalar(this.layout.ballRadius * pulse * mesh.userData.scale);
     });
   }

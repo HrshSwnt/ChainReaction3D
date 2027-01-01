@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { allPositions, countBalls } from '../game/board';
+import { countBalls } from '../game/board';
 import { BOARD_SHAPES } from '../game/shapes';
+import type { BoardShape } from '../game/shapes';
 import { seededRandom } from '../game/testing';
 import type { Board, MoveResult } from '../game/types';
 import { DEMO_RESULT_MS, DEMO_TURN_MS, DemoGame } from './demoGame';
@@ -35,14 +36,14 @@ describe('DemoGame', () => {
   });
 
   it('can start on every shape of board', () => {
-    const cellCounts = new Set<number>();
+    const shapes = new Set<BoardShape>();
     for (let seed = 1; seed <= 200; seed++) {
       const { demo, boards } = setup(seed);
       demo.start();
-      cellCounts.add(allPositions(boards[0]).length);
+      shapes.add(boards[0].shape);
       demo.stop();
     }
-    expect(cellCounts.size).toBe(BOARD_SHAPES.length);
+    expect(shapes.size).toBe(BOARD_SHAPES.length);
   });
 
   it('plays one game after another', async () => {

@@ -1,4 +1,4 @@
-import { hasCell } from './shapes';
+import { getCellAcrossCut, hasCell } from './shapes';
 import type { BoardShape } from './shapes';
 import type { Board, Cell, Position } from './types';
 
@@ -15,7 +15,7 @@ export function createBoard(size: number, shape: BoardShape = 'square'): Board {
       hasCell(shape, size, { x, y }) ? { owner: null, count: 0 } : null,
     ),
   );
-  return { size, cells };
+  return { size, shape, cells };
 }
 
 export function cloneBoard(board: Board): Board {
@@ -27,8 +27,8 @@ export function clearBoard(board: Board): Board {
   return mapCells(board, () => ({ owner: null, count: 0 }));
 }
 
-function mapCells({ size, cells }: Board, change: (cell: Cell) => Cell): Board {
-  return { size, cells: cells.map((row) => row.map((cell) => cell && change(cell))) };
+function mapCells(board: Board, change: (cell: Cell) => Cell): Board {
+  return { ...board, cells: board.cells.map((row) => row.map((cell) => cell && change(cell))) };
 }
 
 /** Returns null outside the board and in its gaps. */
@@ -42,9 +42,11 @@ export function getCells(board: Board): Cell[] {
 }
 
 export function getNeighbors(board: Board, { x, y }: Position): Position[] {
-  return DIRECTIONS.map(([dx, dy]) => ({ x: x + dx, y: y + dy })).filter(
+  const neighbors = DIRECTIONS.map(([dx, dy]) => ({ x: x + dx, y: y + dy })).filter(
     (position) => getCell(board, position) !== null,
   );
+  const acrossCut = getCellAcrossCut(board.shape, board.size, { x, y });
+  return acrossCut ? [...neighbors, acrossCut] : neighbors;
 }
 
 /**

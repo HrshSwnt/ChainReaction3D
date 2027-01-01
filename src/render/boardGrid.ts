@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Position } from '../game/types';
+import { DEFAULT_THEME, THEMES } from '../theme';
 import type { Theme } from '../theme';
-import { BOARD_WORLD_SIZE } from './boardLayout';
 import type { BoardLayout } from './boardLayout';
 
 /** The far edges are fainter, so that it is clear which side of a cube is open. */
@@ -9,8 +9,32 @@ const DEPTH_OPACITY = 0.5;
 /** Tinted walls and floors make the lines read as cubes. */
 const FLOOR_OPACITY = 0.1;
 const WALL_OPACITY = 0.16;
+/**
+ * A bent board is seen through more walls, so they are fainter and the lines around the
+ * open sides stand out more. This is how far those go from the grid colour to the text colour.
+ */
+const BENT = { wallOpacity: 0.07, depthOpacity: 0.25, rimContrast: 0.3 };
 /** How strongly a marked floor shows. Dark tints on a light board are much harder to see. */
 const MARKED_FLOOR = { dark: 0.12, light: 0.35 };
+
+const DIRECTIONS = [-1, 1].flatMap((sign) => [
+  new THREE.Vector3(sign, 0, 0),
+  new THREE.Vector3(0, sign, 0),
+  new THREE.Vector3(0, 0, sign),
+]);
+
+interface Face {
+  corners: THREE.Vector3[];
+  /** Open sides are not drawn, so that the balls can be seen. */
+  isOpen: boolean;
+  isFloor: boolean;
+}
+
+interface Edge {
+  points: THREE.Vector3[];
+  /** Whether it is next to an open side. */
+  isOpen: boolean;
+}
 
 /** Draws the board as one layer of see-through cubes. */
 export class BoardGrid {
@@ -29,53 +53,61 @@ export class BoardGrid {
   );
   private readonly walls = new THREE.Mesh(new THREE.BufferGeometry(), createTint(WALL_OPACITY));
 
+  private theme: Theme = THEMES[DEFAULT_THEME];
+  private isBent = false;
+
   constructor() {
     this.group.add(this.floor, this.walls, this.depths, this.rim);
   }
 
-  setColor(color: string) {
-    for (const { material } of [this.rim, this.depths, this.floor, this.walls]) {
-      material.color.set(color);
-    }
+  setTheme(theme: Theme) {
+    this.theme = theme;
+    this.updateMaterials();
   }
 
-  show({ positions, size, cellSize }: BoardLayout) {
-    const half = BOARD_WORLD_SIZE / 2;
-    /** The point where four cells meet, `x` and `y` cells from the far left corner. */
-    const at = (x: number, y: number, height: number) =>
-      new THREE.Vector3(x * cellSize - half, height, y * cellSize - half);
+  show(layout: BoardLayout) {
+    this.isBent = layout.sides.length > 1;
+    this.updateMaterials();
 
-    // Cells share edges and corners. Drawing them twice would make them look brighter.
-    const corners = new Map<number, [x: number, y: number]>();
-    const sides = new Map<string, [x1: number, y1: number, x2: number, y2: number]>();
-    for (const { x, y } of positions) {
-      for (const corner of [[x, y], [x + 1, y], [x, y + 1], [x + 1, y + 1]] as const) {
-        corners.set(corner[1] * (size + 1) + corner[0], [...corner]);
-      }
-      for (const side of [
-        [x, y, x + 1, y],
-        [x, y + 1, x + 1, y + 1],
-        [x, y, x, y + 1],
-        [x + 1, y, x + 1, y + 1],
-      ] as const) {
-        sides.set(side.join(), [...side]);
+    // Cubes share sides and edges. Drawing them twice would make them look brighter.
+    const faces = new Map<string, Face>();
+    const edges = new Map<string, Edge>();
+    for (const position of layout.positions) {
+      const center = layout.toWorld(position);
+      const openSides = layout.getOpenSides(position);
+      for (const direction of DIRECTIONS) {
+        const isOpen = openSides.some((side) => side.equals(direction));
+        const isFloor = openSides.some((side) => side.dot(direction) === -1);
+        const corners = getFaceCorners(center, direction, layout.cellSize);
+        const key = toKey(corners);
+        // The floor of a cube on an edge is the wall of the next one.
+        faces.set(key, { corners, isOpen, isFloor: isFloor && !faces.has(key) });
+        corners.forEach((corner, i) => {
+          const points = [corner, corners[(i + 1) % corners.length]];
+          const edge = edges.get(toKey(points));
+          edges.set(toKey(points), { points, isOpen: isOpen || !!edge?.isOpen });
+        });
       }
     }
 
-    const layer = (height: number) =>
-      [...sides.values()].flatMap(([x1, y1, x2, y2]) => [at(x1, y1, height), at(x2, y2, height)]);
-    const uprights = [...corners.values()].flatMap(([x, y]) => [at(x, y, 0), at(x, y, cellSize)]);
-    replacePoints(this.rim, layer(cellSize));
-    replacePoints(this.depths, [...layer(0), ...uprights]);
+    const tinted = [...faces.values()].filter(({ isOpen }) => !isOpen);
+    const floors = tinted.filter(({ isFloor }) => isFloor);
+    const walls = tinted.filter(({ isFloor }) => !isFloor);
+    const rim = [...edges.values()].filter(({ isOpen }) => isOpen);
+    const depths = [...edges.values()].filter(({ isOpen }) => !isOpen);
+    const toTriangles = ({ corners: [a, b, c, d] }: Face) => [a, b, c, a, c, d];
+    replacePoints(this.rim, rim.flatMap(({ points }) => points));
+    replacePoints(this.depths, depths.flatMap(({ points }) => points));
+    replacePoints(this.floor, floors.flatMap(toTriangles));
+    replacePoints(this.walls, walls.flatMap(toTriangles));
+  }
 
-    const walls = [...sides.values()].flatMap(([x1, y1, x2, y2]) =>
-      toTriangles(at(x1, y1, 0), at(x2, y2, 0), at(x1, y1, cellSize), at(x2, y2, cellSize)),
-    );
-    const floor = positions.flatMap(({ x, y }) =>
-      toTriangles(at(x, y, 0), at(x + 1, y, 0), at(x, y + 1, 0), at(x + 1, y + 1, 0)),
-    );
-    replacePoints(this.walls, walls);
-    replacePoints(this.floor, floor);
+  private updateMaterials() {
+    const { rim, depths, floor, walls, theme, isBent } = this;
+    for (const { material } of [rim, depths, floor, walls]) material.color.set(theme.grid);
+    if (isBent) rim.material.color.lerp(new THREE.Color(theme.text), BENT.rimContrast);
+    depths.material.opacity = isBent ? BENT.depthOpacity : DEPTH_OPACITY;
+    walls.material.opacity = isBent ? BENT.wallOpacity : WALL_OPACITY;
   }
 }
 
@@ -109,6 +141,8 @@ export class CellMarker {
     if (!position) return;
     this.group.position.copy(layout.toWorld(position));
     this.group.scale.setScalar(layout.cellSize);
+    const [side] = layout.getOpenSides(position);
+    this.group.quaternion.setFromUnitVectors(THREE.Object3D.DEFAULT_UP, side);
   }
 }
 
@@ -121,9 +155,31 @@ function createTint(opacity: number) {
   });
 }
 
-/** Covers a rectangle, given its corners row by row. */
-function toTriangles(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3) {
-  return [a, b, c, b, d, c];
+/** The corners of one side of a cube, in order around it. */
+function getFaceCorners(center: THREE.Vector3, direction: THREE.Vector3, cubeSize: number) {
+  const across = new THREE.Vector3(direction.y, direction.z, direction.x);
+  const along = new THREE.Vector3().crossVectors(direction, across);
+  return [
+    [-1, -1],
+    [1, -1],
+    [1, 1],
+    [-1, 1],
+  ].map(([u, v]) =>
+    direction
+      .clone()
+      .addScaledVector(across, u)
+      .addScaledVector(along, v)
+      .multiplyScalar(cubeSize / 2)
+      .add(center),
+  );
+}
+
+/** The same for the same points in any order. */
+function toKey(points: THREE.Vector3[]): string {
+  return points
+    .map((point) => point.toArray().map((value) => Math.round(value * 1000)).join())
+    .sort()
+    .join(' ');
 }
 
 function replacePoints(object: THREE.LineSegments | THREE.Mesh, points: THREE.Vector3[]) {

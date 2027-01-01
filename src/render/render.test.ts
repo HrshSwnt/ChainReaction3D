@@ -1,4 +1,4 @@
-import { Vector3 } from 'three';
+import { Box3, Vector3 } from 'three';
 import type { BufferGeometry, Mesh, MeshStandardMaterial } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { chooseMove } from '../game/ai';
@@ -34,6 +34,16 @@ function drawn(layer: BallLayer, board: Board) {
 }
 
 describe('BoardLayout', () => {
+  it('makes flat boards of every size equally wide, with their floor at 0', () => {
+    for (const size of [5, 11]) {
+      const { corners, cellSize } = new BoardLayout(createBoard(size));
+      const box = new Box3().setFromPoints([...corners]);
+      expect(box.min.y).toBeCloseTo(0);
+      expect(box.max.x - box.min.x).toBeCloseTo(BOARD_WORLD_SIZE);
+      expect(cellSize).toBeCloseTo(BOARD_WORLD_SIZE / size);
+    }
+  });
+
   it('keeps every resting ball inside its cube', () => {
     const layout = new BoardLayout(createBoard(7));
     for (const count of [1, 2, 3]) {
@@ -124,6 +134,46 @@ describe('BoardCamera', () => {
       view.rotate(100, -100);
       expectToPickEveryBall(view, screen, layout);
     }
+  });
+
+  describe.each(['fold', 'corner'] as const)('with a %s board', (shape) => {
+    it.each(screens)('fits every cube into the clear area on a $name', (screen) => {
+      const { layout, view } = setup(7, screen, shape);
+      const points = layout.corners.map(({ x, y, z }) => project(view, screen, x, y, z));
+      const xs = points.map(({ x }) => x);
+      const ys = points.map(({ y }) => y);
+      const left = Math.min(...xs) - screen.left;
+      const top = Math.min(...ys) - screen.top;
+      expect(left).toBeCloseTo(screen.width - screen.right - Math.max(...xs));
+      expect(top).toBeCloseTo(screen.height - screen.bottom - Math.max(...ys));
+      expect(Math.min(left, top)).toBeCloseTo(0);
+      expectToPickEveryBall(view, screen, layout);
+    });
+
+    it('keeps every side in sight, and every ball within reach, however it is dragged', () => {
+      const { layout, view, screen } = setup(7, screens[0], shape);
+      const random = seededRandom(3);
+      const turns = new Set<number>();
+      for (let i = 0; i < 60; i++) {
+        view.rotate((random() - 0.5) * 900, (random() - 0.5) * 500);
+        for (const side of layout.sides) {
+          const facing = side.dot(view.camera.position.clone().normalize());
+          expect(facing).toBeGreaterThan(0.349);
+        }
+        turns.add(Math.round(view.camera.position.x));
+        expectToPickEveryBall(view, screen, layout);
+      }
+      expect(turns.size).toBeGreaterThan(3);
+    });
+  });
+
+  it('starts again from the first view when the board has another shape', () => {
+    const { view, screen } = setup(7);
+    view.rotate(200, 0);
+    view.fit(new BoardLayout(createBoard(7)), screen);
+    expect(view.isMoved).toBe(true);
+    view.fit(new BoardLayout(createBoard(7, 'corner')), screen);
+    expect(view.isMoved).toBe(false);
   });
 
   it('picks nothing in the middle of a gap', () => {

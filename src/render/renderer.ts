@@ -99,6 +99,7 @@ export class Renderer implements BoardView {
     this.layout = new BoardLayout(board);
     this.grid.show(this.layout);
     this.fitBoard();
+    this.reportView();
     this.running = null;
     this.balls.show(board);
   }
@@ -130,7 +131,7 @@ export class Renderer implements BoardView {
   /** Recolours everything in place, so this does not disturb a move in progress. */
   setTheme(theme: Theme) {
     this.scene.background = new THREE.Color(theme.background);
-    this.grid.setColor(theme.grid);
+    this.grid.setTheme(theme);
     this.hoverMarker.setTheme(theme);
     this.selectedMarker.setTheme(theme);
     this.balls.setTheme(theme);

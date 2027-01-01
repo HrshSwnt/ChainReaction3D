@@ -1,3 +1,5 @@
+import type { BoardShape } from './shapes';
+
 export interface Position {
   x: number;
   y: number;
@@ -11,6 +13,7 @@ export interface Cell {
 
 export interface Board {
   size: number;
+  shape: BoardShape;
   /** Indexed as cells[y][x]. Null where the board has a gap. */
   cells: (Cell | null)[][];
 }

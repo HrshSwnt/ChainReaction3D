@@ -13,8 +13,10 @@ import {
 import { createGame, playMove, undo } from './engine';
 import { formatBoard, parseBoard } from './notation';
 import { placeAndReact } from './reaction';
-import { BOARD_SHAPES } from './shapes';
+import { BOARD_SHAPES, getCube } from './shapes';
+import type { Cube } from './shapes';
 import { seededRandom } from './testing';
+import type { Position } from './types';
 
 const boards = BOARD_SHAPES.flatMap((shape) => BOARD_SIZES.map((size) => [shape, size] as const));
 
@@ -38,6 +40,17 @@ describe('board shapes', () => {
       queue.push(...getNeighbors(board, next));
     }
     expect(reached.size).toBe(positions.length);
+
+    // The rules agree with what people see: balls go to the cubes that touch.
+    for (const position of positions) {
+      const cube = getCube(shape, size, position);
+      const touching = positions.filter((other) => {
+        const { x, y, z } = getCube(shape, size, other);
+        return Math.abs(x - cube.x) + Math.abs(y - cube.y) + Math.abs(z - cube.z) === 1;
+      });
+      const sort = (list: Position[]) => list.map(({ x, y }) => `${x},${y}`).sort();
+      expect(sort(getNeighbors(board, position))).toEqual(sort(touching));
+    }
 
     // It fills its outline, which is what the camera fits on the screen.
     for (const axis of ['x', 'y'] as const) {
@@ -76,6 +89,45 @@ describe('board shapes', () => {
       'ooooooo',
       ...Array(3).fill('oo---oo'),
     ]);
+    expect(draw('fold')).toEqual(draw('square'));
+    expect(draw('corner')).toEqual([...Array(4).fill('ooooooo'), ...Array(3).fill('ooo----')]);
+  });
+});
+
+describe('bent boards', () => {
+  it('fold in the middle, where one row of cubes is part of both sides', () => {
+    const column = Array.from({ length: 5 }, (_, y) => getCube('fold', 5, { x: 1, y }));
+    expect(column).toEqual([
+      { x: 1, y: 0, z: 0 },
+      { x: 1, y: 0, z: 1 },
+      { x: 1, y: 0, z: 2 },
+      { x: 1, y: -1, z: 2 },
+      { x: 1, y: -2, z: 2 },
+    ]);
+  });
+
+  it('have three sides around a corner, which explodes at 3 balls', () => {
+    const board = createBoard(7, 'corner');
+    const cubes = allPositions(board).map((position) => getCube('corner', 7, position));
+    for (const isOnSide of [
+      (cube: Cube) => cube.y === 0,
+      (cube: Cube) => cube.z === 3,
+      (cube: Cube) => cube.x === 3,
+    ]) {
+      expect(cubes.filter(isOnSide)).toHaveLength(16);
+    }
+    expect(new Set(cubes.map((cube) => JSON.stringify(cube))).size).toBe(37);
+    expect(getCriticalMass(board, { x: 3, y: 3 })).toBe(3);
+    expect(getCriticalMass(board, { x: 3, y: 2 })).toBe(4);
+  });
+
+  it('send balls around the edge between the two upright sides', () => {
+    const { board } = createGame(2, 0, 7, [], 'corner');
+    // In the front's last column, next to the edge.
+    board.cells[5][2] = { owner: 0, count: 3 };
+    const [wave] = placeAndReact(board, { x: 2, y: 5 }, 0);
+    expect(wave.explosions[0].to).toContainEqual({ x: 5, y: 3 });
+    expect(board.cells[3][5]).toEqual({ owner: 0, count: 1 });
   });
 });
 

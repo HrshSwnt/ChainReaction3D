@@ -10,7 +10,7 @@ interface Explanation {
 }
 
 const OPTIONS: readonly Explanation[] = [
-  { name: 'Board Size', text: 'Bigger boards make for longer games. Shapes with gaps have more corners and edges, where cells explode sooner.' },
+  { name: 'Board Size', text: 'Bigger boards make for longer games. Shapes with gaps have more corners and edges, where cells explode sooner. Fold and Corner wrap the board over a box, and balls fly around its edges.' },
   { name: 'Total Players', text: 'How many take part, including AI players.', isLocal: true },
   { name: 'AI Players', text: 'How many of the players the computer controls.' },
   { name: 'Names', text: 'Tap a name to change it.', isLocal: true },

@@ -11,6 +11,7 @@ A sleek 3D Chain Reaction board game built with Three.js and Vite.
 - ❓ **Help** - Explains what every option in the menu does
 - 🎨 **Multiple Board Sizes** - 5×5, 7×7, 9×9, and 11×11 grids
 - 🧩 **Board Shapes** - Square, L-shape, ring, cross, diamond and bridge, at every size
+- 📦 **Bent Boards** - Fold the board over the edge of a box, or wrap it around a corner with three sides
 - 👥 **Flexible Players** - 2-6 players with configurable AI opponents
 - 🌐 **Online Multiplayer** - Share a room code or link and play from your own devices
 - ✏️ **Player Names** - Everyone gets a random name, which you can change before starting
@@ -51,7 +52,7 @@ Choose **Help** and then **Learn to Play** in the menu to learn these by playing
 
 1. Players take turns placing a ball on an empty cell or one they already own
 2. A cell explodes when it holds as many balls as it has neighbours: 2 in a corner, 3 on an edge, 4 elsewhere.
-   Gaps in shaped boards count as edges too
+   Gaps in shaped boards count as edges too, and bent boards carry on around the bend
 3. An exploding cell sends one ball to each neighbour and captures it, along with any balls already there
 4. Captured cells explode in turn if they reach their own limit, and a cell can explode more than once
 5. A player with no balls left after their first turn is out, and the last player standing wins
@@ -117,10 +118,6 @@ carries the game when a network blocks direct connections.
 This project is configured for GitHub Pages deployment via GitHub Actions. Push to `main` and the workflow tests, builds and deploys to <https://hrshswnt.github.io/ChainReaction3D/>.
 
 ## Future Enhancements
-
-### 3D and shaped boards
-
-- [ ] Boards that bend around an edge
 
 ### Later
 

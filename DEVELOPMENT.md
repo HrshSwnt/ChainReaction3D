@@ -17,7 +17,7 @@ src/
 │   ├── emotes.ts         # The messages and emoji that can be sent
 │   ├── aiEmotes.ts       # What AI players say, and when
 │   ├── names.ts          # Random names and the "(AI)" label
-│   ├── shapes.ts         # Which cells each shape of board has
+│   ├── shapes.ts         # Which cells each shape of board has, and where they are in space
 │   ├── notation.ts       # Boards written as text, for lessons and tests
 │   └── testing.ts        # Seeded random for tests
 ├── app/
@@ -162,6 +162,15 @@ A gap is `null` in `board.cells`, and is not a neighbour of anything. Use `allPo
 To add a shape, add it to `src/game/shapes.ts` and name it in `src/ui/boardSetting.ts`. Every cell
 needs at least two neighbours, all cells must be connected, and the shape must reach all four
 sides of its outline. The tests check this at every size. Increase `PROTOCOL_VERSION` as well.
+
+Cells always have flat coordinates, even on the fold and corner boards, which wrap around a box.
+`getCube` says where each cell is in space, and `getSides` which way the board faces. Cubes along
+an edge of the box belong to both sides. Laying the corner board out flat needs a cut, and
+`getCellAcrossCut` joins the cells beside it. The tests check that neighbours are always exactly
+the cubes that touch.
+
+`BoardCamera` stops bent boards from turning so far that a side is out of sight, so that every
+ball can be seen and every cell can be tapped.
 
 ### Chain Reactions
 1. Add the ball to the cell.

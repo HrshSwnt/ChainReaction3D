@@ -247,7 +247,7 @@ describe('entering a room', () => {
 });
 
 describe('playing online', () => {
-  it.each([1, 2, 3, 4])('keeps every board the same for whole games (seed %i)', async (seed) => {
+  it.each([1, 2, 3, 4, 5, 6, 7])('keeps every board the same for whole games (seed %i)', async (seed) => {
     const { host, devices } = await openRoom(['Ada', 'Joe'], {
       ...UNTIMED,
       boardShape: BOARD_SHAPES[seed],
