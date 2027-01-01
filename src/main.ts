@@ -164,7 +164,7 @@ class ChainReactionGame {
     this.ui.update(this.state);
 
     // Wait for animation
-    await this.delay(result.exploded ? 600 : 200);
+    await this.delay(result.exploded ? 800 : 200);
     this.isAnimating = false;
 
     // Check game over
@@ -177,7 +177,7 @@ class ChainReactionGame {
     }
 
     // Check for next AI player
-    this.checkAI();
+    await this.checkAI();
   }
 
   private async checkAI() {
@@ -195,6 +195,8 @@ class ChainReactionGame {
     this.ui.showAIThinking(false);
     
     if (move) {
+      // Temporarily clear isAnimating so executeMove can proceed
+      this.isAnimating = false;
       await this.executeMove(move.x, move.y);
     } else {
       // AI has no valid moves, skip to next player
@@ -203,9 +205,10 @@ class ChainReactionGame {
         currentPlayerIndex: (this.state.currentPlayerIndex + 1) % this.state.players.length,
       };
       this.ui.update(this.state);
+      this.isAnimating = false;
+      // Check if next player is also AI
+      await this.checkAI();
     }
-    
-    this.isAnimating = false;
   }
 
   private handleUndo() {

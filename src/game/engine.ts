@@ -124,7 +124,6 @@ export function getAIMove(state: GameState): { x: number; y: number } | null {
   const validMoves = getValidMoves(state.board, state.currentPlayerIndex);
   if (validMoves.length === 0) return null;
 
-  // Simple AI: prefer moves that trigger explosions, then moves near own balls
   let bestMove = validMoves[0];
   let bestScore = -Infinity;
 

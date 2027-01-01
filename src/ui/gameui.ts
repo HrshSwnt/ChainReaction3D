@@ -97,27 +97,33 @@ export class GameUI {
         </div>
 
         <div class="setting-group">
-          <label class="toggle-label">
-            <input type="checkbox" id="amoled-toggle" />
-            <span class="toggle-slider"></span>
-            AMOLED Black Mode
-          </label>
+          <div class="toggle-row">
+            <span class="toggle-text">AMOLED Black Mode</span>
+            <label class="toggle-label">
+              <input type="checkbox" id="amoled-toggle" />
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
         </div>
 
         <div class="setting-group">
-          <label class="toggle-label">
-            <input type="checkbox" id="tap-confirm-toggle" />
-            <span class="toggle-slider"></span>
-            Tap to Confirm (Accessibility)
-          </label>
+          <div class="toggle-row">
+            <span class="toggle-text">Tap to Confirm (Accessibility)</span>
+            <label class="toggle-label">
+              <input type="checkbox" id="tap-confirm-toggle" />
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
         </div>
 
         <div class="setting-group">
-          <label class="toggle-label">
-            <input type="checkbox" id="sound-toggle" checked />
-            <span class="toggle-slider"></span>
-            Sound Effects
-          </label>
+          <div class="toggle-row">
+            <span class="toggle-text">Sound Effects</span>
+            <label class="toggle-label">
+              <input type="checkbox" id="sound-toggle" checked />
+              <span class="toggle-slider"></span>
+            </label>
+          </div>
         </div>
 
         <button class="start-btn" id="start-btn">Start Game</button>

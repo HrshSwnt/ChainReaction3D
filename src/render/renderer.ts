@@ -44,6 +44,7 @@ export class Renderer {
   private selectedCell: { x: number; y: number } | null = null;
   private selectedIndicator: THREE.Mesh | null = null;
   private disposed = false;
+  private explodingCells: Map<string, { startTime: number; duration: number; directions: [number, number][] }> = new Map();
 
   constructor(container: HTMLElement) {
     // Scene
@@ -327,59 +328,14 @@ export class Renderer {
 
   animateExplosion(cells: { x: number; y: number }[], duration: number = 800) {
     const startTime = Date.now();
-    const halfSize = (this.boardSize * this.cellSize) / 2;
-
-    // Calculate directions for each cell to neighbors
-    const directions = [
+    const directions: [number, number][] = [
       [-1, 0], [1, 0], [0, -1], [0, 1], // up, down, left, right
     ];
 
-    const animate = () => {
-      const elapsed = Date.now() - startTime;
-      const progress = Math.min(elapsed / duration, 1);
-
-      cells.forEach((cell, cellIndex) => {
-        const key = `${cell.x},${cell.y}`;
-        const group = this.cellGroups.get(key);
-        if (!group) return;
-
-        group.balls.forEach((ball, ballIndex) => {
-          const delay = cellIndex * 80;
-          const ballProgress = Math.max(0, Math.min(1, (elapsed - delay) / (duration - delay)));
-
-          if (ballProgress > 0) {
-            // Easing function for smooth motion
-            const easeOutCubic = 1 - Math.pow(1 - ballProgress, 3);
-            
-            // Scale up then down (explosion effect)
-            const scalePhase = ballProgress < 0.3 
-              ? ballProgress / 0.3 
-              : 1 - (ballProgress - 0.3) / 0.7;
-            const scale = 1 + easeOutCubic * scalePhase * 0.8;
-            ball.mesh.scale.setScalar(scale);
-
-            // Move balls outward in directions
-            const neighborIndex = ballIndex % directions.length;
-            const [dx, dy] = directions[neighborIndex];
-            const moveDistance = this.cellSize * 0.3 * easeOutCubic;
-            
-            ball.mesh.position.x = ball.targetPos.x + dx * moveDistance;
-            ball.mesh.position.z = ball.targetPos.z + dy * moveDistance;
-            ball.mesh.position.y = ball.baseY + Math.sin(ballProgress * Math.PI) * 0.3;
-
-            // Increase glow during explosion
-            const material = ball.mesh.material as THREE.MeshStandardMaterial;
-            material.emissiveIntensity = 0.5 + easeOutCubic * 2.5;
-          }
-        });
-      });
-
-      if (progress < 1) {
-        requestAnimationFrame(animate);
-      }
-    };
-
-    animate();
+    cells.forEach((cell, cellIndex) => {
+      const key = `${cell.x},${cell.y}`;
+      this.explodingCells.set(key, { startTime, duration, directions });
+    });
   }
 
   onAnimate(callback: () => void) {
@@ -397,37 +353,59 @@ export class Renderer {
       this.cellGroups.forEach((group, key) => {
         const [x, y] = key.split(',').map(Number);
         
+        // Check if this cell is exploding
+        const explosion = this.explodingCells.get(key);
+        
         group.balls.forEach((ball, ballIndex) => {
-          // Smooth scale animation
-          ball.currentScale += (ball.targetScale - ball.currentScale) * 0.1;
-          ball.mesh.scale.setScalar(ball.currentScale);
+          if (explosion) {
+            // Explosion animation
+            const elapsed = Date.now() - explosion.startTime;
+            const delay = ballIndex * 80;
+            const ballProgress = Math.max(0, Math.min(1, (elapsed - delay) / (explosion.duration - delay)));
 
-          // Calculate proximity to detonation (0 = far, 1 = about to explode)
-          // We need to get the current count from the board, but we don't have direct access
-          // So we'll use the number of balls in this cell as a proxy
-          const cellCount = group.balls.length;
-          const proximity = cellCount / group.threshold;
-          
-          // Swivel speed increases as we get closer to detonation
-          // At 1 sphere in corner (threshold 2), swivel speed = 1.0
-          // At 1 sphere in middle (threshold 4), swivel speed = 1.0
-          // The key is: corners at 1 ball should feel same as middle at 3 balls
-          const normalizedProximity = (cellCount - 1) / (group.threshold - 1);
-          ball.swivelSpeed = 1.0 + normalizedProximity * 3.0;
-          
-          // Add swivel motion
-          const swivelAmount = 0.05 + normalizedProximity * 0.15;
-          const swivel = Math.sin(time * ball.swivelSpeed + ball.swivelPhase) * swivelAmount;
-          
-          // Apply swivel to Y position (bobbing up and down)
-          ball.mesh.position.y = ball.baseY + swivel;
-          
-          // Add slight rotation for more dynamic feel
-          ball.mesh.rotation.y += 0.01 * ball.swivelSpeed;
-          
-          // Increase glow intensity as we approach detonation
-          const material = ball.mesh.material as THREE.MeshStandardMaterial;
-          material.emissiveIntensity = 0.5 + normalizedProximity * 0.5;
+            if (ballProgress > 0) {
+              const easeOutCubic = 1 - Math.pow(1 - ballProgress, 3);
+              
+              const scalePhase = ballProgress < 0.3 
+                ? ballProgress / 0.3 
+                : 1 - (ballProgress - 0.3) / 0.7;
+              const scale = 1 + easeOutCubic * scalePhase * 0.8;
+              ball.mesh.scale.setScalar(scale);
+
+              const neighborIndex = ballIndex % explosion.directions.length;
+              const [dx, dy] = explosion.directions[neighborIndex];
+              const moveDistance = this.cellSize * 0.3 * easeOutCubic;
+              
+              ball.mesh.position.x = ball.targetPos.x + dx * moveDistance;
+              ball.mesh.position.z = ball.targetPos.z + dy * moveDistance;
+              ball.mesh.position.y = ball.baseY + Math.sin(ballProgress * Math.PI) * 0.3;
+
+              const material = ball.mesh.material as THREE.MeshStandardMaterial;
+              material.emissiveIntensity = 0.5 + easeOutCubic * 2.5;
+            }
+
+            // Remove from exploding cells when done
+            if (Date.now() - explosion.startTime > explosion.duration) {
+              this.explodingCells.delete(key);
+            }
+          } else {
+            // Normal swivel animation
+            ball.currentScale += (ball.targetScale - ball.currentScale) * 0.1;
+            ball.mesh.scale.setScalar(ball.currentScale);
+
+            const cellCount = group.balls.length;
+            const normalizedProximity = (cellCount - 1) / (group.threshold - 1);
+            ball.swivelSpeed = 1.0 + normalizedProximity * 3.0;
+            
+            const swivelAmount = 0.05 + normalizedProximity * 0.15;
+            const swivel = Math.sin(time * ball.swivelSpeed + ball.swivelPhase) * swivelAmount;
+            
+            ball.mesh.position.y = ball.baseY + swivel;
+            ball.mesh.rotation.y += 0.01 * ball.swivelSpeed;
+            
+            const material = ball.mesh.material as THREE.MeshStandardMaterial;
+            material.emissiveIntensity = 0.5 + normalizedProximity * 0.5;
+          }
         });
       });
 

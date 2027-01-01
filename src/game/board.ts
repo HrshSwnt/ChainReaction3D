@@ -27,10 +27,19 @@ export function getCell(board: BoardState, x: number, y: number): Cell | null {
   return board.cells[y][x];
 }
 
+export function getThreshold(size: number, x: number, y: number): number {
+  const isCorner = (x === 0 || x === size - 1) && (y === 0 || y === size - 1);
+  const isEdge = x === 0 || x === size - 1 || y === 0 || y === size - 1;
+  
+  if (isCorner) return 2;
+  if (isEdge) return 3;
+  return 4;
+}
+
 export function placeBall(board: BoardState, x: number, y: number, playerId: number): number {
   const cell = getCell(board, x, y);
   if (!cell) return 0;
-  if (cell.owner !== null && cell.owner !== playerId) return -1; // can't place on opponent's cell
+  if (cell.owner !== null && cell.owner !== playerId) return -1;
 
   cell.owner = playerId;
   cell.count++;
@@ -42,125 +51,76 @@ export function placeBall(board: BoardState, x: number, y: number, playerId: num
   return 1;
 }
 
-export function getThreshold(size: number, x: number, y: number): number {
-  // Corners have 2 neighbors, edges have 3, interior has 4
-  const isCorner = (x === 0 || x === size - 1) && (y === 0 || y === size - 1);
-  const isEdge = x === 0 || x === size - 1 || y === 0 || y === size - 1;
-  
-  if (isCorner) return 2;
-  if (isEdge) return 3;
-  return 4;
-}
-
 function detonate(board: BoardState, x: number, y: number, playerId: number): number {
   const cell = getCell(board, x, y);
   if (!cell) return 0;
 
-  const capturedCells: { x: number; y: number }[] = [];
+  const toDetonate: { x: number; y: number }[] = [];
   const visited = new Set<string>();
   const queue: { x: number; y: number }[] = [{ x, y }];
+  visited.add(`${x},${y}`);
 
+  // Phase 1: BFS to find all cells that will detonate
   while (queue.length > 0) {
     const pos = queue.shift()!;
-    const key = `${pos.x},${pos.y}`;
-    if (visited.has(key)) continue;
-    visited.add(key);
-
     const c = getCell(board, pos.x, pos.y);
-    if (!c) continue;
-
-    if (c.owner === playerId) {
-      c.count--;
-      if (c.count === 0) {
-        c.owner = null;
-        capturedCells.push({ x: pos.x, y: pos.y });
-      } else {
-        // Check neighbors - if any neighbor has opponent's balls, spread
-        for (const [dx, dy] of DIRS) {
-          const nx = pos.x + dx;
-          const ny = pos.y + dy;
-          const neighbor = getCell(board, nx, ny);
-          if (neighbor && neighbor.owner !== null && neighbor.owner !== playerId) {
-            const nkey = `${nx},${ny}`;
-            if (!visited.has(nkey)) {
-              queue.push({ x: nx, y: ny });
-            }
-          }
-        }
-      }
-    } else if (c.owner !== null) {
-      // Opponent's cell - capture it
-      c.owner = playerId;
-      c.count++;
-      capturedCells.push({ x: pos.x, y: pos.y });
-
-      // Check if this captured cell now meets threshold
-      const threshold = getThreshold(board.size, pos.x, pos.y);
-      if (c.count >= threshold) {
-        // This cell will detonate - add its neighbors
-        for (const [dx, dy] of DIRS) {
-          const nx = pos.x + dx;
-          const ny = pos.y + dy;
-          const neighbor = getCell(board, nx, ny);
-          if (neighbor) {
-            const nkey = `${nx},${ny}`;
-            if (!visited.has(nkey)) {
-              queue.push({ x: nx, y: ny });
-            }
-          }
-        }
-      }
-    }
-  }
-
-  return capturedCells.length;
-}
-
-export function findDetonationCells(board: BoardState, x: number, y: number, playerId: number): { x: number; y: number }[] {
-  const cell = getCell(board, x, y);
-  if (!cell) return [];
-  
-  // Simulate to find which cells will detonate
-  const testBoard = cloneBoard(board);
-  const testCell = getCell(testBoard, x, y)!;
-  testCell.owner = playerId;
-  testCell.count++;
-
-  const threshold = getThreshold(testBoard.size, x, y);
-  if (testCell.count < threshold) return [];
-
-  const detonating: { x: number; y: number }[] = [];
-  const visited = new Set<string>();
-  const queue: { x: number; y: number }[] = [{ x, y }];
-
-  while (queue.length > 0) {
-    const pos = queue.shift()!;
-    const key = `${pos.x},${pos.y}`;
-    if (visited.has(key)) continue;
-    visited.add(key);
-
-    const c = getCell(testBoard, pos.x, pos.y);
     if (!c || c.owner !== playerId) continue;
 
-    c.count--;
-    if (c.count === 0) {
-      c.owner = null;
-    } else {
+    const threshold = getThreshold(board.size, pos.x, pos.y);
+    if (c.count >= threshold) {
+      toDetonate.push({ x: pos.x, y: pos.y });
+
+      // Add neighbors to queue for checking
       for (const [dx, dy] of DIRS) {
         const nx = pos.x + dx;
         const ny = pos.y + dy;
-        const neighbor = getCell(testBoard, nx, ny);
-        if (neighbor && neighbor.owner !== null && neighbor.owner !== playerId) {
-          const nkey = `${nx},${ny}`;
-          if (!visited.has(nkey)) {
-            queue.push({ x: nx, y: ny });
-          }
+        const nkey = `${nx},${ny}`;
+        if (!visited.has(nkey)) {
+          visited.add(nkey);
+          queue.push({ x: nx, y: ny });
         }
       }
     }
   }
 
-  return detonating;
+  // Phase 2: Process detonations in order
+  // Each detonating cell sends its balls to all neighbors
+  for (const pos of toDetonate) {
+    const c = getCell(board, pos.x, pos.y);
+    if (!c || c.count === 0) continue;
+
+    // Send balls to all neighbors
+    for (const [dx, dy] of DIRS) {
+      const nx = pos.x + dx;
+      const ny = pos.y + dy;
+      const neighbor = getCell(board, nx, ny);
+      if (!neighbor) continue;
+
+      // Add balls to neighbor
+      if (neighbor.owner === null) {
+        neighbor.owner = playerId;
+        neighbor.count = 0; // Will be set below
+      }
+      neighbor.owner = playerId;
+      neighbor.count += c.count;
+
+      // Check if neighbor now needs to detonate
+      const nThreshold = getThreshold(board.size, nx, ny);
+      if (neighbor.count >= nThreshold) {
+        // Mark for detonation if not already in list
+        const exists = toDetonate.some(p => p.x === nx && p.y === ny);
+        if (!exists) {
+          toDetonate.push({ x: nx, y: ny });
+        }
+      }
+    }
+
+    // Clear the detonating cell
+    c.count = 0;
+    c.owner = null;
+  }
+
+  return toDetonate.length;
 }
 
 export function getValidMoves(board: BoardState, playerId: number): { x: number; y: number }[] {
@@ -204,16 +164,12 @@ export function getActivePlayers(board: BoardState): Set<number> {
 }
 
 export function checkWinner(board: BoardState, playersWhoHavePlayed: Set<number>): number | null {
-  // Only check for winner if at least 2 players have placed balls
   if (playersWhoHavePlayed.size < 2) return null;
 
   const active = getActivePlayers(board);
 
-  // Game ends when exactly 1 player has balls AND at least one other player
-  // has been eliminated (had balls but lost them all)
   if (active.size === 1) {
     const winner = Array.from(active)[0];
-    // Check if any player who has played is NOT active (eliminated)
     for (const played of playersWhoHavePlayed) {
       if (played !== winner && !active.has(played)) {
         return winner;
@@ -221,9 +177,8 @@ export function checkWinner(board: BoardState, playersWhoHavePlayed: Set<number>
     }
   }
 
-  // Draw: all players who have played are eliminated (no balls on board)
   if (active.size === 0 && playersWhoHavePlayed.size > 0) {
-    return -1; // -1 signals a draw
+    return -1;
   }
 
   return null;
