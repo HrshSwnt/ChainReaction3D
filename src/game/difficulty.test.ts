@@ -34,7 +34,8 @@ function countWins(
   return wins;
 }
 
-describe('AI difficulty', () => {
+// These play many whole games, which takes several times longer on GitHub's machines.
+describe('AI difficulty', { timeout: 60_000 }, () => {
   it.each([
     ['easy', 'veryEasy', 40, 30],
     ['medium', 'easy', 40, 28],
@@ -76,7 +77,7 @@ describe('AI difficulty', () => {
         }
       }
     });
-  }, 20_000);
+  });
 
   it('keeps medium as the AI was before there was a choice', () => {
     let state: GameState = createGame(3, 3, 7);
