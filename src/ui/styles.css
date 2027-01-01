@@ -919,6 +919,11 @@ button:focus-visible,
   fill: currentColor;
 }
 
+.hud-btn .door-icon {
+  height: 1.05em;
+  vertical-align: -0.15em;
+}
+
 .hud-btn:disabled {
   opacity: 0.4;
   cursor: not-allowed;

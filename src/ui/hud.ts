@@ -20,6 +20,13 @@ const ZONE_NOTES: Record<ZoneKind, { soon: string; now: string }> = {
 /** When the countdown changes colour. */
 const HURRY_MS = 10_000;
 
+/** An open door, with a hole for its handle. */
+const DOOR_ICON = `
+  <svg class="door-icon" viewBox="0 0 16 16" aria-hidden="true">
+    <path fill-rule="evenodd" d="M3 2l7-2v16l-7-2zM7.2 7v2h1.3V7z" />
+    <path d="M11 2h3v12h2v1.5h-5V14h1.5V3.5H11zM0 14h2v1.5H0z" />
+  </svg>`;
+
 interface HudHandlers extends PowerTrayHandlers {
   onOpenEmotes(): void;
   onOpenThemes(): void;
@@ -173,7 +180,7 @@ export class Hud {
       this.handlers.onQuit();
       return;
     }
-    this.quitButton.textContent = 'Really leave?';
+    this.quitButton.innerHTML = 'Really<span class="btn-label"> leave</span>?';
     this.quitButton.ariaLabel = 'Really leave?';
     this.confirmTimer = setTimeout(() => this.resetQuit(this.online), 3000);
   }
@@ -182,8 +189,10 @@ export class Hud {
     clearTimeout(this.confirmTimer);
     this.confirmTimer = undefined;
     this.online = online;
-    this.quitButton.innerHTML = online ? 'Leave' : '⟳ <span class="btn-label">New</span>';
-    this.quitButton.ariaLabel = online ? 'Leave' : 'New game';
+    const label = online ? 'Leave' : 'Exit';
+    this.quitButton.innerHTML = `${DOOR_ICON} <span class="btn-label">${label}</span>`;
+    this.quitButton.title = online ? 'Leave the room' : 'Exit to the menu';
+    this.quitButton.ariaLabel = this.quitButton.title;
   }
 }
 
