@@ -99,7 +99,8 @@ The host's browser is the referee. Every guest connects to the host, not to each
 - Each device times its own player and acts when time runs out. If the host hears nothing for
   another 5 seconds (`LATE_MOVE_MS`), it acts for that guest and sends them the game again.
   Everyone else's countdown is only for show.
-- AI players' moves are chosen by the host, because the AI breaks ties at random.
+- AI players' moves are chosen by the host, because the AI breaks ties at random. The host names
+  them too, as soon as they are added to the room.
 - The host decides about pauses too. Guests ask, and the host tells everyone how long is left and
   how many pauses they still have. A move that was already on its way when the game was paused
   still counts.

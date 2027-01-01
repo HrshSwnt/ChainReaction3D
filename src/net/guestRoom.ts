@@ -31,6 +31,7 @@ export interface Inheritance {
   /** Of the person taking over. */
   token: string;
   options: RoomOptions;
+  aiNames: string[];
   succession: Succession;
   /** Whether the old host left on purpose, rather than stepping down or dropping out. */
   hasHostLeft: boolean;
@@ -236,9 +237,9 @@ export class GuestRoom {
 
   private describeInheritance(succession: Succession): Inheritance {
     const { token, hasHostLeft, game } = this;
-    const { boardSize, aiCount, turnSeconds, timeUp } = this.lobby!;
+    const { boardSize, aiCount, turnSeconds, timeUp, aiNames } = this.lobby!;
     const options = { boardSize, aiCount, turnSeconds, timeUp };
-    const inheritance = { token, options, succession, hasHostLeft, game: null };
+    const inheritance = { token, options, aiNames, succession, hasHostLeft, game: null };
     if (!game || !succession.seats || game.snapshot.gameId !== succession.lastGameId) {
       return inheritance;
     }

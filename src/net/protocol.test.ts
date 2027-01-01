@@ -96,6 +96,21 @@ describe('messages from a host', () => {
     expect(parseHostMessage({ type: 'handOff' })).toBeNull();
   });
 
+  it('accepts a lobby only if every AI player has a name', () => {
+    const lobby = {
+      ...{ boardSize: 5, aiCount: 1, turnSeconds: 0, timeUp: 'ai', inGame: false, coHost: null },
+      ...{ players: ['Hana'], you: 0, aiNames: ['Joe'] },
+    };
+    const parse = (change: object) =>
+      parseHostMessage({ type: 'lobby', lobby: { ...lobby, ...change } });
+    expect(parse({})).toEqual({ type: 'lobby', lobby });
+    expect(parse({ aiCount: 0, aiNames: [] })).not.toBeNull();
+    for (const aiNames of [[], ['Joe', 'Ada'], [3], undefined]) {
+      expect(parse({ aiNames })).toBeNull();
+    }
+    expect(parse({ players: [] })).toBeNull();
+  });
+
   it('accepts only known emotes', () => {
     const emote = { type: 'emote', gameId: 1, player: 0, emote: 'laugh' };
     expect(parseHostMessage(emote)).toEqual(emote);

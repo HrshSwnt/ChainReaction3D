@@ -8,7 +8,7 @@ import type { TimeUpRule } from '../game/timeUp';
 import type { Action, GameState } from '../game/types';
 
 /** Increase when a change would stop older pages from playing with newer ones. */
-export const PROTOCOL_VERSION = 6;
+export const PROTOCOL_VERSION = 7;
 
 /** An online game resumes by itself after this long, so nobody can hold it up forever. */
 export const MAX_PAUSE_MS = 120_000;
@@ -34,6 +34,8 @@ export interface Lobby extends RoomOptions {
   inGame: boolean;
   /** Index in `players` of whoever the host chose to take over, if anyone. */
   coHost: number | null;
+  /** As many as `aiCount`. Nobody in the room has one of these names. */
+  aiNames: string[];
 }
 
 export interface Member {
@@ -216,13 +218,14 @@ function parseOptions(data: Record<string, unknown>): RoomOptions | null {
 
 function parseLobby(data: unknown): Lobby | null {
   if (!isRecord(data)) return null;
-  const { players, you, inGame, coHost } = data;
+  const { players, you, inGame, coHost, aiNames } = data;
   const options = parseOptions(data);
   if (!options || typeof inGame !== 'boolean') return null;
-  if (!isNameList(players) || !isCount(you) || you >= players.length) return null;
+  if (!isNameList(aiNames) || aiNames.length !== options.aiCount) return null;
+  if (!isNameList(players) || !players.length || !isCount(you) || you >= players.length) return null;
   if (players.length + options.aiCount > MAX_PLAYERS) return null;
   if (coHost !== null && !(isCount(coHost) && coHost < players.length)) return null;
-  return { ...options, players, you, inGame, coHost };
+  return { ...options, players, you, inGame, coHost, aiNames };
 }
 
 function parseSuccession(data: unknown): Succession | null {
@@ -290,7 +293,6 @@ function isWireAction(value: unknown): value is WireAction {
 function isNameList(value: unknown): value is string[] {
   return (
     Array.isArray(value) &&
-    value.length >= 1 &&
     value.length <= MAX_PLAYERS &&
     value.every((name) => isString(name, MAX_NAME_LENGTH))
   );

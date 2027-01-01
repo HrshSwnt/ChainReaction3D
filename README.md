@@ -79,6 +79,9 @@ themselves. **Mute others** hides everyone's messages except your own.
 2. Send friends the room code or link, for up to 6 players including AI
 3. Pick the board size, any AI players and the turn timer, then start
 
+No two players share a name. A second Joe to join becomes "Joe 2", and an AI player called Joe
+gets a new name if a person called Joe joins.
+
 If someone loses their connection, the game tries to put them back in their seat. After
 20 seconds away, the AI plays for them until they return. There is no undo online.
 
@@ -112,7 +115,6 @@ This project is configured for GitHub Pages deployment via GitHub Actions. Push 
 
 ### Up next
 
-- [ ] Names for AI players in the online room before the game starts, shown like "Joe (AI)", without clashing with anyone who joins
 - [ ] A set of light and dark themes that can be switched at any time, even during a game
 - [ ] Main menu with a simulated game playing behind it, blurred and in the distance
 - [ ] Endless chain reactions that keep going behind the result when a winning board can never settle

@@ -200,9 +200,7 @@ export class OnlinePanel {
         }
         return row;
       }),
-      ...Array.from({ length: lobby.aiCount }, (_, i) =>
-        createPlayerRow('AI player', lobby.players.length + i, ''),
-      ),
+      ...lobby.aiNames.map((name, i) => createPlayerRow(name, lobby.players.length + i, 'AI')),
     );
 
     this.playerDialog.keepOnlyFor(isHost ? lobby.players : []);

@@ -95,6 +95,8 @@ interface HostRoomEvents {
 export class HostRoom {
   private guests: Guest[] = [];
   private options: RoomOptions;
+  /** Enough for every seat, so that an AI player who is removed and added again keeps its name. */
+  private aiNames: string[] = [];
   private game: RunningGame | null = null;
   /** Stays after the game ends, so that people can still talk over the result. */
   private latestGame: RunningGame | null = null;
@@ -110,11 +112,12 @@ export class HostRoom {
     private readonly events: HostRoomEvents,
   ) {
     this.options = this.fitOptions(options);
+    this.nameAIs();
   }
 
   /** Carries on a room whose host is gone. Everyone else has yet to connect. */
   static takeOver(
-    { token, options, succession, hasHostLeft, game }: Inheritance,
+    { token, options, aiNames, succession, hasHostLeft, game }: Inheritance,
     events: HostRoomEvents,
   ): HostRoom {
     const { members, seats, pausesUsed, lastGameId } = succession;
@@ -134,6 +137,8 @@ export class HostRoom {
     // The old host now counts as the last to have joined.
     room.guests = [...others, oldHost].filter((guest) => guest.token !== token);
     room.lastGameId = lastGameId;
+    room.aiNames = aiNames;
+    room.nameAIs();
 
     if (game && seats) {
       const everyone = [oldHost, ...others];
@@ -202,12 +207,11 @@ export class HostRoom {
   /** Begins a game with everyone in the room. */
   start(): { state: GameState; session: GameSession } {
     if (!this.canStart) throw new Error('Not ready to start');
-    const names = this.lobby.players;
-    const ais = pickAINames(this.options.aiCount, names);
+    const { players, aiNames } = this.lobby;
     const snapshot = {
       ...this.options,
       gameId: ++this.lastGameId,
-      names: [...names, ...ais],
+      names: [...players, ...aiNames],
       actions: [],
     };
     const game = this.beginGame(snapshot, [null, ...this.guests]);
@@ -436,6 +440,7 @@ export class HostRoom {
       };
       this.guests.push(guest);
       this.options = this.fitOptions(this.options);
+      this.nameAIs();
     }
 
     const seated = guest;
@@ -535,7 +540,27 @@ export class HostRoom {
   private lobbyFor(you: number): Lobby {
     const players = [this.host, ...this.guests].map(({ name }) => name);
     const coHost = this.coHost ? this.guests.indexOf(this.coHost) + 1 : 0;
-    return { ...this.options, players, you, inGame: this.game !== null, coHost: coHost || null };
+    return {
+      ...this.options,
+      players,
+      you,
+      inGame: this.game !== null,
+      coHost: coHost || null,
+      aiNames: this.aiNames.slice(0, this.options.aiCount),
+    };
+  }
+
+  /** Names every AI player, including anew if someone in the room has the same name. */
+  private nameAIs() {
+    const people = [this.host, ...this.guests].map(({ name }) => name.toLowerCase());
+    const isFree = (name: string) => !people.includes(name.toLowerCase());
+    const spare = generateNames(3 * MAX_PLAYERS).filter(
+      (name) => isFree(name) && !this.aiNames.includes(name),
+    );
+    this.aiNames = Array.from({ length: MAX_PLAYERS }, (_, i) => {
+      const current = this.aiNames[i];
+      return current !== undefined && isFree(current) ? current : spare.pop()!;
+    });
   }
 
   private sendGame(guest: Guest, game: RunningGame) {
@@ -591,11 +616,4 @@ function reject(connection: Connection, reason: RejectReason) {
   connection.onClose = null;
   connection.send({ type: 'rejected', reason } satisfies HostMessage);
   setTimeout(() => connection.close(), 500);
-}
-
-/** Names for AI players that nobody in the room is using. */
-function pickAINames(count: number, taken: string[]): string[] {
-  return generateNames(MAX_PLAYERS + count)
-    .filter((name) => !taken.includes(name))
-    .slice(0, count);
 }

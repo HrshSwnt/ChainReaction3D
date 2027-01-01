@@ -163,6 +163,38 @@ describe('entering a room', () => {
     expect(host.room!.lobby.players).toEqual(['Hana', 'Hana 2', 'Hana 3', 'Guest']);
   });
 
+  it('names AI players before the game starts, and keeps those names', async () => {
+    const options = { ...UNTIMED, boardSize: 7, aiCount: 2 };
+    const { host, guests } = await openRoom(['Ada'], options);
+    const { aiNames } = host.room!.lobby;
+    expect(new Set(['hana', 'ada', ...aiNames.map((name) => name.toLowerCase())]).size).toBe(4);
+    expect(guests[0].room!.lobby.aiNames).toEqual(aiNames);
+
+    host.online.setOptions({ ...options, aiCount: 0 });
+    expect(host.room!.lobby.aiNames).toEqual([]);
+    host.online.setOptions(options);
+    expect(host.room!.lobby.aiNames).toEqual(aiNames);
+
+    host.online.start();
+    await wait(100);
+    for (const device of [host, guests[0]]) {
+      expect(device.state!.players.map(({ name }) => name)).toEqual(['Hana', 'Ada', ...aiNames]);
+    }
+  });
+
+  it('gives an AI player another name if a person with the same one joins', async () => {
+    const { host, guests, code } = await openRoom(['Ada'], { ...UNTIMED, aiCount: 3 });
+    const before = host.room!.lobby.aiNames;
+    const namesake = new Device(before[1].toUpperCase());
+    void namesake.online.join(code, namesake.name);
+    await wait(200);
+
+    const { players, aiNames } = guests[0].room!.lobby;
+    expect(players).toEqual(['Hana', 'Ada', namesake.name]);
+    expect([aiNames[0], aiNames[2]]).toEqual([before[0], before[2]]);
+    expect(new Set([...players, ...aiNames].map((name) => name.toLowerCase())).size).toBe(6);
+  });
+
   it('passes on changes to the options, leaving room for everyone', async () => {
     const { host, guests } = await openRoom(['Ada']);
     host.online.setOptions({ ...UNTIMED, boardSize: 9, aiCount: 6 });
@@ -866,6 +898,7 @@ describe('changing hosts', () => {
 
   it('passes the room to whoever joined first when the host leaves', async () => {
     const { host, guests } = await openRoom(['Ada', 'Joe'], { ...TIMED, boardSize: 7, aiCount: 2 });
+    const { aiNames } = host.room!.lobby;
     host.online.leave();
     await wait(FOLLOW);
     expect(host.online.isInRoom).toBe(false);
@@ -877,6 +910,7 @@ describe('changing hosts', () => {
     expect(guests[1].room).toMatchObject({ isHost: false, lobby: { players: ['Ada', 'Joe'], you: 1 } });
     expect(guests[0].notices).toEqual(['You are the host now.']);
     expect(guests[1].notices).toEqual(['Ada is the host now.']);
+    expect(guests[0].room!.lobby.aiNames).toEqual(aiNames);
     expect(guests[1].reconnecting).toBe(false);
   });
 
