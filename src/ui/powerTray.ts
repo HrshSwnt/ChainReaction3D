@@ -1,0 +1,142 @@
+import type { TrayStatus } from '../app/tutorial';
+import { canUsePowerUp, getMover, isAlive } from '../game/engine';
+import { BAR_SIZE, MAX_SAVED } from '../game/party';
+import { isUseful } from '../game/powerUps';
+import type { GameState, PowerUp } from '../game/types';
+import { playerColor } from '../theme';
+import { createElement, query } from './dom';
+import { POWER_UP_TEXTS } from './powerUpTexts';
+
+export interface PowerTrayHandlers {
+  onPickPowerUp(powerUp: PowerUp): void;
+  onAimPowerUp(powerUp: PowerUp): void;
+  onCancelPowerUp(): void;
+  onConfirmPowerUp(): void;
+}
+
+/** What the tray shows: a line of text, then power-ups to tap or what to do with one. */
+type Content =
+  | { kind: 'aim'; label: string; powerUp: PowerUp }
+  | { kind: 'offer'; label: string; powerUps: readonly PowerUp[] }
+  | { kind: 'saved'; label: string; powerUps: { powerUp: PowerUp; isEnabled: boolean }[] };
+
+/** The power bar and power-ups of whoever is playing on this device. */
+export class PowerTray {
+  readonly element = createElement(`
+    <div class="power-tray" role="group" aria-label="Power-ups">
+      <div class="tray-top">
+        <span class="tray-label" aria-live="polite"></span>
+        <span class="power-pips" role="img">${'<span></span>'.repeat(BAR_SIZE)}</span>
+      </div>
+      <div class="tray-body"></div>
+    </div>
+  `);
+  private readonly label = query(this.element, '.tray-label');
+  private readonly pips = query(this.element, '.power-pips');
+  private readonly body = query(this.element, '.tray-body');
+  /** What is on screen, so that updates only rebuild it when something changed. */
+  private shown = '';
+
+  constructor(private readonly handlers: PowerTrayHandlers) {}
+
+  update(state: GameState, status: TrayStatus) {
+    const playerId = getTrayOwner(state, status.you);
+    this.element.hidden = playerId === null;
+    if (playerId === null) return;
+
+    this.element.style.setProperty('--player-color', playerColor(playerId));
+    const points = Math.min(BAR_SIZE, state.party!.points[playerId]);
+    this.pips.ariaLabel = `Power bar: ${points} of ${BAR_SIZE}`;
+    [...this.pips.children].forEach((pip, i) => pip.classList.toggle('filled', i < points));
+
+    const content = describe(state, status, playerId);
+    const key = JSON.stringify(content);
+    if (key === this.shown) return;
+    this.shown = key;
+    this.label.textContent = content.label;
+    this.body.replaceChildren(...this.build(content));
+  }
+
+  private build(content: Content): HTMLElement[] {
+    const { onPickPowerUp, onAimPowerUp, onCancelPowerUp, onConfirmPowerUp } = this.handlers;
+    if (content.kind === 'aim') {
+      const { icon, prompt } = POWER_UP_TEXTS[content.powerUp];
+      const row = createElement(`<div class="aim-row"><p>${icon} ${prompt}</p></div>`);
+      if (content.powerUp === 'scatter') {
+        row.append(createTextButton('Drop', 'drop-btn', onConfirmPowerUp));
+      }
+      row.append(createTextButton('Cancel', '', onCancelPowerUp));
+      return [row];
+    }
+    if (content.kind === 'offer') {
+      return content.powerUps.map((powerUp) =>
+        createPowerButton(powerUp, true, () => onPickPowerUp(powerUp)),
+      );
+    }
+
+    if (content.powerUps.length === 0) {
+      return [createElement('<p class="tray-hint">Set off reactions or open crates to get some</p>')];
+    }
+    const buttons = content.powerUps.map(({ powerUp, isEnabled }) =>
+      createPowerButton(powerUp, isEnabled, () => onAimPowerUp(powerUp)),
+    );
+    const isFull = buttons.length >= MAX_SAVED;
+    return isFull ? buttons : [...buttons, createElement('<span class="power-slot"></span>')];
+  }
+}
+
+/**
+ * Whose power-ups this device shows in full: its player's, or on a shared device those of
+ * whoever is moving. If everyone else is an AI, that is the same person all game.
+ */
+export function getTrayOwner(state: GameState, you: number | null): number | null {
+  if (!state.party) return null;
+  const people = state.players.filter(({ isAI }) => !isAI).map(({ id }) => id);
+  const mover = getMover(state);
+  const id = you ?? (people.length === 1 ? people[0] : mover.isAI ? null : mover.id);
+  return id !== null && isAlive(state, id) ? id : null;
+}
+
+function describe(state: GameState, status: TrayStatus, playerId: number): Content {
+  const { canUsePowerUps, aiming } = status;
+  const party = state.party!;
+  const isUp = canUsePowerUps && state.currentPlayerId === playerId && state.moverId === playerId;
+  if (isUp && aiming) return { kind: 'aim', label: POWER_UP_TEXTS[aiming].name, powerUp: aiming };
+
+  const offer = party.offers[playerId];
+  const saved = party.saved[playerId];
+  const hasRoom = saved.length < MAX_SAVED;
+  if (offer && hasRoom && isUp) {
+    return { kind: 'offer', label: 'Bar full! Choose one', powerUps: offer };
+  }
+
+  const powerUps = saved.map((powerUp) => ({
+    powerUp,
+    isEnabled: isUp && canUsePowerUp(state, powerUp) && isUseful(state, powerUp),
+  }));
+  let label = 'Power-ups';
+  if (isUp && party.hasUsedPowerUp) label = 'One used this turn';
+  else if (offer) label = hasRoom ? 'Bar full!' : 'Bar full: use one first';
+  return { kind: 'saved', label, powerUps };
+}
+
+function createPowerButton(powerUp: PowerUp, isEnabled: boolean, onClick: () => void) {
+  const { icon, name, effect, prompt } = POWER_UP_TEXTS[powerUp];
+  const button = createElement(`
+    <button type="button" class="power-btn" title="${prompt}">
+      <span class="power-icon" aria-hidden="true">${icon}</span>
+      <span><b>${name}</b> <span class="power-effect">${effect}</span></span>
+    </button>
+  `) as HTMLButtonElement;
+  button.disabled = !isEnabled;
+  button.addEventListener('click', onClick);
+  return button;
+}
+
+function createTextButton(text: string, className: string, onClick: () => void) {
+  const button = createElement(
+    `<button type="button" class="hud-btn ${className}">${text}</button>`,
+  );
+  button.addEventListener('click', onClick);
+  return button;
+}

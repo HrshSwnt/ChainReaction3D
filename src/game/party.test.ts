@@ -11,7 +11,7 @@ import {
 } from './engine';
 import { formatBoard, parseBoard } from './notation';
 import { BAR_SIZE, CRATE_ROUNDS, MAX_SAVED } from './party';
-import { isValidUse } from './powerUps';
+import { aimAt, getTargets, isUseful, isValidUse } from './powerUps';
 import { BOARD_SHAPES } from './shapes';
 import type { BoardShape } from './shapes';
 import { seededRandom } from './testing';
@@ -372,5 +372,29 @@ describe('a Party game', () => {
     expect(playAction(classic, { use: 'scatter' })).toBeNull();
     expect(playAction(classic, { pick: 'fuse' })).toBeNull();
     expect(act(classic, at(0, 0)).actions).toEqual([{ action: at(0, 0), moverId: 0 }]);
+  });
+});
+
+describe('aiming', () => {
+  const state = party(['a1 b1 ..', '.. .. ..', '.. .. b1']);
+
+  it('finds the cells that each power-up can be pointed at', () => {
+    expect(getTargets(state, 'fuse')).toEqual([at(0, 0)]);
+    expect(getTargets(state, 'shield')).toEqual([at(0, 0)]);
+    expect(getTargets(state, 'steal')).toEqual([at(1, 0)]);
+    expect(getTargets(state, 'double')).toHaveLength(7);
+    expect(getTargets(state, 'scatter')).toEqual([]);
+  });
+
+  it('grounds whoever owns the cell', () => {
+    expect(aimAt(state, 'grounded', at(2, 2))).toEqual({ use: 'grounded', playerId: 1 });
+    expect(aimAt(state, 'grounded', at(0, 0))).toBeNull();
+    expect(aimAt(state, 'grounded', at(1, 1))).toBeNull();
+  });
+
+  it('knows when a power-up would be of no use', () => {
+    expect(isUseful(state, 'steal')).toBe(true);
+    expect(isUseful(party(QUIET), 'steal')).toBe(false);
+    expect(isUseful(state, 'scatter')).toBe(true);
   });
 });

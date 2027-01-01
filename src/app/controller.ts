@@ -2,10 +2,31 @@ import { greet, reactTo, replyTo } from '../game/aiEmotes';
 import type { AIEmote } from '../game/aiEmotes';
 import { EMOTE_COOLDOWN_MS } from '../game/emotes';
 import type { Emote } from '../game/emotes';
-import { createGame, getMover, isLegalMove, playAction, undo } from '../game/engine';
+import {
+  canUsePowerUp,
+  createGame,
+  getLegalMoves,
+  getMover,
+  isLegalMove,
+  isPartyAction,
+  playAction,
+  undo,
+} from '../game/engine';
 import { displayName } from '../game/names';
+import { countGained } from '../game/party';
+import { aimAt, getTargets } from '../game/powerUps';
 import { chooseTimeUpAction } from '../game/timeUp';
-import type { Action, Board, GameState, MoveResult, Position, Wave } from '../game/types';
+import type {
+  Action,
+  Board,
+  GameState,
+  MoveResult,
+  PartyState,
+  Position,
+  PowerUp,
+  PowerUpEffect,
+  Wave,
+} from '../game/types';
 import { createLocalSession } from './session';
 import type { GameSession, Pause } from './session';
 import type { GameSettings } from './settings';
@@ -14,9 +35,17 @@ import { TurnClock } from './turnClock';
 /** The 3D board. */
 export interface BoardView {
   /** Shows a position immediately, cancelling any running animation. */
-  showBoard(board: Board): void;
+  showBoard(board: Board, party?: PartyState | null): void;
   /** Resolves when the move has finished animating, or was cancelled. */
   animateMove(result: MoveResult, onWave: (wave: Wave) => void): Promise<void>;
+  /** The same for a power-up, which leads to `after`. */
+  animatePowerUp(
+    effect: PowerUpEffect,
+    after: GameState,
+    onWave: (wave: Wave) => void,
+  ): Promise<void>;
+  /** Brings crates and shields up to date, with effects for whatever changed. */
+  updateParty(party: PartyState): void;
   /**
    * After a win, lets the reaction carry on for show from the board already on screen,
    * forever if it never settles. Showing a board ends it.
@@ -24,6 +53,8 @@ export interface BoardView {
   continueReaction(board: Board, winnerId: number): void;
   setHoverCell(position: Position | null): void;
   setSelectedCell(position: Position | null): void;
+  /** Marks the only cells that can be tapped. None are marked if the list is empty. */
+  setTargets(positions: readonly Position[]): void;
 }
 
 export interface HudStatus {
@@ -42,6 +73,12 @@ export interface HudStatus {
   /** Whether anyone here can send emotes at all, and whether they can right now. */
   hasEmotes: boolean;
   canEmote: boolean;
+  /** Whether the person here can pick or use a power-up right now. */
+  canUsePowerUps: boolean;
+  /** The power-up being aimed, if any. */
+  aiming: PowerUp | null;
+  /** Whether others only see how many power-ups someone has saved. */
+  hidesPowerUps: boolean;
 }
 
 /** The menus and heads-up display. */
@@ -51,6 +88,8 @@ export interface GameUI {
   showGameOver(winnerName: string, online: boolean): void;
   updateHud(state: GameState, status: HudStatus): void;
   showEmote(playerId: number, emote: Emote): void;
+  /** Says which power-up someone just used. */
+  showPowerUp(playerId: number, powerUp: PowerUp): void;
 }
 
 export interface GameAudio {
@@ -60,6 +99,11 @@ export interface GameAudio {
   playExplosion(): void;
   playWin(): void;
   playEmote(): void;
+  playPowerUp(): void;
+  /** A ball blew up on a shield. */
+  playShield(): void;
+  /** Someone got a power-up. */
+  playCollect(): void;
 }
 
 /** AI players take a moment to respond, and keep quiet for a while afterwards. */
@@ -74,6 +118,9 @@ export class GameController {
   private busy = false;
   private waiting = false;
   private pendingCell: Position | null = null;
+  private aiming: PowerUp | null = null;
+  /** Using a power-up does not take time off the turn. */
+  private isShowingPowerUp = false;
   private readonly clock = new TurnClock(() => this.handleTimeUp());
   private hidden = false;
   /** When each of these may next happen. */
@@ -103,8 +150,10 @@ export class GameController {
   startGame(settings: GameSettings) {
     this.applySettings(settings);
     const { playerCount, aiCount, boardSize, boardShape, playerNames } = settings;
-    const state = createGame(playerCount, aiCount, boardSize, playerNames, boardShape);
-    this.play(state, createLocalSession(settings.turnSeconds, settings.timeUp));
+    const seed = settings.mode === 'party' ? Math.floor(this.random() * 2 ** 32) : null;
+    const state = createGame(playerCount, aiCount, boardSize, playerNames, boardShape, seed);
+    const { turnSeconds, timeUp, hidePowerUps } = settings;
+    this.play(state, createLocalSession(turnSeconds, timeUp, hidePowerUps));
   }
 
   /** Shows a game, which may already be under way, and plays it from there. */
@@ -113,7 +162,7 @@ export class GameController {
     this.state = state;
     this.session = session;
     this.updatePaused();
-    this.view.showBoard(state.board);
+    this.view.showBoard(state.board, state.party);
     this.ui.showGame();
     // A new host picks up the game in the middle.
     if (state.actions.length === 0) this.sendAIEmote(greet(state, this.random));
@@ -128,8 +177,11 @@ export class GameController {
     this.state = null;
     this.busy = false;
     this.waiting = false;
+    this.aiming = null;
+    this.isShowingPowerUp = false;
     this.select(null);
     this.view.setHoverCell(null);
+    this.view.setTargets([]);
   }
 
   get isGameOver(): boolean {
@@ -144,8 +196,9 @@ export class GameController {
   undo() {
     if (!this.state || !this.canUndo(this.state)) return;
     this.state = undo(this.state);
+    this.aiming = null;
     this.select(null);
-    this.view.showBoard(this.state.board);
+    this.view.showBoard(this.state.board, this.state.party);
     this.ui.showGame();
     this.startClock(this.state);
     this.refreshHud();
@@ -189,18 +242,39 @@ export class GameController {
   }
 
   hoverCell(position: Position | null) {
-    this.view.setHoverCell(position && this.canTap(position) ? position : null);
+    this.view.setHoverCell(position && this.toAction(position) ? position : null);
   }
 
   tapCell(position: Position) {
-    if (!this.state || !this.canTap(position)) return;
+    const action = this.toAction(position);
+    if (!action) return;
 
     const confirmed = this.pendingCell?.x === position.x && this.pendingCell.y === position.y;
     if (this.settings.tapToConfirm && !confirmed) {
       this.select(position);
       return;
     }
-    void this.takeTurns(this.state, position);
+    void this.takeTurns(this.state!, action);
+  }
+
+  /** Takes one of the power-ups on offer. */
+  pickPowerUp(powerUp: PowerUp) {
+    this.tryAction({ pick: powerUp });
+  }
+
+  /** Starts aiming a saved power-up, which the next tap on the board then uses. */
+  aimPowerUp(powerUp: PowerUp) {
+    if (!this.state || !this.canAct(this.state) || !canUsePowerUp(this.state, powerUp)) return;
+    this.setAiming(powerUp);
+  }
+
+  cancelPowerUp() {
+    this.setAiming(null);
+  }
+
+  /** Uses the chosen power-up, if it is one that needs no aiming. */
+  confirmPowerUp() {
+    if (this.aiming === 'scatter') this.tryAction({ use: this.aiming });
   }
 
   /** Call when something the session reports, such as who is away, has changed. */
@@ -227,7 +301,25 @@ export class GameController {
       pausesLeft,
       hasEmotes: this.getSpeaker(this.state) !== null,
       canEmote: Date.now() >= this.emoteReadyAt,
+      canUsePowerUps: this.state.party !== null && this.canAct(this.state),
+      aiming: this.aiming,
+      hidesPowerUps: this.session.hidesPowerUps,
     });
+    if (this.state.party) this.view.setTargets(this.findTargets(this.state));
+  }
+
+  /** The cells to mark, when there is something unusual about where to tap. */
+  private findTargets(state: GameState): Position[] {
+    if (!this.canAct(state)) return [];
+    if (this.aiming) return getTargets(state, this.aiming);
+    return state.party!.grounded.includes(state.currentPlayerId) ? getLegalMoves(state) : [];
+  }
+
+  private setAiming(powerUp: PowerUp | null) {
+    this.aiming = powerUp;
+    this.select(null);
+    this.view.setHoverCell(null);
+    this.refreshHud();
   }
 
   private canUndo(state: GameState): boolean {
@@ -270,7 +362,8 @@ export class GameController {
   private updatePaused() {
     const { pause, online } = this.session;
     // Online, other people are waiting, so looking away does not stop the clock.
-    this.clock.setPaused(pause !== null || (this.hidden && !online));
+    const isOutOfSight = this.hidden && !online;
+    this.clock.setPaused(pause !== null || isOutOfSight || this.isShowingPowerUp);
   }
 
   private handleTimeUp() {
@@ -279,14 +372,25 @@ export class GameController {
     void this.takeTurns(this.state, chooseTimeUpAction(this.state, this.session.timeUp));
   }
 
-  private canTap(position: Position): boolean {
+  private canAct(state: GameState): boolean {
     return (
-      this.state !== null &&
+      state.phase === 'playing' &&
       !this.busy &&
       !this.session.pause &&
-      this.session.isLocalTurn(this.state) &&
-      isLegalMove(this.state, position)
+      this.session.isLocalTurn(state)
     );
+  }
+
+  /** What tapping a cell would do, or null if nothing. */
+  private toAction(position: Position): Action | null {
+    if (!this.state || !this.canAct(this.state)) return null;
+    if (this.aiming) return aimAt(this.state, this.aiming, position);
+    return isLegalMove(this.state, position) ? position : null;
+  }
+
+  private tryAction(action: Action) {
+    if (!this.state || !this.canAct(this.state) || !playAction(this.state, action)) return;
+    void this.takeTurns(this.state, action);
   }
 
   /** Plays `localAction` if given, then every turn up to the next local one. */
@@ -295,13 +399,16 @@ export class GameController {
     const { session } = this;
 
     this.busy = true;
+    this.aiming = null;
     this.select(null);
     this.view.setHoverCell(null);
 
     let action = localAction ?? null;
+    /** Whether power-ups were used or picked, after which the same turn goes on. */
+    let isSameTurn = false;
     while (state.phase === 'playing') {
       if (!action) {
-        this.startClock(state);
+        if (!isSameTurn) this.startClock(state);
         if (session.isLocalTurn(state)) break;
         this.waiting = true;
         this.refreshHud();
@@ -313,18 +420,24 @@ export class GameController {
       const result = playAction(state, action);
       if (!result) throw new Error(`Illegal action by player ${state.moverId}`);
 
-      this.clock.stop();
+      isSameTurn = isPartyAction(action);
+      if (!isSameTurn) this.clock.stop();
       session.actionPlayed(action, state, result.state);
       const reaction = reactTo(action, state, result.state, this.random);
       action = null;
       if (result.move) {
         this.refreshHud();
         this.audio.playPlace();
-        await this.view.animateMove(result.move, (wave) => {
-          this.audio.playExplosion();
-          if (wave.captured) this.audio.playCapture();
-        });
+        await this.view.animateMove(result.move, (wave) => this.playWave(wave));
         if (signal.aborted) return;
+      }
+      if (result.effect) {
+        await this.showPowerUp(result.effect, result.state);
+        if (signal.aborted) return;
+      }
+      if (result.state.party) {
+        this.view.updateParty(result.state.party);
+        if (countGained(state, result) > 0) this.audio.playCollect();
       }
       this.state = state = result.state;
       // The last word is always allowed.
@@ -339,6 +452,29 @@ export class GameController {
       this.view.continueReaction(state.board, state.winnerId);
       this.ui.showGameOver(displayName(state.players[state.winnerId]), session.online);
     }
+  }
+
+  private async showPowerUp(effect: PowerUpEffect, after: GameState) {
+    const { signal } = this.game;
+    this.setShowingPowerUp(true);
+    this.refreshHud();
+    this.ui.showPowerUp(effect.playerId, effect.action.use);
+    this.audio.playPowerUp();
+    await this.view.animatePowerUp(effect, after, (wave) => this.playWave(wave));
+    if (signal.aborted) return;
+    this.setShowingPowerUp(false);
+  }
+
+  private setShowingPowerUp(isShowing: boolean) {
+    this.isShowingPowerUp = isShowing;
+    this.session.setShowingPowerUp(isShowing);
+    this.updatePaused();
+  }
+
+  private playWave(wave: Wave) {
+    this.audio.playExplosion();
+    if (wave.captured) this.audio.playCapture();
+    if (wave.destroyed) this.audio.playShield();
   }
 
   private select(position: Position | null) {

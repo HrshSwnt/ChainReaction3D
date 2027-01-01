@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { getValidMoves } from '../game/board';
 import { EMOTE_COOLDOWN_MS } from '../game/emotes';
 import type { Emote } from '../game/emotes';
+import { getLegalMoves, isPartyAction } from '../game/engine';
 import { formatBoard } from '../game/notation';
+import { getTargets, isUseful } from '../game/powerUps';
 import { BOARD_SHAPES } from '../game/shapes';
 import { seededRandom } from '../game/testing';
+import { POWER_UPS } from '../game/types';
 import type { GameState, Position } from '../game/types';
 import { MAX_MISSED, PING_MS } from '../net/connection';
 import type { RoomErrorReason } from '../net/connection';
@@ -21,7 +23,10 @@ import { AI_THINK_MS } from './session';
 import { DEFAULT_SETTINGS } from './settings';
 
 const TURN_MS = 30_000;
-const UNTIMED: RoomOptions = { boardSize: 5, boardShape: 'square', aiCount: 0, turnSeconds: 0, timeUp: 'ai' };
+const UNTIMED: RoomOptions = {
+  ...{ mode: 'classic', hidePowerUps: false, boardSize: 5, boardShape: 'square' },
+  ...{ aiCount: 0, turnSeconds: 0, timeUp: 'ai' },
+};
 const TIMED: RoomOptions = { ...UNTIMED, turnSeconds: 30 };
 const LONG_ENOUGH_TO_NOTICE = PING_MS * (MAX_MISSED + 2);
 
@@ -56,6 +61,9 @@ class Device {
         continueReaction: noop,
         setHoverCell: noop,
         setSelectedCell: noop,
+        animatePowerUp: () => new Promise((resolve) => setTimeout(resolve, this.animationMs)),
+        updateParty: noop,
+        setTargets: noop,
       },
       {
         showSetup: () => (this.screen = 'setup'),
@@ -69,8 +77,19 @@ class Device {
           this.status = { ...status, away: new Set(status.away) };
         },
         showEmote: (playerId, emote) => void this.emotes.push([playerId, emote]),
+        showPowerUp: noop,
       },
-      { setEnabled: noop, playPlace: noop, playCapture: noop, playExplosion: noop, playWin: noop, playEmote: noop },
+      {
+        setEnabled: noop,
+        playPlace: noop,
+        playCapture: noop,
+        playExplosion: noop,
+        playWin: noop,
+        playEmote: noop,
+        playPowerUp: noop,
+        playShield: noop,
+        playCollect: noop,
+      },
       DEFAULT_SETTINGS,
       random,
     );
@@ -126,13 +145,52 @@ async function openRoom(guestNames: string[], options = UNTIMED) {
   return { host, guests, code: host.room!.code, devices: [host, ...guests] };
 }
 
+/**
+ * Sends messages as if from a guest who was sent the game once so far. Returns how often
+ * the host noticed that something was wrong, and sent the game again.
+ */
+async function forge(link: MemoryTransport['links'][number], messages: unknown[]) {
+  let sync = 1;
+  const receive = link.onMessage!;
+  link.onMessage = (message) => {
+    const { type, game } = message as { type: string; game: { sync: number } };
+    if (type === 'game') sync = game.sync;
+    receive(message);
+  };
+  for (const message of messages) {
+    const isObject = typeof message === 'object' && message !== null && !Array.isArray(message);
+    link.send(isObject ? { sync, ...message } : message);
+    await wait(100);
+  }
+  return sync - 1;
+}
+
+/** Takes or uses a power-up if there is one. Returns whether it did. */
+function playPowerUp({ state, status, controller }: Device, random: () => number): boolean {
+  if (!state?.party || !status!.canUsePowerUps) return false;
+  const { offers, saved, hasUsedPowerUp } = state.party;
+  const id = state.currentPlayerId;
+  const mine = saved[id];
+  if (offers[id] && mine.length < 2) {
+    controller.pickPowerUp(offers[id][Math.floor(random() * 2)]);
+    return true;
+  }
+  const powerUp = mine.find((saved) => isUseful(state, saved));
+  if (!powerUp || hasUsedPowerUp) return false;
+  controller.aimPowerUp(powerUp);
+  const targets = getTargets(state, powerUp);
+  if (powerUp === 'scatter') controller.confirmPowerUp();
+  else controller.tapCell(targets[Math.floor(random() * targets.length)]);
+  return true;
+}
+
 /** Everyone taps at random when it is their turn, until the game ends or `until` is true. */
 async function playOn(devices: Device[], random: () => number, until = () => false) {
   for (let step = 0; step < 5000; step++) {
     if (until() || devices.every((device) => device.winner !== null)) return;
     for (const device of devices) {
-      if (!device.canMove) continue;
-      const moves = getValidMoves(device.state!.board, device.state!.currentPlayerId);
+      if (!device.canMove || playPowerUp(device, random)) continue;
+      const moves = getLegalMoves(device.state!);
       device.tap(moves[Math.floor(random() * moves.length)]);
     }
     await wait(50);
@@ -146,7 +204,10 @@ beforeEach(() => {
   vi.useFakeTimers();
   transport = new MemoryTransport();
 });
-afterEach(() => void vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
 
 describe('entering a room', () => {
   it('shows everyone the same room, with themselves in it', async () => {
@@ -294,25 +355,25 @@ describe('playing online', () => {
     host.tap({ x: 0, y: 0 });
     await wait(200);
     const [link] = transport.links;
+    const forgery = { type: 'action', gameId: 1, index: 1 };
     const forged = [
-      { type: 'action', gameId: 1, index: 1, action: 0 }, // The host's own cell
-      { type: 'action', gameId: 1, index: 1, action: 999 },
-      { type: 'action', gameId: 1, index: 7, action: 3 },
-      { type: 'action', gameId: 9, index: 1, action: 3 },
-      { type: 'action', gameId: 1, index: 1, action: '3' },
+      { ...forgery, action: 0 }, // The host's own cell
+      { ...forgery, action: 999 },
+      { ...forgery, index: 7, action: 3 },
+      { ...forgery, gameId: 9, action: 3 },
+      { ...forgery, sync: undefined, action: 3 },
+      { ...forgery, action: '3' },
+      { ...forgery, action: 'scatter' }, // Only in Party games
       { type: 'action' },
-      { type: 'action', gameId: 1, index: 1, action: 'skip' },
-      { type: 'action', gameId: 1, index: 1, action: 'handOver' },
-      { type: 'action', gameId: 1, index: 1, action: 'win' },
+      { ...forgery, action: 'skip' },
+      { ...forgery, action: 'handOver' },
+      { ...forgery, action: 'win' },
       { type: 'constructor' },
       null,
       'hello',
       [[]],
     ];
-    for (const message of forged) {
-      link.send(message);
-      await wait(100);
-    }
+    expect(await forge(link, forged)).toBeGreaterThan(4);
     expect(moveCount(host)).toBe(1);
 
     guests[0].tap({ x: 4, y: 4 });
@@ -421,7 +482,7 @@ describe('turn timer online', () => {
     // The late tap does not disturb the guest's next turn.
     slow.animationMs = 50;
     const play = vi.spyOn(slow.controller, 'play');
-    host.tap(getValidMoves(host.state!.board, 0)[0]);
+    host.tap(getLegalMoves(host.state!)[0]);
     await wait(500);
     expect(slow.canMove).toBe(true);
     expect(play).not.toHaveBeenCalled();
@@ -1147,5 +1208,213 @@ describe('changing hosts', () => {
     host.online.leave();
     await wait(FOLLOW);
     expect(guests[1].emotes).toHaveLength(1);
+  });
+});
+
+describe('Party mode online', () => {
+  const PARTY: RoomOptions = { ...UNTIMED, mode: 'party' };
+  const isParty = ({ action }: GameState['actions'][number]) => isPartyAction(action);
+
+  /** Plays until a guest in seat 1 has the turn and a saved power-up that is of use. */
+  async function playToPowerUp(options: RoomOptions, seed = 1) {
+    vi.spyOn(Math, 'random').mockImplementation(seededRandom(seed));
+    const { host, guests, devices } = await openRoom(['Ada'], options);
+    const [guest] = guests;
+    const random = seededRandom(seed);
+    const isReady = () => {
+      const { state } = guest;
+      return (
+        guest.canMove &&
+        host.state!.actions.length === state!.actions.length &&
+        !state!.party!.hasUsedPowerUp &&
+        state!.party!.saved[1].some((powerUp) => isUseful(state!, powerUp))
+      );
+    };
+    host.online.start();
+    await playOn(devices, random, isReady);
+    expect(isReady()).toBe(true);
+    return { host, guest, devices, random };
+  }
+
+  it('shows the mode to everyone in the room', async () => {
+    const { host, guests } = await openRoom(['Ada']);
+    expect(guests[0].room!.lobby.mode).toBe('classic');
+    host.online.setOptions({ ...PARTY, hidePowerUps: true });
+    await wait(50);
+    expect(guests[0].room!.lobby).toMatchObject({ mode: 'party', hidePowerUps: true });
+    host.online.start();
+    await wait(100);
+    for (const device of [host, guests[0]]) {
+      expect(device.state!.party).not.toBeNull();
+      expect(device.status!.hidesPowerUps).toBe(true);
+    }
+  });
+
+  it.each([1, 2, 3, 4, 5, 6])('keeps luck and power-ups the same everywhere (seed %i)', async (seed) => {
+    vi.spyOn(Math, 'random').mockImplementation(seededRandom(seed));
+    const { host, devices } = await openRoom(['Ada', 'Joe'], {
+      ...PARTY,
+      boardSize: 7,
+      boardShape: BOARD_SHAPES[seed],
+      aiCount: seed % 2,
+    });
+    host.online.start();
+    await playOn(devices, seededRandom(seed));
+    expect(host.state!.actions.some(isParty)).toBe(true);
+    for (const device of devices) {
+      expect(device.state).toEqual(host.state);
+      expect(device.winner).toBe(host.winner);
+    }
+  });
+
+  it('gives every game its own luck', async () => {
+    const { host, devices } = await openRoom(['Ada'], PARTY);
+    const seeds = new Set<number>();
+    for (let i = 0; i < 3; i++) {
+      host.online.start();
+      await wait(100);
+      for (const device of devices) seeds.add(device.state!.party!.seed);
+      await playOn(devices, seededRandom(i));
+      for (const device of devices) device.online.returnToRoom();
+    }
+    expect(seeds.size).toBe(3);
+  });
+
+  it('keeps a power-up game going through drops and a change of host', async () => {
+    const { host, guest, devices, random } = await playToPowerUp({ ...PARTY, hidePowerUps: true });
+    expect(playPowerUp(guest, random)).toBe(true);
+    await wait(500);
+    // Ada has used a power-up, but not placed a ball yet.
+    const link = transport.links.at(-1)!;
+    link.peer.close();
+    link.onClose!();
+    await wait(4000);
+    expect(guest).toMatchObject({ canMove: true, reconnecting: false });
+    expect(guest.state).toEqual(host.state);
+    expect(guest.state!.party!.hasUsedPowerUp).toBe(true);
+
+    host.online.handOver(1);
+    await wait(15_000);
+    expect(guest.notices).toEqual(['You are the host now.']);
+    for (const device of devices) {
+      expect(device.state).toEqual(guest.state);
+      expect(device.status!.hidesPowerUps).toBe(true);
+    }
+    await playOn(devices, random);
+    expect(host.state).toEqual(guest.state);
+  });
+
+  it('accepts a power-up and a ball in quick succession while the host is busy', async () => {
+    const { host, guest, random } = await playToPowerUp(PARTY);
+    guest.animationMs = 1;
+    guest.tap(getLegalMoves(guest.state!)[0]);
+    await wait(500);
+    host.animationMs = 3000;
+    host.tap(getLegalMoves(host.state!)[0]);
+    await wait(100);
+    const before = guest.state!.actions.length;
+    expect(playPowerUp(guest, random)).toBe(true);
+    await wait(50);
+    guest.tap(getLegalMoves(guest.state!)[0]);
+    await wait(50);
+    expect(guest.state!.actions).toHaveLength(before + 2);
+
+    const play = vi.spyOn(guest.controller, 'play');
+    await wait(15_000);
+    expect(host.state).toEqual(guest.state);
+    // Nothing went wrong that took sending the whole game again.
+    expect(play).not.toHaveBeenCalled();
+  });
+
+  it('gives back the time that a power-up takes to show', async () => {
+    const { host, guest, random } = await playToPowerUp({ ...PARTY, turnSeconds: 30 });
+    const balls = moveCount(host);
+    for (const device of [host, guest]) device.animationMs = 10_000;
+    await wait(25_000);
+    playPowerUp(guest, random);
+    await wait(13_000);
+    expect(moveCount(host)).toBe(balls);
+    const [move] = getLegalMoves(guest.state!);
+    guest.tap(move);
+    await wait(11_000);
+    expect(host.state!.actions.at(-1)).toEqual({ action: move, moverId: 1 });
+  });
+
+  it('ignores what was done on a board that has been replaced', async () => {
+    const { host, guest } = await playToPowerUp(PARTY);
+    const { actions } = host.state!;
+    const [move] = getLegalMoves(guest.state!);
+    const message = { type: 'action', gameId: 1, index: actions.length };
+    const action = move.y * 5 + move.x;
+    transport.links[0].send({ ...message, sync: 0, action });
+    await wait(200);
+    expect(host.state!.actions).toEqual(actions);
+    transport.links[0].send({ ...message, sync: 1, action });
+    await wait(200);
+    expect(host.state!.actions).toHaveLength(actions.length + 1);
+  });
+
+  it('neither ends the turn nor gives more time when a guest uses a power-up', async () => {
+    const { host, guest, random } = await playToPowerUp({ ...PARTY, turnSeconds: 30 });
+    const balls = moveCount(host);
+    const endsAt = guest.status!.turnEndsAt!;
+    await wait(20_000);
+    playPowerUp(guest, random);
+    await wait(500);
+    expect(host.state!.actions.filter(isParty).at(-1)!.moverId).toBe(1);
+    expect(moveCount(host)).toBe(balls);
+    expect(guest.canMove).toBe(true);
+    // Only the time it took to show is given back.
+    for (const device of [host, guest]) {
+      expect(device.status!.turnEndsAt! - endsAt).toBeLessThan(200);
+    }
+
+    await wait(endsAt - Date.now() + 1000);
+    expect(moveCount(host)).toBe(balls + 1);
+    expect(guest.state).toEqual(host.state);
+  });
+
+  it('moves for a guest who uses a power-up and then stops responding', async () => {
+    const { host, guest, random } = await playToPowerUp({ ...PARTY, turnSeconds: 30 });
+    const balls = moveCount(host);
+    playPowerUp(guest, random);
+    await wait(10);
+    guest.controller.stop();
+    await wait(TURN_MS + LATE_MOVE_MS + 1000);
+    expect(moveCount(host)).toBe(balls + 1);
+  });
+
+  it('uses no power-ups for someone who runs out of time', async () => {
+    const { host, guest } = await playToPowerUp({ ...PARTY, turnSeconds: 15 });
+    const used = host.state!.actions.filter(isParty).length;
+    const saved = host.state!.party!.saved[1];
+    await wait(15_500);
+    expect(host.state!.actions.filter(isParty)).toHaveLength(used);
+    expect(host.state!.party!.saved[1].slice(0, saved.length)).toEqual(saved);
+    expect(guest.state).toEqual(host.state);
+  });
+
+  it('refuses power-ups that a guest does not have or cannot aim like that', async () => {
+    const { host, guest, devices, random } = await playToPowerUp(PARTY);
+    const { actions, party } = host.state!;
+    const missing = POWER_UPS.filter((powerUp) => !party!.saved[1].includes(powerUp));
+    const notOffered = POWER_UPS.filter((powerUp) => !party!.offers[1]?.includes(powerUp));
+    const forged = [
+      ...missing.map((powerUp) => (powerUp === 'scatter' ? powerUp : `${powerUp}:0`)),
+      ...notOffered.map((powerUp) => `pick:${powerUp}`),
+      ...party!.saved[1].map((powerUp) => `${powerUp}:999`),
+      'grounded:1',
+      'pick:everything',
+      'pick:constructor',
+      'fuse:-1',
+      { use: 'scatter' },
+    ];
+    const base = { type: 'action', gameId: 1, index: actions.length };
+    const messages = forged.map((action) => ({ ...base, action }));
+    const malformed = 4;
+    expect(await forge(transport.links[0], messages)).toBe(forged.length - malformed);
+    expect(host.state!.actions).toEqual(actions);
+    await playOn(devices, random);
+    expect(guest.state).toEqual(host.state);
   });
 });

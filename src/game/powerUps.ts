@@ -1,7 +1,7 @@
-import { canPlace, cloneBoard, getCell, getCriticalMass, getNeighbors } from './board';
-import { canGround, draw, getEmptyCells, isShielded, spend } from './party';
+import { allPositions, canPlace, cloneBoard, getCell, getCriticalMass, getNeighbors } from './board';
+import { canGround, cloneParty, draw, getEmptyCells, isShielded, spend } from './party';
 import { placeAndReact } from './reaction';
-import type { Board, GameState, PowerUpEffect, PowerUpUse, Position } from './types';
+import type { Board, GameState, PowerUp, PowerUpEffect, PowerUpUse, Position } from './types';
 
 /** How many balls Scatter drops. */
 const SCATTERED_BALLS = 3;
@@ -39,6 +39,24 @@ export function isValidUse(state: GameState, action: PowerUpUse): boolean {
   }
 }
 
+/** Aims a power-up by pointing at a cell. Null if that is not possible. */
+export function aimAt(state: GameState, use: PowerUp, at: Position): PowerUpUse | null {
+  const owner = getCell(state.board, at)?.owner ?? null;
+  if (use === 'scatter' || (use === 'grounded' && owner === null)) return null;
+  const action: PowerUpUse = use === 'grounded' ? { use, playerId: owner! } : { use, at };
+  return isValidUse(state, action) ? action : null;
+}
+
+/** Every cell that a power-up can be aimed at. */
+export function getTargets(state: GameState, use: PowerUp): Position[] {
+  return allPositions(state.board).filter((position) => aimAt(state, use, position));
+}
+
+/** Whether a power-up would do anything at all right now. */
+export function isUseful(state: GameState, use: PowerUp): boolean {
+  return use === 'scatter' ? isValidUse(state, { use }) : getTargets(state, use).length > 0;
+}
+
 /** Uses a power-up without mutating `state`. The caller checks that it is allowed. */
 export function applyPowerUp(
   state: GameState,
@@ -46,7 +64,7 @@ export function applyPowerUp(
 ): { board: Board; party: NonNullable<GameState['party']>; effect: PowerUpEffect } {
   const { currentPlayerId } = state;
   const board = cloneBoard(state.board);
-  const party = structuredClone(state.party!);
+  const party = cloneParty(state.party!);
   const effect: PowerUpEffect = { action, playerId: currentPlayerId, waves: [], landed: [] };
   spend(party, currentPlayerId, action.use);
 

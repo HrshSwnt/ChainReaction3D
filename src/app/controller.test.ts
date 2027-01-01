@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EMOTE_COOLDOWN_MS } from '../game/emotes';
 import { createGame } from '../game/engine';
 import { parseBoard } from '../game/notation';
-import type { GameState } from '../game/types';
+import type { GameState, PartyState, PowerUp } from '../game/types';
 import { AI_EMOTE_DELAY_MS, AI_EMOTE_GAP_MS, GameController } from './controller';
 import type { BoardView, GameAudio, GameUI, HudStatus } from './controller';
 import { AI_THINK_MS, createLocalSession } from './session';
@@ -20,6 +20,12 @@ function setup(random = () => 0.999) {
       result.waves.forEach(onWave);
       await new Promise((resolve) => setTimeout(resolve, ANIMATION_MS));
     }),
+    animatePowerUp: vi.fn<BoardView['animatePowerUp']>(async ({ waves }, _after, onWave) => {
+      waves.forEach(onWave);
+      await new Promise((resolve) => setTimeout(resolve, ANIMATION_MS));
+    }),
+    updateParty: vi.fn<BoardView['updateParty']>(),
+    setTargets: vi.fn<BoardView['setTargets']>(),
     continueReaction: vi.fn<BoardView['continueReaction']>(),
     setHoverCell: vi.fn<BoardView['setHoverCell']>(),
     setSelectedCell: vi.fn<BoardView['setSelectedCell']>(),
@@ -30,6 +36,7 @@ function setup(random = () => 0.999) {
     showGameOver: vi.fn<GameUI['showGameOver']>(),
     updateHud: vi.fn<GameUI['updateHud']>(),
     showEmote: vi.fn<GameUI['showEmote']>(),
+    showPowerUp: vi.fn<GameUI['showPowerUp']>(),
   };
   const audio = {
     setEnabled: vi.fn<GameAudio['setEnabled']>(),
@@ -38,6 +45,9 @@ function setup(random = () => 0.999) {
     playExplosion: vi.fn<GameAudio['playExplosion']>(),
     playWin: vi.fn<GameAudio['playWin']>(),
     playEmote: vi.fn<GameAudio['playEmote']>(),
+    playPowerUp: vi.fn<GameAudio['playPowerUp']>(),
+    playShield: vi.fn<GameAudio['playShield']>(),
+    playCollect: vi.fn<GameAudio['playCollect']>(),
   };
   const controller = new GameController(view, ui, audio, DEFAULT_SETTINGS, random);
   const start = (settings: Partial<GameSettings>) =>
@@ -406,6 +416,188 @@ describe('emotes', () => {
   });
 });
 
+describe('Party mode', () => {
+  /** Player 0 is up, with some power-ups saved. */
+  function playParty(saved: PowerUp[], changes: Partial<PartyState> = {}, turnSeconds = 0) {
+    const game = setup();
+    const state = createGame(2, 0, 3, [], 'square', 1);
+    game.controller.play(
+      {
+        ...state,
+        board: parseBoard('a1 a1 ..', '.. b1 ..', '.. .. b1'),
+        moves: [0, 1].map((playerId) => ({ x: 0, y: 0, playerId })),
+        party: { ...state.party!, saved: [saved, []], ...changes },
+      },
+      createLocalSession(turnSeconds, 'ai'),
+    );
+    return game;
+  }
+
+  it('is off unless chosen', () => {
+    const { start, hud, view } = setup();
+    start({ playerCount: 2 });
+    expect(hud()[0].party).toBeNull();
+    expect(hud()[1].canUsePowerUps).toBe(false);
+    start({ playerCount: 2, mode: 'party' });
+    expect(hud()[0].party).not.toBeNull();
+    expect(view.showBoard).toHaveBeenLastCalledWith(hud()[0].board, hud()[0].party);
+  });
+
+  it('aims a power-up with a tap, after which the turn goes on', async () => {
+    const { controller, view, ui, audio, hud } = playParty(['steal']);
+    controller.aimPowerUp('steal');
+    expect(hud()[1]).toMatchObject({ aiming: 'steal', canUsePowerUps: true });
+    expect(view.setTargets).toHaveBeenLastCalledWith([{ x: 1, y: 1 }]);
+
+    controller.tapCell({ x: 2, y: 0 }); // Empty, so a ball could go there, but not this.
+    expect(view.animateMove).not.toHaveBeenCalled();
+    controller.tapCell({ x: 1, y: 1 });
+    expect(hud()[1]).toMatchObject({ aiming: null, canUsePowerUps: false });
+    expect(view.setTargets).toHaveBeenLastCalledWith([]);
+    await settle();
+
+    expect(ui.showPowerUp).toHaveBeenCalledExactlyOnceWith(0, 'steal');
+    expect(audio.playPowerUp).toHaveBeenCalledOnce();
+    expect(audio.playCollect).not.toHaveBeenCalled();
+    expect(view.updateParty).toHaveBeenLastCalledWith(hud()[0].party);
+    expect(hud()[0].currentPlayerId).toBe(0);
+    controller.tapCell({ x: 2, y: 0 });
+    await settle();
+    expect(hud()[0].currentPlayerId).toBe(1);
+  });
+
+  it('goes back to placing a ball when aiming is cancelled', async () => {
+    const { controller, view, hud } = playParty(['fuse']);
+    controller.aimPowerUp('fuse');
+    controller.cancelPowerUp();
+    expect(hud()[1].aiming).toBeNull();
+    controller.tapCell({ x: 0, y: 2 });
+    await settle();
+    expect(view.animatePowerUp).not.toHaveBeenCalled();
+    expect(hud()[0].moves).toHaveLength(3);
+  });
+
+  it('asks before using a power-up that needs no aim', async () => {
+    const { controller, view, hud } = playParty(['scatter']);
+    controller.confirmPowerUp();
+    expect(view.animatePowerUp).not.toHaveBeenCalled();
+    controller.aimPowerUp('scatter');
+    controller.tapCell({ x: 2, y: 0 });
+    expect(view.animateMove).not.toHaveBeenCalled();
+    controller.confirmPowerUp();
+    await settle();
+    expect(view.animatePowerUp.mock.lastCall![0].landed).toHaveLength(3);
+    expect(hud()[0].party!.saved[0]).toEqual([]);
+  });
+
+  it('can win the game with a power-up', async () => {
+    const { controller, view, ui } = setup();
+    const state = createGame(2, 0, 3, [], 'square', 1);
+    controller.play(
+      {
+        ...state,
+        board: parseBoard('a1 b1 ..', '.. .. ..', '.. .. ..'),
+        moves: [0, 1].map((playerId) => ({ x: 0, y: 0, playerId })),
+        party: { ...state.party!, saved: [['fuse'], []] },
+      },
+      createLocalSession(0, 'ai'),
+    );
+    controller.aimPowerUp('fuse');
+    controller.tapCell({ x: 0, y: 0 });
+    await settle();
+    expect(ui.showGameOver).toHaveBeenCalledOnce();
+    expect(view.continueReaction).toHaveBeenCalledOnce();
+  });
+
+  it('ignores power-ups nobody has, and a second one in the same turn', async () => {
+    const { controller, view, hud } = playParty(['scatter', 'shield']);
+    controller.aimPowerUp('fuse');
+    expect(hud()[1].aiming).toBeNull();
+    controller.aimPowerUp('shield');
+    controller.tapCell({ x: 0, y: 0 });
+    await settle();
+    controller.aimPowerUp('scatter');
+    expect(hud()[1].aiming).toBeNull();
+    expect(view.animatePowerUp).toHaveBeenCalledOnce();
+  });
+
+  it('lets a full bar be exchanged for one of the two on offer', async () => {
+    const { controller, audio, hud } = playParty([], { offers: [['fuse', 'steal'], null] });
+    controller.pickPowerUp('double');
+    expect(hud()[0].party!.saved[0]).toEqual([]);
+    controller.pickPowerUp('steal');
+    await settle();
+    expect(hud()[0].party).toMatchObject({ saved: [['steal'], []], offers: [null, null] });
+    expect(hud()[1].canUsePowerUps).toBe(true);
+    expect(audio.playCollect).toHaveBeenCalledOnce();
+  });
+
+  it('neither restarts the clock for a power-up nor takes time off for showing it', async () => {
+    const { controller, view, hud } = playParty(['shield'], { offers: [['fuse', 'steal'], null] }, 30);
+    await vi.advanceTimersByTimeAsync(TURN_MS - 50);
+    controller.pickPowerUp('fuse');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(hud()[1].turnEndsAt).toBe(Date.now() + 50);
+    controller.aimPowerUp('shield');
+    controller.tapCell({ x: 0, y: 0 });
+    expect(hud()[1].turnEndsAt).toBeNull();
+    await settle();
+    expect(hud()[1].turnEndsAt).toBe(Date.now() + 50);
+
+    await vi.advanceTimersByTimeAsync(50 + ANIMATION_MS);
+    expect(view.animateMove).toHaveBeenCalledOnce();
+    expect(hud()[0].currentPlayerId).toBe(1);
+  });
+
+  it('only places a ball when time runs out, even while aiming', async () => {
+    const { controller, view, hud } = playParty(['fuse'], {}, 30);
+    controller.aimPowerUp('fuse');
+    await vi.advanceTimersByTimeAsync(TURN_MS + ANIMATION_MS);
+    expect(view.animatePowerUp).not.toHaveBeenCalled();
+    expect(hud()[0].party!.saved[0]).toEqual(['fuse']);
+    expect(hud()[1].aiming).toBeNull();
+  });
+
+  it('stops aiming during a pause, and carries on after it', () => {
+    const { controller, view, hud } = playParty(['fuse']);
+    controller.aimPowerUp('fuse');
+    controller.setPaused(true);
+    expect(hud()[1].canUsePowerUps).toBe(false);
+    expect(view.setTargets).toHaveBeenLastCalledWith([]);
+    controller.tapCell({ x: 0, y: 0 });
+    expect(view.animatePowerUp).not.toHaveBeenCalled();
+    controller.setPaused(false);
+    expect(view.setTargets.mock.lastCall![0]).toHaveLength(2);
+  });
+
+  it('marks the cells left to someone who is grounded', () => {
+    const { view } = playParty([], { grounded: [0] });
+    expect(view.setTargets).toHaveBeenLastCalledWith([
+      { x: 0, y: 0 },
+      { x: 1, y: 0 },
+    ]);
+  });
+
+  it('takes power-ups back one at a time', async () => {
+    const { controller, view, start, hud } = setup();
+    start({ playerCount: 2, mode: 'party' });
+    controller.tapCell({ x: 0, y: 0 });
+    await settle();
+    controller.undo();
+    expect(hud()[0].moves).toHaveLength(0);
+    expect(view.showBoard).toHaveBeenLastCalledWith(hud()[0].board, hud()[0].party);
+  });
+
+  it('plays a whole game between AI players, power-ups included', async () => {
+    const { view, ui, start } = setup();
+    start({ playerCount: 3, aiCount: 3, mode: 'party' });
+    await vi.runAllTimersAsync();
+    expect(ui.showGameOver).toHaveBeenCalledOnce();
+    expect(view.animatePowerUp).toHaveBeenCalled();
+    expect(ui.showPowerUp).toHaveBeenCalledTimes(view.animatePowerUp.mock.calls.length);
+  });
+});
+
 describe('leaving a game mid-turn', () => {
   it('drops the pending AI move when returning to the menu', async () => {
     const { controller, view, ui, start } = setup();
@@ -465,6 +657,6 @@ describe('human input', () => {
     controller.undo();
     expect(hud()[0]).toMatchObject({ currentPlayerId: 0, moves: [] });
     expect(hud()[1].canUndo).toBe(false);
-    expect(view.showBoard).toHaveBeenLastCalledWith(hud()[0].board);
+    expect(view.showBoard).toHaveBeenLastCalledWith(hud()[0].board, null);
   });
 });

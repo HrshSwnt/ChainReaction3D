@@ -4,7 +4,14 @@ import type { Emote } from '../game/emotes';
 import type { Action, GameState } from '../game/types';
 import { RoomError, keepAlive } from './connection';
 import type { Connection, RoomErrorReason, Transport } from './connection';
-import { PROTOCOL_VERSION, fromWire, parseHostMessage, restoreGame, toWire } from './protocol';
+import {
+  PROTOCOL_VERSION,
+  fromWire,
+  parseHostMessage,
+  pickOptions,
+  restoreGame,
+  toWire,
+} from './protocol';
 import type {
   GameSnapshot,
   GuestMessage,
@@ -237,8 +244,8 @@ export class GuestRoom {
 
   private describeInheritance(succession: Succession): Inheritance {
     const { token, hasHostLeft, game } = this;
-    const { boardSize, boardShape, aiCount, turnSeconds, timeUp, aiNames } = this.lobby!;
-    const options = { boardSize, boardShape, aiCount, turnSeconds, timeUp };
+    const { aiNames } = this.lobby!;
+    const options = pickOptions(this.lobby!);
     const inheritance = { token, options, aiNames, succession, hasHostLeft, game: null };
     if (!game || !succession.seats || game.snapshot.gameId !== succession.lastGameId) {
       return inheritance;
@@ -269,13 +276,14 @@ export class GuestRoom {
   }
 
   private createSession(game: RunningGame): GameSession {
-    const { you, gameId, boardSize, actions, turnSeconds, timeUp, turnMsLeft } = game.snapshot;
+    const { you, gameId, sync, boardSize, actions, turnSeconds, timeUp, turnMsLeft } = game.snapshot;
     return {
       online: true,
       you,
       runsAI: false,
       away: game.away,
       timeUp,
+      hidesPowerUps: game.snapshot.hidePowerUps,
       get pause() {
         return game.pause;
       },
@@ -291,6 +299,8 @@ export class GuestRoom {
         const isFirst = state.actions.length === actions.length;
         return Date.now() + (isFirst ? turnMsLeft : turnSeconds * 1000);
       },
+      // The host keeps the time that counts.
+      setShowingPowerUp: () => {},
       isLocalTurn: (state) => state.moverId === you && this.connection !== null,
       nextAction: (state) => this.waitForAction(game, state),
       canUndo: () => false,
@@ -300,7 +310,8 @@ export class GuestRoom {
         const action = toWire(played, boardSize);
         // Shown here at once; the host sends the game again if it disagrees.
         game.actions.set(index, action);
-        this.connection?.send({ type: 'action', gameId, index, action } satisfies GuestMessage);
+        const message: GuestMessage = { type: 'action', gameId, sync, index, action };
+        this.connection?.send(message);
       },
       sendEmote: (_playerId, emote) => {
         this.connection?.send({ type: 'emote', gameId, emote } satisfies GuestMessage);

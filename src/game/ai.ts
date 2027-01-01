@@ -1,11 +1,17 @@
 import { allPositions, getCell, getCriticalMass, getNeighbors } from './board';
 import { getLegalMoves, isAlive, playMove } from './engine';
+import { MAX_SAVED } from './party';
 import type { Board, GameState, Position } from './types';
 
 /** Beyond any score `evaluateBoard` can give. */
 const WIN = 1e6;
 /** What knocking out the player being moved for is worth: a lot, but less than winning. */
 const KNOCK_OUT = 1e5;
+/**
+ * What things in a Party game are worth, compared with a ball on the board. Found by letting
+ * AI players with different values play each other.
+ */
+export const PARTY_VALUES = { savedPowerUp: 6, lockedCrate: 5, barPoint: 0.25 };
 /** How many moves to look further ahead on when moving for someone else. */
 const SHORTLIST = 10;
 
@@ -45,9 +51,27 @@ export function chooseMove(
   return shortlist[0]?.position ?? null;
 }
 
-function scoreFor(state: GameState, playerId: number): number {
+/** How good a game looks for a player, assuming an opponent moves next. */
+export function scoreFor(state: GameState, playerId: number): number {
   if (state.winnerId === playerId) return WIN;
-  return isAlive(state, playerId) ? evaluateBoard(state.board, playerId) : -WIN;
+  return isAlive(state, playerId)
+    ? evaluateBoard(state.board, playerId) + evaluateParty(state, playerId)
+    : -WIN;
+}
+
+function evaluateParty({ board, party }: GameState, playerId: number): number {
+  if (!party) return 0;
+  // A full bar is as good as a saved power-up if there is room for it.
+  const isFull = party.offers[playerId] !== null;
+  const powerUps = Math.min(MAX_SAVED, party.saved[playerId].length + (isFull ? 1 : 0));
+  const crates = party.crates.filter(
+    (crate) => crate.isLocked && getCell(board, crate)!.owner === playerId,
+  );
+  return (
+    powerUps * PARTY_VALUES.savedPowerUp +
+    crates.length * PARTY_VALUES.lockedCrate +
+    (isFull ? 0 : party.points[playerId] * PARTY_VALUES.barPoint)
+  );
 }
 
 /** Higher is better for `playerId` and worse for `victimId`. */
@@ -68,6 +92,18 @@ function isCritical(board: Board, position: Position): boolean {
   return getCell(board, position)!.count === getCriticalMass(board, position) - 1;
 }
 
+/** Neighbouring cells from which an opponent could burst into this one on their next turn. */
+function getThreats(board: Board, position: Position, playerId: number): Position[] {
+  return getNeighbors(board, position).filter((p) => {
+    const { owner } = getCell(board, p)!;
+    return owner !== null && owner !== playerId && isCritical(board, p);
+  });
+}
+
+export function isThreatened(board: Board, position: Position, playerId: number): boolean {
+  return getThreats(board, position, playerId).length > 0;
+}
+
 /** Higher is better for `playerId`, assuming an opponent moves next. */
 export function evaluateBoard(board: Board, playerId: number): number {
   let score = 0;
@@ -81,10 +117,7 @@ export function evaluateBoard(board: Board, playerId: number): number {
 
     score += cell.count;
     const mass = getCriticalMass(board, position);
-    const threats = getNeighbors(board, position).filter((p) => {
-      const { owner } = getCell(board, p)!;
-      return owner !== null && owner !== playerId && isCritical(board, p);
-    });
+    const threats = getThreats(board, position, playerId);
 
     if (threats.length > 0) {
       // An opponent can burst into this cell on their next turn. Cells with

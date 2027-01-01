@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { createBoard, getCell, getCriticalMass } from '../game/board';
 import { continueReaction } from '../game/reaction';
-import type { Board, MoveResult, Position, Wave } from '../game/types';
+import type { Board, MoveResult, Position, PowerUpEffect, Wave } from '../game/types';
 import { DEFAULT_THEME, THEMES } from '../theme';
 import type { Theme } from '../theme';
 import { Animator } from './animator';
 import { BoardLayout } from './boardLayout';
 import { createHalo, createHaloMaterial, toHaloColor } from './halo';
+import { SHIELD_RADIUS } from './partyLayer';
 
 const PLACE_SECONDS = 0.18;
 const WAVE_SECONDS = 0.32;
@@ -19,6 +20,15 @@ const BACKGROUND_WAVE_SECONDS = 0.55;
 const HOP = 0.75;
 /** How much flying balls swell when seen from straight above, where their height does not show. */
 const SWELL = 0.35;
+/** Balls from power-ups drop in one after another. */
+const DROP_SECONDS = 0.35;
+const DROP_GAP_SECONDS = 0.12;
+/** How high they come from, in cells. */
+const DROP_HEIGHT = 3;
+const PULSE_SECONDS = 0.45;
+/** A ball that hits a shield blows up into this many pieces. */
+const SHARDS = 16;
+const SHATTER_SECONDS = 0.6;
 
 interface CellBalls {
   owner: number | null;
@@ -44,6 +54,9 @@ interface Flight {
   mesh: THREE.Mesh;
   target: CellBalls;
   from: THREE.Vector3;
+  to: THREE.Vector3;
+  /** Whether it blows up on a shield when it gets there. */
+  isDoomed: boolean;
   up: THREE.Vector3;
 }
 
@@ -127,14 +140,39 @@ export class BallLayer {
 
   async animateMove({ move, waves }: MoveResult, onWave: (wave: Wave) => void): Promise<void> {
     const generation = this.generation;
-    const isCancelled = () => generation !== this.generation;
-
     await this.placeBall(move, move.playerId);
+    if (generation === this.generation) await this.animateWaves(waves, move.playerId, onWave);
+  }
+
+  async animatePowerUp(
+    { action, playerId, landed, waves }: PowerUpEffect,
+    onWave: (wave: Wave) => void,
+  ): Promise<void> {
+    const generation = this.generation;
+    if (action.use === 'steal') {
+      const cell = this.cellAt(action.at);
+      cell.owner = playerId;
+      await this.pulse([cell], playerId);
+    } else if (action.use === 'grounded') {
+      await this.pulse(this.cells.filter(({ owner }) => owner === action.playerId), playerId);
+    } else if (action.use === 'shield') {
+      await this.pulse([this.cellAt(action.at)], playerId);
+    }
+    await Promise.all(landed.map((position, i) => this.dropBall(position, playerId, i)));
+    if (generation === this.generation) await this.animateWaves(waves, playerId, onWave);
+  }
+
+  private async animateWaves(
+    waves: readonly Wave[],
+    playerId: number,
+    onWave: (wave: Wave) => void,
+  ): Promise<void> {
+    const generation = this.generation;
     let duration = WAVE_SECONDS;
     for (const wave of waves) {
-      if (isCancelled()) return;
+      if (generation !== this.generation) return;
       onWave(wave);
-      await this.animateWave(wave, move.playerId, duration);
+      await this.animateWave(wave, playerId, duration);
       duration = Math.max(MIN_WAVE_SECONDS, duration * WAVE_SPEEDUP);
     }
   }
@@ -176,11 +214,70 @@ export class BallLayer {
     });
   }
 
+  /** Has a ball fall into a cell, after the `order` others that come first. */
+  private async dropBall(position: Position, playerId: number, order: number): Promise<void> {
+    const generation = this.generation;
+    const cell = this.cellAt(position);
+    const mesh = this.createBall(playerId);
+    mesh.visible = false;
+    const wait = order * DROP_GAP_SECONDS;
+    await this.animator.run(wait + DROP_SECONDS, (t) => {
+      const fall = (t * (wait + DROP_SECONDS) - wait) / DROP_SECONDS;
+      mesh.visible = fall >= 0;
+      const height = (1 - fall * fall) * DROP_HEIGHT * this.layout.cellSize;
+      mesh.position.copy(cell.center).addScaledVector(cell.up, height);
+      const swell = this.isFlat ? 1 + (1 - fall * fall) * SWELL * 2 : 1;
+      mesh.scale.setScalar(this.layout.ballRadius * swell);
+    });
+    if (generation !== this.generation) return;
+    cell.owner = playerId;
+    cell.meshes.push(mesh);
+  }
+
+  /** Draws rings that close in on some cells. */
+  private async pulse(cells: readonly CellBalls[], playerId: number): Promise<void> {
+    const generation = this.generation;
+    const rings = cells.map((cell) => this.addRing(cell));
+    this.ringMaterial.color.set(this.theme.players[playerId]);
+    await this.animator.run(PULSE_SECONDS, (t) => {
+      this.ringMaterial.opacity = Math.sin(t * Math.PI);
+      const size = this.layout.cellSize * (0.9 - 0.45 * easeInOutQuad(t));
+      for (const ring of rings) ring.scale.setScalar(size);
+    });
+    if (generation === this.generation) this.group.remove(...rings);
+  }
+
+  /** Blows a ball to pieces where it is. Nothing waits for this. */
+  private async shatter(mesh: THREE.Mesh, up: THREE.Vector3): Promise<void> {
+    const generation = this.generation;
+    const center = mesh.position.clone();
+    this.group.remove(mesh);
+    const shards = Array.from({ length: SHARDS }, (_, i) => {
+      const shard = new THREE.Mesh(this.ballGeometry, mesh.material);
+      this.group.add(shard);
+      // Evenly in all directions, but mostly away from the board.
+      const y = 1 - (2 * (i + 0.5)) / SHARDS;
+      const angle = i * 2.4;
+      const ring = Math.sqrt(1 - y * y);
+      const direction = new THREE.Vector3(Math.cos(angle) * ring, y, Math.sin(angle) * ring);
+      return { shard, direction: direction.addScaledVector(up, 0.5) };
+    });
+    await this.animator.run(SHATTER_SECONDS, (t) => {
+      const distance = this.layout.cellSize * 0.8 * (1 - (1 - t) ** 2);
+      for (const { shard, direction } of shards) {
+        shard.position.copy(center).addScaledVector(direction, distance);
+        shard.scale.setScalar(Math.max(0.001, this.layout.ballRadius * 0.45 * (1 - t * t)));
+      }
+    });
+    if (generation === this.generation) this.group.remove(...shards.map(({ shard }) => shard));
+  }
+
   private async animateWave(wave: Wave, playerId: number, duration: number): Promise<void> {
     const generation = this.generation;
     const flights: Flight[] = [];
     const rings = wave.explosions.map(({ from }) => this.addRing(this.cellAt(from)));
     this.ringMaterial.color.set(this.theme.players[playerId]);
+    const shielded = new Set(wave.destroyed?.map((position) => this.cellAt(position)));
 
     for (const { from, to } of wave.explosions) {
       const source = this.cellAt(from);
@@ -190,7 +287,13 @@ export class BallLayer {
         setLook(mesh, this.looks[playerId].flying);
         mesh.userData.scale = 1;
         const up = source.up.clone().add(target.up).normalize();
-        flights.push({ mesh, target, from: mesh.position.clone(), up });
+        const isDoomed = shielded.has(target);
+        const end = target.center.clone();
+        if (isDoomed) {
+          const back = source.center.clone().sub(end).normalize();
+          end.addScaledVector(back, this.layout.cellSize * SHIELD_RADIUS);
+        }
+        flights.push({ mesh, target, from: mesh.position.clone(), to: end, isDoomed, up });
       }
       if (source.meshes.length === 0) source.owner = null;
     }
@@ -202,15 +305,19 @@ export class BallLayer {
       const height = Math.sin(t * Math.PI);
       const lift = height * this.layout.cellSize * HOP;
       const swell = this.isFlat ? 1 + height * SWELL : 1;
-      for (const { mesh, target, from, up } of flights) {
-        mesh.position.lerpVectors(from, target.center, eased).addScaledVector(up, lift);
+      for (const { mesh, from, to, up } of flights) {
+        mesh.position.lerpVectors(from, to, eased).addScaledVector(up, lift);
         mesh.scale.setScalar(this.layout.ballRadius * swell);
       }
     });
     if (generation !== this.generation) return;
 
     this.group.remove(...rings);
-    for (const { mesh, target } of flights) {
+    for (const { mesh, target, isDoomed } of flights) {
+      if (isDoomed) {
+        void this.shatter(mesh, target.up);
+        continue;
+      }
       target.owner = playerId;
       target.meshes.push(mesh);
     }
@@ -245,12 +352,17 @@ export class BallLayer {
   }
 
   private addBall(cell: CellBalls): THREE.Mesh {
-    const { ball, halo } = this.looks[cell.owner!].resting;
+    const mesh = this.createBall(cell.owner!);
+    mesh.position.copy(cell.center);
+    cell.meshes.push(mesh);
+    return mesh;
+  }
+
+  private createBall(playerId: number): THREE.Mesh {
+    const { ball, halo } = this.looks[playerId].resting;
     const mesh = new THREE.Mesh(this.ballGeometry, ball);
     mesh.add(createHalo(halo));
-    mesh.position.copy(cell.center);
     mesh.userData.scale = 1;
-    cell.meshes.push(mesh);
     this.group.add(mesh);
     return mesh;
   }

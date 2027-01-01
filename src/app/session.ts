@@ -1,8 +1,8 @@
-import { chooseMove } from '../game/ai';
 import { canUndo, getMover } from '../game/engine';
 import type { Emote } from '../game/emotes';
+import { chooseAction } from '../game/partyAI';
 import type { TimeUpRule } from '../game/timeUp';
-import type { Action, GameState, Position } from '../game/types';
+import type { Action, GameState } from '../game/types';
 import { Gate } from './gate';
 
 export interface Pause {
@@ -24,6 +24,8 @@ export interface GameSession {
   /** Whether AI players live on this device, rather than on the host's. */
   readonly runsAI: boolean;
   readonly timeUp: TimeUpRule;
+  /** Whether others only see how many power-ups someone has saved. */
+  readonly hidesPowerUps: boolean;
   /** Null while the game is running. */
   readonly pause: Pause | null;
   /** How many more times this device may pause the game. */
@@ -35,6 +37,8 @@ export interface GameSession {
    * when their time runs out, or null if there is no limit.
    */
   startTurn(state: GameState): number | null;
+  /** Called when a power-up starts being shown, and when that is over. It takes no time off the turn. */
+  setShowingPowerUp(isShowing: boolean): void;
   /** Whether whoever has to move does so by tapping on this device. */
   isLocalTurn(state: GameState): boolean;
   /**
@@ -51,16 +55,20 @@ export interface GameSession {
 
 export const AI_THINK_MS = 500;
 
-/** Waits long enough for people to follow, then picks a move for the current player. */
-export async function thinkAndChoose(state: GameState): Promise<Position> {
+/** Waits long enough for people to follow, then decides what the AI player does next. */
+export async function thinkAndChoose(state: GameState): Promise<Action> {
   await new Promise((resolve) => setTimeout(resolve, AI_THINK_MS));
-  const move = chooseMove(state);
-  if (!move) throw new Error(`No legal move for player ${state.currentPlayerId}`);
-  return move;
+  const action = chooseAction(state);
+  if (!action) throw new Error(`No legal move for player ${state.currentPlayerId}`);
+  return action;
 }
 
 /** Everyone shares this device, playing against each other and the AI. */
-export function createLocalSession(turnSeconds: number, timeUp: TimeUpRule): GameSession {
+export function createLocalSession(
+  turnSeconds: number,
+  timeUp: TimeUpRule,
+  hidesPowerUps = false,
+): GameSession {
   const gate = new Gate();
   let pause: Pause | null = null;
   return {
@@ -69,6 +77,7 @@ export function createLocalSession(turnSeconds: number, timeUp: TimeUpRule): Gam
     away: new Set(),
     runsAI: true,
     timeUp,
+    hidesPowerUps,
     get pause() {
       return pause;
     },
@@ -78,11 +87,12 @@ export function createLocalSession(turnSeconds: number, timeUp: TimeUpRule): Gam
       gate.setClosed(paused);
     },
     startTurn: () => (turnSeconds ? Date.now() + turnSeconds * 1000 : null),
+    setShowingPowerUp: () => {},
     isLocalTurn: (state) => !getMover(state).isAI,
     nextAction: async (state) => {
-      const move = await thinkAndChoose(state);
+      const action = await thinkAndChoose(state);
       await gate.pass();
-      return move;
+      return action;
     },
     canUndo,
     actionPlayed: () => {},

@@ -1,9 +1,10 @@
 import type { GameUI, HudStatus } from '../app/controller';
 import type { OnlineUI, RoomView } from '../app/online';
+import type { Course } from '../app/lessons';
 import type { GameSettings } from '../app/settings';
 import type { LessonView, TutorialUI } from '../app/tutorial';
 import type { Emote } from '../game/emotes';
-import type { GameState } from '../game/types';
+import type { GameState, PowerUp } from '../game/types';
 import type { RoomErrorReason } from '../net/connection';
 import { THEMES } from '../theme';
 import type { ThemeId } from '../theme';
@@ -16,13 +17,14 @@ import { OnlinePanel } from './onlinePanel';
 import type { OnlinePanelHandlers } from './onlinePanel';
 import { applyPageTheme } from './pageTheme';
 import { PausePanel } from './pausePanel';
+import type { PowerTrayHandlers } from './powerTray';
 import { SetupPanel } from './setupPanel';
 import { ThemePicker } from './themePicker';
 import { Toast } from './toast';
 import { TutorialPanel } from './tutorialPanel';
 import type { TutorialPanelHandlers } from './tutorialPanel';
 
-interface UIHandlers {
+interface UIHandlers extends PowerTrayHandlers {
   onStart(settings: GameSettings): void;
   onSettingsChange(settings: GameSettings): void;
   onTheme(id: ThemeId): void;
@@ -41,7 +43,7 @@ interface UIHandlers {
   onQuit(): void;
   /** The player is done looking at the result. */
   onContinue(): void;
-  onLearn(): void;
+  onLearn(course: Course): void;
   tutorial: TutorialPanelHandlers;
   online: OnlinePanelHandlers;
 }
@@ -142,15 +144,23 @@ export class DomUI implements GameUI, OnlineUI, TutorialUI {
   showLesson(lesson: LessonView) {
     this.tutorial.update(lesson);
     this.setVisible({ tutorial: true });
+    // Leaves room for the power-ups in the panel.
+    this.container.classList.toggle('with-power-ups', lesson.powerUps !== null);
   }
 
   updateHud(state: GameState, status: HudStatus) {
     this.hud.update(state, status);
     this.pause.update(state, status);
+    // Leaves room for the power-ups below the board.
+    this.container.classList.toggle('in-party', state.party !== null);
   }
 
   showEmote(playerId: number, emote: Emote) {
     this.hud.showEmote(playerId, emote);
+  }
+
+  showPowerUp(playerId: number, powerUp: PowerUp) {
+    this.hud.showPowerUp(playerId, powerUp);
   }
 
   setReconnecting(reconnecting: boolean) {
@@ -194,6 +204,7 @@ export class DomUI implements GameUI, OnlineUI, TutorialUI {
     if (!hud) {
       this.pause.hide();
       this.emotes.close();
+      this.container.classList.remove('in-party');
     }
     this.gameOver.element.hidden = !gameOver;
     this.tutorial.element.hidden = !tutorial;

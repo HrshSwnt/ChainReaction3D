@@ -111,6 +111,27 @@ html, body {
   margin-bottom: 20px;
 }
 
+.mode-setting .button-group {
+  margin: 12px 0 10px;
+}
+
+.mode-setting button {
+  font-weight: 600;
+}
+
+.mode-setting select {
+  flex: 1.3;
+  min-width: 0;
+  padding: 0 6px;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
 .setting-label,
 .toggle {
   color: var(--text-secondary);
@@ -295,6 +316,7 @@ html, body {
 
 button:focus-visible,
 .toggle input:focus-visible,
+.mode-setting select:focus-visible,
 .board-shape select:focus-visible,
 .timer-setting select:focus-visible {
   outline: 2px solid var(--text-primary);
@@ -499,11 +521,16 @@ button:focus-visible,
   background: rgba(0, 0, 0, 0.7);
 }
 
-.help-dialog .learn-btn {
-  width: 100%;
+.learn-actions {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
   margin-top: 4px;
-  padding: 10px;
-  font-size: 1rem;
+}
+
+.learn-actions button {
+  padding: 10px 6px;
+  font-size: 0.95rem;
 }
 
 .help-dialog dl {
@@ -930,10 +957,160 @@ button:focus-visible,
   text-decoration: line-through;
 }
 
-/* Emotes */
 .player-item {
   position: relative;
 }
+
+/* Party mode */
+.saved-power-ups {
+  flex: none;
+  margin-left: auto;
+  font-size: 0.8rem;
+  letter-spacing: 1px;
+}
+
+/* Along the bottom edge of a player, so that it takes no room. */
+.power-bar {
+  position: absolute;
+  right: 8px;
+  bottom: -1px;
+  left: 8px;
+  height: 3px;
+  background: linear-gradient(var(--player-color) 0 0) 0 / calc(var(--filled) * 100%) no-repeat
+    var(--border);
+  border-radius: 2px;
+  transition: background-size 0.4s;
+}
+
+.power-tray {
+  position: fixed;
+  bottom: 16px;
+  left: 16px;
+  z-index: 50;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 206px;
+  pointer-events: auto;
+}
+
+.tray-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.power-pips {
+  display: flex;
+  flex: 1;
+  gap: 3px;
+  max-width: 84px;
+}
+
+.power-pips span {
+  flex: 1;
+  height: 8px;
+  background: var(--border);
+  border-radius: 2px;
+  transition: background 0.3s;
+}
+
+.power-pips .filled {
+  background: var(--player-color);
+}
+
+.tray-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.power-btn,
+.power-slot,
+.tray-hint,
+.aim-row {
+  min-height: 50px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.power-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--bg-secondary);
+  border-color: var(--player-color);
+  color: var(--text-primary);
+  font-size: 0.9rem;
+  line-height: 1.2;
+  text-align: left;
+  cursor: pointer;
+}
+
+.power-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--player-color) 16%, var(--bg-secondary));
+}
+
+.power-btn:disabled {
+  border-color: var(--border);
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.power-icon {
+  flex: none;
+  font-size: 1.3rem;
+}
+
+.power-effect {
+  display: block;
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+}
+
+.power-slot,
+.tray-hint {
+  border-style: dashed;
+}
+
+.tray-hint {
+  display: flex;
+  align-items: center;
+  padding: 6px 10px;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}
+
+.aim-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--bg-secondary);
+  border-color: var(--player-color);
+  font-size: 0.85rem;
+  line-height: 1.25;
+}
+
+.aim-row p {
+  flex: 1 1 130px;
+}
+
+.aim-row .hud-btn {
+  padding: 6px 12px;
+}
+
+.drop-btn {
+  border-color: var(--player-color);
+}
+
+/* Emotes */
 
 .emote-spot {
   position: absolute;
@@ -1027,6 +1204,7 @@ button:focus-visible,
   visibility: hidden;
 }
 
+.over-result .power-tray,
 .over-result .hud-btn:not(.emote-open-btn, .theme-open-btn) {
   display: none;
 }
@@ -1174,6 +1352,12 @@ button:focus-visible,
   font-size: 1rem;
 }
 
+.tutorial-panel .power-tray {
+  position: static;
+  width: auto;
+  max-width: none;
+}
+
 /* Tall screens have room above the board instead of beside it. */
 @media (max-aspect-ratio: 7/5) {
   .hud-controls {
@@ -1186,8 +1370,42 @@ button:focus-visible,
     padding: 156px 12px 56px;
   }
 
+  .in-party #game-canvas {
+    padding-bottom: 104px;
+  }
+
   .in-tutorial #game-canvas {
     padding: 16px 12px 256px;
+  }
+
+  .in-tutorial.with-power-ups #game-canvas {
+    padding-bottom: 316px;
+  }
+
+  /* Beside the theme button, and the one for the view. */
+  .power-tray {
+    right: 112px;
+    bottom: 12px;
+    left: 12px;
+    width: auto;
+    max-width: 480px;
+  }
+
+  .tray-body {
+    flex-direction: row;
+  }
+
+  .power-btn,
+  .power-slot,
+  .tray-hint,
+  .aim-row {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .power-btn {
+    gap: 6px;
+    padding: 6px 8px;
   }
 
   /* Beside the theme button, where it does not cover the board. */
@@ -1201,6 +1419,14 @@ button:focus-visible,
     bottom: 252px;
   }
 
+  .in-tutorial.with-power-ups .reset-view-btn {
+    bottom: 312px;
+  }
+
+  .with-power-ups .tutorial-panel {
+    min-height: 292px;
+  }
+
   .tutorial-panel {
     top: auto;
     bottom: 12px;
@@ -1209,6 +1435,29 @@ button:focus-visible,
     min-height: 232px;
     padding: 16px 20px;
     transform: translateX(-50%);
+  }
+
+  .with-power-ups .tutorial-panel {
+    gap: 8px;
+    padding: 12px 20px;
+  }
+
+  .with-power-ups .tutorial-panel .next-btn {
+    padding: 10px;
+  }
+
+  /* Keeps the buttons beside the text. */
+  .tutorial-panel .aim-row {
+    flex-wrap: nowrap;
+  }
+
+  .tutorial-panel .aim-row p {
+    flex-basis: 0;
+    font-size: 0.8rem;
+  }
+
+  .tutorial-panel .aim-row .hud-btn {
+    padding: 6px 8px;
   }
 
   .hud-players {
@@ -1248,18 +1497,39 @@ button:focus-visible,
   }
 }
 
-/* Names go beside the other settings when there is room, which keeps the menu short. */
+/* Names go beside the other settings when there is room, which keeps the menus short. */
 @media (min-width: 760px) {
-  .setup-content {
+  .setup-content,
+  .hosting .online-room {
     display: grid;
     grid-template-columns: 368px 220px;
     column-gap: 40px;
+  }
+
+  .setup-content,
+  .hosting {
     width: auto;
     max-width: none;
   }
 
+  .hosting .online-room > * {
+    grid-column: 1 / -1;
+  }
+
+  .hosting .host-options {
+    grid-area: 2 / 1;
+  }
+
+  .hosting .room-names {
+    grid-area: 2 / 2;
+  }
+
+  .hosting .room-players {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .menu-header,
-  .subtitle,
+  .mode-setting,
   .menu-actions {
     grid-column: 1 / -1;
   }
@@ -1321,10 +1591,22 @@ button:focus-visible,
   .player-item {
     padding: 5px 10px;
   }
+
+  /* On the edge, because names have little room already. */
+  .saved-power-ups {
+    position: absolute;
+    top: -8px;
+    right: 6px;
+    padding: 0 2px;
+    background: var(--bg-secondary);
+    border-radius: 6px;
+    font-size: 0.7rem;
+    letter-spacing: 0;
+  }
 }
 
 /* Short screens, such as laptops with browser chrome and phones on their side. */
-@media (max-height: 700px), (max-width: 759px) and (max-height: 800px) {
+@media (max-height: 830px), (max-width: 759px) and (max-height: 980px) {
   .menu-content {
     padding-top: 16px;
     padding-bottom: 16px;
@@ -1333,6 +1615,10 @@ button:focus-visible,
   .subtitle,
   .setting-group {
     margin-bottom: 12px;
+  }
+
+  .mode-setting .button-group {
+    margin: 8px 0;
   }
 
   .setting-label {
@@ -1358,10 +1644,37 @@ button:focus-visible,
   }
 }
 
-/* Small phones stack the names under the other settings, so save height elsewhere. */
-@media (max-width: 759px) and (max-height: 730px) {
+@media (min-width: 760px) and (max-height: 670px) {
+  .room-code-row {
+    margin-bottom: 8px;
+  }
+
   .subtitle {
     display: none;
+  }
+
+  .setting-group {
+    margin-bottom: 9px;
+  }
+
+  .toggle {
+    padding: 2px 0;
+  }
+}
+
+/* Small phones stack the names under the other settings, so save height elsewhere. */
+@media (max-width: 759px) and (max-height: 850px) {
+  .subtitle,
+  .names .setting-label {
+    display: none;
+  }
+
+  .mode-setting .button-group {
+    margin: 6px 0;
+  }
+
+  .mode-setting select {
+    font-size: 0.8rem;
   }
 
   .toggle {
@@ -1380,6 +1693,15 @@ button:focus-visible,
   .room-players .name-row {
     padding-top: 4px;
     padding-bottom: 4px;
+  }
+
+  .room-code-row {
+    margin-bottom: 8px;
+  }
+
+  .leave-btn {
+    margin-top: 2px;
+    padding: 6px;
   }
 
   .menu-content {
@@ -1478,6 +1800,44 @@ button:focus-visible,
     gap: 6px;
   }
 
+  /* Only the names of power-ups fit below the players. */
+  .power-tray {
+    bottom: 8px;
+    left: 8px;
+    gap: 5px;
+    width: var(--names-width);
+  }
+
+  .tray-body {
+    gap: 4px;
+  }
+
+  .power-btn,
+  .power-slot,
+  .tray-hint {
+    min-height: 32px;
+    padding: 2px 8px;
+  }
+
+  .power-icon {
+    font-size: 1rem;
+  }
+
+  .power-effect {
+    display: none;
+  }
+
+  .aim-row {
+    gap: 4px 8px;
+    padding: 4px 8px;
+    font-size: 0.75rem;
+  }
+
+  .aim-row .hud-btn {
+    min-height: 0;
+    padding: 4px 8px;
+  }
+
   .player-item {
     padding: 4px 10px;
   }
@@ -1518,6 +1878,20 @@ button:focus-visible,
     left: 12px;
     width: 248px;
     padding: 16px;
+  }
+
+  .with-power-ups .tutorial-panel {
+    gap: 6px;
+    padding: 10px 14px;
+    font-size: 0.9rem;
+  }
+
+  .with-power-ups .tutorial-panel h2 {
+    margin-bottom: 4px;
+  }
+
+  .with-power-ups .tutorial-panel .next-btn {
+    padding: 7px;
   }
 }
 

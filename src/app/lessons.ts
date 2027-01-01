@@ -1,72 +1,241 @@
 import { createGame } from '../game/engine';
 import { parseBoard } from '../game/notation';
-import type { GameState, Position } from '../game/types';
+import type { Action, GameState, PartyState } from '../game/types';
+
+export type Course = 'basics' | 'party';
+
+export interface LessonStep {
+  /** What to know and what to do. */
+  text: string;
+  /**
+   * The only thing that can be done, or 'pick' for either power-up on offer. Null lets the
+   * learner do anything until they place a ball. On the opponent's turn, it happens by itself.
+   */
+  action: Action | 'pick' | null;
+}
 
 export interface Lesson {
   title: string;
-  /** What to know and what to do. */
-  text: string;
+  steps: LessonStep[];
   /** Shown once it has been done. */
   done: string;
   /** Player `a` is the learner, `b` the opponent. */
   board: string[];
-  /** The only cell that may be tapped, or null if any legal move may be tried. */
-  target: Position | null;
-  /** For lessons that take a winning move: shown after any other move. */
+  /** Only for lessons about Party mode: what differs from the start of a game. */
+  party?: Partial<PartyState>;
+  /** For lessons that have to be won: shown after any other move. */
   retry?: string;
 }
 
-export const LESSONS: readonly Lesson[] = [
+const BASICS: readonly Lesson[] = [
   {
     title: 'Place a ball',
-    text: 'You are cyan. On your turn you place one ball. Tap any cell.',
+    steps: [
+      { text: 'You are cyan. On your turn you place one ball. Tap any cell.', action: null },
+    ],
     done: 'That is a whole turn. Then the next player places one.',
     board: ['.. .. .. .. ..', '.. .. .. .. ..', '.. .. .. .. ..', '.. .. .. .. ..', '.. .. .. .. ..'],
-    target: null,
   },
   {
     title: 'Build up a cell',
-    text: 'You can add to empty cells and your own, but not to another player’s. Tap your marked cell.',
+    steps: [
+      {
+        text: 'You can add to empty cells and your own, but not to another player’s. Tap your marked cell.',
+        action: { x: 1, y: 2 },
+      },
+    ],
     done: 'The balls glow and pulse, because one more will make this cell explode.',
     board: ['.. .. .. .. ..', '.. .. .. b1 ..', '.. a2 .. .. ..', '.. .. .. .. ..', '.. .. .. .. ..'],
-    target: { x: 1, y: 2 },
   },
   {
     title: 'Set off an explosion',
-    text: 'A cell explodes when it has as many balls as neighbours. A corner has 2 neighbours, so add a second ball.',
+    steps: [
+      {
+        text: 'A cell explodes when it has as many balls as neighbours. A corner has 2 neighbours, so add a second ball.',
+        action: { x: 0, y: 0 },
+      },
+    ],
     done: 'One ball went to each neighbour. Edges explode at 3 balls, and all other cells at 4.',
     board: ['a1 .. .. .. ..', '.. .. .. .. ..', '.. .. .. .. ..', '.. .. .. b1 ..', '.. .. .. .. ..'],
-    target: { x: 0, y: 0 },
   },
   {
     title: 'Capture cells',
-    text: 'Exploding balls take over the cells they land in. Magenta is next to your marked cell, so set it off.',
+    steps: [
+      {
+        text: 'Exploding balls take over the cells they land in. Magenta is next to your marked cell, so set it off.',
+        action: { x: 2, y: 0 },
+      },
+    ],
     done: 'Every ball in those cells is yours now.',
     board: ['.. b1 a2 b1 ..', '.. .. b2 .. ..', '.. .. .. .. ..', 'b1 .. .. .. ..', '.. .. .. .. ..'],
-    target: { x: 2, y: 0 },
   },
   {
     title: 'Start a chain reaction',
-    text: 'If a captured cell fills up, it explodes too. Here, one ball is enough to set off the whole row.',
+    steps: [
+      {
+        text: 'If a captured cell fills up, it explodes too. Here, one ball is enough to set off the whole row.',
+        action: { x: 0, y: 0 },
+      },
+    ],
     done: 'One move can turn the whole game around, so watch for cells that are about to explode.',
     board: ['a1 b2 b2 .. ..', '.. .. b3 .. ..', '.. .. .. .. ..', '.. .. .. .. b1', '.. .. .. .. ..'],
-    target: { x: 0, y: 0 },
   },
   {
     title: 'Win the game',
-    text: 'A player with no balls left is out, and the last one standing wins. One move here captures everything. Can you find it?',
+    steps: [
+      {
+        text: 'A player with no balls left is out, and the last one standing wins. One move here captures everything. Can you find it?',
+        action: null,
+      },
+    ],
     done: 'You won! Now you are ready for a real game.',
     retry: 'Magenta still has balls left. Only one of your glowing cells wins.',
     board: ['b1 b1 a1 .. ..', 'b2 b1 a3 .. ..', 'b2 .. .. .. ..', 'a2 .. .. a3 ..', '.. .. .. .. ..'],
-    target: null,
   },
 ];
 
+/** For people who know the basics. The power-ups come in the order of the help. */
+const PARTY: readonly Lesson[] = [
+  {
+    title: 'Fill your power bar',
+    steps: [
+      {
+        text: 'Reactions on your turn fill your power bar, fastest on an empty board. Yours is half full, so set off your marked cell.',
+        action: { x: 0, y: 0 },
+      },
+      { text: 'Your bar is full! Magenta goes first, then you can choose.', action: { x: 3, y: 3 } },
+      {
+        text: 'A full bar lets you choose one of two power-ups. Tap the one you like.',
+        action: 'pick',
+      },
+    ],
+    done: 'It is saved for later. The bar drains from your third turn in a row without a reaction.',
+    board: ['a1 .. .. .. ..', '.. .. .. .. ..', '.. .. .. .. ..', '.. .. .. b1 ..', '.. .. .. .. ..'],
+    party: { points: [3, 0] },
+  },
+  {
+    title: 'Open a crate',
+    steps: [
+      {
+        text: 'Crates land every 5 rounds, and open a round later. This one is open, so place your ball there.',
+        action: { x: 2, y: 2 },
+      },
+    ],
+    done: 'You got a random power-up. You can save two, and a crate is wasted if you have no room.',
+    board: ['.. .. .. .. ..', '.. .. .. .. b1', 'a1 .. .. .. ..', '.. .. .. .. ..', '.. .. .. .. ..'],
+    party: { crates: [{ x: 2, y: 2, isLocked: false }] },
+  },
+  {
+    title: '✌️ Double',
+    steps: [
+      {
+        text: 'You can use one power-up per turn, before your ball. Double is an extra ball. Tap Double, then the marked cell.',
+        action: { use: 'double', at: { x: 2, y: 0 } },
+      },
+      {
+        text: 'It is still your turn. Now place your normal ball in the same cell.',
+        action: { x: 2, y: 0 },
+      },
+    ],
+    done: 'Two balls in one turn set off a cell before Magenta could do anything about it.',
+    board: ['.. b1 a1 b1 ..', '.. .. b2 .. ..', '.. .. .. .. ..', '.. .. .. .. ..', '.. .. .. .. b1'],
+    party: { saved: [['double'], []] },
+  },
+  {
+    title: '🧨 Fuse',
+    steps: [
+      {
+        text: 'Fuse blows up one of your cells, however few balls it has. Tap Fuse, then the marked cell.',
+        action: { use: 'fuse', at: { x: 2, y: 2 } },
+      },
+    ],
+    done: 'One ball became a whole explosion. Reactions from power-ups do not fill your bar, though.',
+    board: ['.. .. .. .. ..', '.. .. b2 .. ..', '.. b1 a1 b1 ..', '.. .. .. .. ..', 'b1 .. .. .. ..'],
+    party: { saved: [['fuse'], []] },
+  },
+  {
+    title: '🧲 Steal',
+    steps: [
+      {
+        text: 'Steal takes an opponent’s cell next to one of yours, balls and all. Tap Steal, then the marked cell.',
+        action: { use: 'steal', at: { x: 2, y: 2 } },
+      },
+      { text: 'Those 3 balls are yours, and about to explode. Set them off!', action: { x: 2, y: 2 } },
+    ],
+    done: 'Magenta built that cell up, and you got the explosion.',
+    board: ['.. .. .. .. ..', '.. .. b1 .. ..', '.. a1 b3 b2 ..', '.. .. .. .. ..', '.. .. .. .. b1'],
+    party: { saved: [['steal'], []] },
+  },
+  {
+    title: '🛡️ Shield',
+    steps: [
+      {
+        text: 'Magenta’s corner is about to explode into your cell. Tap Shield, then the marked cell.',
+        action: { use: 'shield', at: { x: 1, y: 0 } },
+      },
+      { text: 'Now place your ball in the marked cell.', action: { x: 3, y: 3 } },
+      { text: 'Watch what happens when Magenta attacks…', action: { x: 0, y: 0 } },
+    ],
+    done: 'The ball blew up on the shield, and your cell is safe. A shield lasts until your next turn.',
+    board: ['b1 a2 .. .. ..', '.. .. .. .. b1', '.. .. .. .. ..', '.. .. .. a1 ..', '.. .. .. .. ..'],
+    party: { saved: [['shield'], []] },
+  },
+  {
+    title: '⛓️ Grounded',
+    steps: [
+      {
+        text: 'Grounded keeps an opponent to their own cells for a turn. Tap Grounded, then any of Magenta’s cells.',
+        action: { use: 'grounded', playerId: 1 },
+      },
+      { text: 'Now place your ball in the marked cell.', action: { x: 2, y: 3 } },
+      {
+        text: 'Magenta can only choose from the marked cells, and no empty ones…',
+        action: { x: 1, y: 1 },
+      },
+    ],
+    done: 'Use it to keep someone off a crate or a key cell. A 🔒 beside a name shows who is held back.',
+    board: ['.. .. .. .. ..', '.. b1 .. b1 ..', '.. .. .. .. ..', '.. .. a1 .. ..', '.. .. .. .. ..'],
+    party: { saved: [['grounded'], []] },
+  },
+  {
+    title: '🎲 Scatter',
+    steps: [
+      {
+        text: 'Scatter drops three of your balls on random empty cells. Tap Scatter, then Drop.',
+        action: { use: 'scatter' },
+      },
+    ],
+    done: 'You cannot aim it, but it spreads you out, and can even land on a crate.',
+    board: ['.. .. .. .. ..', '.. b2 .. .. ..', '.. .. a1 .. ..', '.. .. .. b1 ..', '.. .. .. .. ..'],
+    party: { saved: [['scatter'], []] },
+  },
+  {
+    title: 'Win with a power-up',
+    steps: [
+      {
+        text: 'Here, the right power-up and then one ball capture everything. Can you find out how?',
+        action: null,
+      },
+    ],
+    done: 'You won! Now you are ready for a real Party game.',
+    retry: 'Magenta still has balls left. Which cell would capture them all, if only it were yours?',
+    board: ['.. .. .. .. ..', '.. .. b1 .. ..', '.. a1 b3 b1 a1', '.. .. b1 .. ..', '.. .. .. .. ..'],
+    party: { saved: [['shield', 'steal'], []] },
+  },
+];
+
+export const COURSES: Record<Course, readonly Lesson[]> = { basics: BASICS, party: PARTY };
+
+/** Lessons should go the same way every time. */
+const LESSON_SEED = 1;
+
 /** The learner's turn in a game that looks like the lesson's board. */
-export function createLessonState({ board }: Lesson): GameState {
+export function createLessonState({ board, party }: Lesson): GameState {
+  const state = createGame(2, 1, board.length, [], 'square', party ? LESSON_SEED : null);
   return {
-    ...createGame(2, 1, board.length),
+    ...state,
     board: parseBoard(...board),
+    party: state.party && { ...state.party, ...party },
     // Nobody can be out before their first move, so say that both have had one.
     moves: [0, 1].map((playerId) => ({ x: 0, y: 0, playerId })),
   };

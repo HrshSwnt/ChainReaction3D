@@ -152,6 +152,13 @@ export class CellMarker {
     const [side] = layout.getOpenSides(position);
     this.group.quaternion.setFromUnitVectors(THREE.Object3D.DEFAULT_UP, side);
   }
+
+  dispose() {
+    for (const { geometry, material } of [this.edges, this.floor]) {
+      geometry.dispose();
+      material.dispose();
+    }
+  }
 }
 
 function createTint(opacity: number) {

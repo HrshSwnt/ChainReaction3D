@@ -1,4 +1,8 @@
+import type { Course } from '../app/lessons';
+import { BAR_SIZE, CRATE_ROUNDS, MAX_SAVED } from '../game/party';
+import { POWER_UPS } from '../game/types';
 import { createElement, query } from './dom';
+import { POWER_UP_TEXTS } from './powerUpTexts';
 
 interface Explanation {
   name: string;
@@ -10,6 +14,30 @@ interface Explanation {
 }
 
 const OPTIONS: readonly Explanation[] = [
+  {
+    name: 'Classic and Party',
+    text: 'The mode decides whether luck plays a part:',
+    choices: [
+      ['Classic', 'pure strategy, with no luck involved.'],
+      ['Party', 'the same rules, plus power-ups from your power bar and from crates.'],
+    ],
+  },
+  {
+    name: 'Power Bar',
+    text: `In Party games, a reaction on your turn earns 3 of the ${BAR_SIZE} points you need while less than half of the board is taken, and 1 after that. A full bar lets you choose one of two power-ups. From the third turn in a row without a reaction, the bar drains faster and faster.`,
+  },
+  {
+    name: 'Crates',
+    text: `In Party games, these land on empty cells every ${CRATE_ROUNDS} rounds and unlock a round later. They give a random power-up to whoever owns the cell, or is first to take it.`,
+  },
+  {
+    name: 'Power-ups',
+    text: `Save up to ${MAX_SAVED}, and use one per turn before placing your ball. If power-ups are hidden, others only see how many you have.`,
+    choices: POWER_UPS.map((powerUp) => {
+      const { icon, name, help } = POWER_UP_TEXTS[powerUp];
+      return [`${icon} ${name}`, help];
+    }),
+  },
   { name: 'Board Size', text: 'Bigger boards make for longer games. Shapes with gaps have more corners and edges, where cells explode sooner. Fold and Corner wrap the board over a box, and balls fly around its edges.' },
   { name: 'Total Players', text: 'How many take part, including AI players.', isLocal: true },
   { name: 'AI Players', text: 'How many of the players the computer controls.' },
@@ -52,17 +80,22 @@ export class HelpDialog {
           <h2 id="help-title">Help</h2>
           <button type="button" class="link-btn close-btn">Close</button>
         </div>
-        <button type="button" class="secondary-btn learn-btn">Learn to Play</button>
+        <div class="learn-actions">
+          <button type="button" class="secondary-btn" data-course="basics">Learn to Play</button>
+          <button type="button" class="secondary-btn" data-course="party">Learn Party</button>
+        </div>
         <dl></dl>
       </div>
     </dialog>
   `) as HTMLDialogElement;
-  private readonly learnButton = query(this.element, '.learn-btn');
+  private readonly learnActions = query(this.element, '.learn-actions');
 
-  constructor(onLearn: () => void) {
+  constructor(onLearn: (course: Course) => void) {
     query(this.element, 'dl').append(...OPTIONS.map(createExplanation));
     query(this.element, '.close-btn').addEventListener('click', () => this.close());
-    this.learnButton.addEventListener('click', onLearn);
+    for (const button of this.learnActions.querySelectorAll('button')) {
+      button.addEventListener('click', () => onLearn(button.dataset.course as Course));
+    }
     // The dialog's content fills it, so only the backdrop leads to a click on itself.
     this.element.addEventListener('click', (event) => {
       if (event.target === this.element) this.close();
@@ -71,7 +104,7 @@ export class HelpDialog {
 
   /** In an online room, this covers only the options that the room has. */
   open({ inRoom }: { inRoom: boolean }) {
-    this.learnButton.hidden = inRoom;
+    this.learnActions.hidden = inRoom;
     this.element
       .querySelectorAll<HTMLElement>('.local-option')
       .forEach((option) => (option.hidden = inRoom));

@@ -43,6 +43,22 @@ export class AudioManager implements GameAudio {
     this.playTone(1175, 0.1, 'sine', 0.07);
   }
 
+  playPowerUp() {
+    this.playTone(330, 0.12, 'triangle');
+    this.playTone(494, 0.12, 'triangle', 0.07);
+    this.playTone(740, 0.25, 'triangle', 0.14);
+  }
+
+  playShield() {
+    this.playNoise(0.15, 0.25);
+    this.playTone(1480, 0.25, 'triangle');
+  }
+
+  playCollect() {
+    this.playTone(784, 0.1, 'triangle');
+    this.playTone(1047, 0.2, 'triangle', 0.08);
+  }
+
   private unlock() {
     this.context ??= new AudioContext();
     void this.context.resume();

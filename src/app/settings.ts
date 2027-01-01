@@ -1,7 +1,14 @@
 import type { BoardShape } from '../game/shapes';
 import type { TimeUpRule } from '../game/timeUp';
 
+/** Classic has no luck. Party adds power-ups and crates. */
+export const GAME_MODES = ['classic', 'party'] as const;
+export type GameMode = (typeof GAME_MODES)[number];
+
 export interface GameSettings {
+  mode: GameMode;
+  /** In Party games, whether others only see how many power-ups someone has saved. */
+  hidePowerUps: boolean;
   boardSize: number;
   boardShape: BoardShape;
   playerCount: number;
@@ -23,6 +30,8 @@ export const AI_COUNTS = [0, 1, 2, 3, 4, 5, 6];
 export const TURN_LENGTHS = [0, 15, 30, 60, 90];
 
 export const DEFAULT_SETTINGS: Readonly<GameSettings> = {
+  mode: 'classic',
+  hidePowerUps: false,
   boardSize: 7,
   boardShape: 'square',
   playerCount: 3,

@@ -1,10 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { parseGuestMessage, parseHostMessage, restoreGame } from './protocol';
+import { POWER_UPS } from '../game/types';
+import type { Action } from '../game/types';
+import { fromWire, parseGuestMessage, parseHostMessage, restoreGame, toWire } from './protocol';
 import { createRoomCode, createRoomLink, parseRoomCode } from './roomCode';
 
 const game = {
   gameId: 1,
+  sync: 2,
+  seed: null,
   you: 1,
+  mode: 'classic' as const,
+  hidePowerUps: false,
   boardSize: 5,
   boardShape: 'l' as const,
   aiCount: 1,
@@ -44,6 +50,13 @@ describe('messages from a host', () => {
   });
 
   it.each([
+    { mode: 'chaos' },
+    { mode: 'party' }, // Without a seed
+    { seed: 5 }, // In a Classic game
+    { mode: 'party', seed: 2 ** 32 },
+    { mode: 'party', seed: 0.5 },
+    { hidePowerUps: 'yes' },
+    { sync: -1 },
     { names: ['A'] },
     { names: ['A', 'B', 'a name that is far too long'] },
     { names: Array(7).fill('A') },
@@ -101,6 +114,7 @@ describe('messages from a host', () => {
 
   it('accepts a lobby only if every AI player has a name', () => {
     const lobby = {
+      ...{ mode: 'party', hidePowerUps: true },
       ...{ boardSize: 5, boardShape: 'ring', aiCount: 1, turnSeconds: 0, timeUp: 'ai' },
       ...{ inGame: false, coHost: null },
       ...{ players: ['Hana'], you: 0, aiNames: ['Joe'] },
@@ -113,6 +127,8 @@ describe('messages from a host', () => {
       expect(parse({ aiNames })).toBeNull();
     }
     expect(parse({ players: [] })).toBeNull();
+    expect(parse({ mode: undefined })).toBeNull();
+    expect(parse({ hidePowerUps: undefined })).toBeNull();
   });
 
   it('accepts only known emotes', () => {
@@ -128,5 +144,47 @@ describe('messages from a host', () => {
   it('does not replay a game that breaks the rules', () => {
     expect(restoreGame({ ...game, actions: [0, 0] })).toBeNull();
     expect(restoreGame({ ...game, actions: [99] })).toBeNull();
+  });
+});
+
+describe('actions', () => {
+  const at = { x: 3, y: 2 };
+  const actions: Action[] = [
+    at,
+    'skip',
+    'handOver',
+    ...POWER_UPS.map((pick) => ({ pick })),
+    { use: 'double', at },
+    { use: 'fuse', at },
+    { use: 'steal', at },
+    { use: 'shield', at },
+    { use: 'grounded', playerId: 2 },
+    { use: 'scatter' },
+  ];
+
+  it.each(actions)('sends %j and gets it back', (action) => {
+    const message = { type: 'action', gameId: 1, sync: 1, index: 0, action: toWire(action, 7) };
+    const received = parseGuestMessage(JSON.parse(JSON.stringify(message)));
+    expect(received).toEqual(message);
+    expect(fromWire(message.action, 7)).toEqual(action);
+  });
+
+  it.each([
+    ...['', 'pick', 'pick:', 'pick:win', 'pick:toString', 'pick:3', 'scatter:1', 'fuse', 'fuse:x'],
+    ...['fuse:1.5', 'fuse:-1', 'fuse:1000', 'fuse:1:2', 'fuse:1\n', 'FUSE:1', 'win:1'],
+    ...[{ use: 'scatter' }, ['scatter'], -1, null],
+  ])('ignores %j', (action) => {
+    const message = { type: 'action', gameId: 1, sync: 1, index: 0, action };
+    expect(parseGuestMessage(message)).toBeNull();
+    expect(parseHostMessage(message)).toBeNull();
+  });
+
+  it('restores a Party game with the same luck', () => {
+    const party = { ...game, mode: 'party' as const, seed: 7, actions: [10, 0, 20, 10] };
+    expect(parseHostMessage({ type: 'game', game: party })).toEqual({ type: 'game', game: party });
+    expect(restoreGame(party)).toEqual(restoreGame(party));
+    expect(restoreGame(party)!.party!.seed).toBe(7);
+    expect(restoreGame({ ...party, actions: ['scatter'] })).toBeNull();
+    expect(restoreGame({ ...game, actions: ['scatter'] })).toBeNull();
   });
 });

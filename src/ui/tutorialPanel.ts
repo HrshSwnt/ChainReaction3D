@@ -1,7 +1,9 @@
 import type { LessonView } from '../app/tutorial';
 import { createElement, query } from './dom';
+import { PowerTray } from './powerTray';
+import type { PowerTrayHandlers } from './powerTray';
 
-export interface TutorialPanelHandlers {
+export interface TutorialPanelHandlers extends PowerTrayHandlers {
   onNext(): void;
   onRetry(): void;
   onExit(): void;
@@ -26,9 +28,12 @@ export class TutorialPanel {
   private readonly title = query(this.element, 'h2');
   private readonly text = query(this.element, 'p');
   private readonly button = query<HTMLButtonElement>(this.element, '.next-btn');
+  private readonly powerTray: PowerTray;
   private progress: LessonView['progress'] = 'todo';
 
   constructor(handlers: TutorialPanelHandlers) {
+    this.powerTray = new PowerTray(handlers);
+    this.button.before(this.powerTray.element);
     query(this.element, '.exit-btn').addEventListener('click', handlers.onExit);
     this.button.addEventListener('click', () => {
       if (this.progress === 'failed') handlers.onRetry();
@@ -36,7 +41,7 @@ export class TutorialPanel {
     });
   }
 
-  update({ title, text, step, stepCount, progress }: LessonView) {
+  update({ title, text, step, stepCount, progress, powerUps }: LessonView) {
     this.progress = progress;
     this.step.textContent = `Step ${step} of ${stepCount}`;
     this.title.textContent = title;
@@ -46,5 +51,7 @@ export class TutorialPanel {
     this.button.textContent = labels[progress];
     this.button.classList.toggle('primary-btn', progress !== 'todo');
     this.button.classList.toggle('secondary-btn', progress === 'todo');
+    if (powerUps) this.powerTray.update(powerUps.state, powerUps.status);
+    else this.powerTray.element.hidden = true;
   }
 }

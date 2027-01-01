@@ -2,6 +2,7 @@ import { allPositions, clearBoard, cloneBoard, countBalls, createBoard } from '.
 import {
   BAR_SIZE,
   MAX_SAVED,
+  cloneParty,
   createParty,
   drainBar,
   passTurn,
@@ -98,7 +99,7 @@ export function playMove(state: GameState, { x, y }: Position): MoveResult | nul
   const move = { x, y, playerId: state.currentPlayerId };
   const board = cloneBoard(state.board);
   const waves = placeAndReact(board, move, move.playerId, { shields: state.party?.shields });
-  const party = structuredClone(state.party);
+  const party = state.party && cloneParty(state.party);
   if (party) {
     if (waves.length > 0) rewardReaction(party, state);
     else drainBar(party, move.playerId);
@@ -120,11 +121,16 @@ function endIfWon(state: GameState): GameState {
   return alive.length === 1 ? { ...state, phase: 'gameover', winnerId: alive[0].id } : state;
 }
 
+/** Changes `state.party`, so that has to be a copy already. */
 function passToNextPlayer(state: GameState): GameState {
   const nextId = nextAlivePlayer(state);
-  const party = structuredClone(state.party);
-  if (party) passTurn(party, state.board, state.currentPlayerId, nextId);
-  return { ...state, currentPlayerId: nextId, moverId: nextId, party };
+  if (state.party) passTurn(state.party, state.board, state.currentPlayerId, nextId);
+  return { ...state, currentPlayerId: nextId, moverId: nextId };
+}
+
+/** Whether it is something to do before placing a ball, which leaves the turn going. */
+export function isPartyAction(action: Action): action is PartyAction {
+  return typeof action === 'object' && !('x' in action);
 }
 
 /** Plays any kind of action without mutating `state`. Returns null if it is not allowed. */
@@ -136,14 +142,14 @@ export function playAction(state: GameState, action: Action): ActionResult | nul
 
   const isOwnTurn = state.phase === 'playing' && state.moverId === state.currentPlayerId;
   if (!isOwnTurn) return null;
-  if (typeof action === 'object') return playPartyAction(state, action);
+  if (isPartyAction(action)) return playPartyAction(state, action);
 
   if (action === 'skip' && !hasMoved(state, state.currentPlayerId)) return null;
   const actions = logAction(state, action);
   if (action === 'handOver') {
     return { move: null, state: { ...state, actions, moverId: nextAlivePlayer(state) } };
   }
-  const party = structuredClone(state.party);
+  const party = state.party && cloneParty(state.party);
   if (party) drainBar(party, state.currentPlayerId);
   return { move: null, state: passToNextPlayer({ ...state, actions, party }) };
 }
@@ -170,7 +176,7 @@ export function canUsePowerUp({ party, currentPlayerId }: GameState, powerUp: Po
 
 /** Saves one of the power-ups on offer, or returns null if that is not possible. */
 function pickPowerUp({ party: before, currentPlayerId }: GameState, powerUp: PowerUp) {
-  const party = structuredClone(before)!;
+  const party = cloneParty(before!);
   const saved = party.saved[currentPlayerId];
   if (!party.offers[currentPlayerId]?.includes(powerUp) || saved.length >= MAX_SAVED) return null;
   saved.push(powerUp);

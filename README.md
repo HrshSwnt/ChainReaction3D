@@ -7,7 +7,8 @@ A sleek 3D Chain Reaction board game built with Three.js and Vite.
 ## Features
 
 - 🎮 **3D Rendering** - Glowing balls that sit inside see-through cubes and leap from one to the next, using Three.js
-- 🎓 **Tutorial** - Learn the rules in six short steps on a real board
+- 🎁 **Party Mode** - Earn power-ups, open crates and push your luck, on one device or online
+- 🎓 **Tutorial** - Learn the rules, and then Party mode, in short steps on a real board
 - ❓ **Help** - Explains what every option in the menu does
 - 🎨 **Multiple Board Sizes** - 5×5, 7×7, 9×9, and 11×11 grids
 - 🧩 **Board Shapes** - Square, L-shape, ring, cross, diamond and bridge, at every size
@@ -80,11 +81,35 @@ to plan. Undo is not available until the game resumes.
 send one every 3 seconds, also once the game is over. AI players reply, and comment on the game
 themselves. **Mute others** hides everyone's messages except your own.
 
+## Party Mode
+
+Choose **Party** at the top of the menu to add luck and power-ups to the rules above. In an
+online room, the host chooses the mode for everyone. To try every power-up first, choose **Help**
+and then **Learn Party**.
+
+- **Power bar** - a reaction on your turn earns 3 points while less than half of the board is
+  taken, and 1 after that. At 6 points, choose one of two power-ups. From the third turn in a row
+  without a reaction, the bar drains faster and faster
+- **Crates** - these land on empty cells every 5 rounds. They unlock a round later, and give a
+  random power-up to whoever owns the cell, or is first to take it
+- **Using them** - save up to two, and use one per turn before placing your ball
+
+| Power-up | What it does |
+| --- | --- |
+| ✌️ Double | Place an extra ball |
+| 🧨 Fuse | Blow up one of your cells |
+| 🧲 Steal | Take an opponent's cell next to one of yours |
+| 🛡️ Shield | Until your next turn, balls from opponents blow up when they reach one of your cells |
+| ⛓️ Grounded | On their next turn, an opponent can only add to their own cells |
+| 🎲 Scatter | Three of your balls land on random empty cells |
+
+**Hide power-ups** means others only see how many you have saved.
+
 ## Playing Online
 
 1. Choose **Play Online**, then **Create a Room**
 2. Send friends the room code or link, for up to 6 players including AI
-3. Pick the board size, any AI players and the turn timer, then start
+3. Pick the mode, board, any AI players and the turn timer, then start
 
 No two players share a name. A second Joe to join becomes "Joe 2", and an AI player called Joe
 gets a new name if a person called Joe joins.
@@ -125,15 +150,14 @@ finished, and the version tagged `classic-v1.0.0` marks them. New rules go into 
 
 ### Party mode
 
-A more chaotic way to play, where luck matters and power-ups build up during the game. Players
-earn them by chance, over time, or by filling a power bar. Setting off reactions early fills the
-bar faster, but gives up ground on the board.
+A more chaotic way to play, where luck matters and power-ups build up during the game.
 
-- [ ] Power bar that fills from chain reactions
-- [ ] Power bar decay for slower players
-- [ ] Power-ups with various effects
-- [ ] Skewed power-up density on larger boards
-- [ ] Buffer blocks that absorb reactions
+- [x] Power bar that fills from chain reactions, fastest early on
+- [x] Power bar that drains without reactions
+- [x] Six power-ups, including a shield that absorbs reactions
+- [x] More crates on larger boards
+- [x] Party mode in online rooms
+- [x] A help entry for each power-up, and Party lessons in the tutorial
 - [ ] Limited placement zones with turn limits
 - [ ] Levels with different instant reaction counts
 

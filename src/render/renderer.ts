@@ -5,7 +5,15 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import type { BoardView } from '../app/controller';
 import { createBoard } from '../game/board';
-import type { Board, MoveResult, Position, Wave } from '../game/types';
+import type {
+  Board,
+  GameState,
+  MoveResult,
+  PartyState,
+  Position,
+  PowerUpEffect,
+  Wave,
+} from '../game/types';
 import { prefersReducedMotion } from '../reducedMotion';
 import { DEFAULT_THEME, THEMES } from '../theme';
 import type { Theme } from '../theme';
@@ -13,6 +21,7 @@ import { BallLayer } from './ballLayer';
 import { BoardCamera } from './boardCamera';
 import { BoardGrid, CellMarker } from './boardGrid';
 import { BoardLayout } from './boardLayout';
+import { PartyLayer } from './partyLayer';
 
 /** Longest step fed to animations, so they resume smoothly after a hidden tab. */
 const MAX_FRAME_SECONDS = 0.25;
@@ -34,17 +43,21 @@ export class Renderer implements BoardView {
   private readonly composer: EffectComposer;
 
   private readonly balls = new BallLayer();
+  private readonly party = new PartyLayer();
   private readonly grid = new BoardGrid();
   private readonly bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.14, 0.1, 0.2);
   private readonly keyLight = new THREE.DirectionalLight();
   private readonly ambientLight = new THREE.AmbientLight();
   private readonly hoverMarker = new CellMarker(0.4);
   private readonly selectedMarker = new CellMarker(1);
+  private readonly targetMarkers = new THREE.Group();
+  private targets: CellMarker[] = [];
+  private theme: Theme = THEMES[DEFAULT_THEME];
   private board = createBoard(1);
   private prefersFlat = false;
   private layout = new BoardLayout(this.board);
-  /** The move being animated, if any. */
-  private running: MoveResult | null = null;
+  /** Where the animation that is running leads, if any. */
+  private running: GameState | null = null;
 
   /** Whether the view was last reported as moved. */
   private isViewMoved = false;
@@ -73,6 +86,8 @@ export class Renderer implements BoardView {
       this.keyLight,
       this.grid.group,
       this.balls.group,
+      this.party.group,
+      this.targetMarkers,
       this.hoverMarker.group,
       this.selectedMarker.group,
     );
@@ -80,7 +95,7 @@ export class Renderer implements BoardView {
 
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden || !this.running) return;
-      this.balls.show(this.running.state.board);
+      this.balls.show(this.running.board);
       this.running = null;
     });
     new ResizeObserver(() => this.resize()).observe(container);
@@ -92,28 +107,46 @@ export class Renderer implements BoardView {
       lastTime = time;
       const step = Math.min(dt, MAX_FRAME_SECONDS);
       this.balls.update(step);
+      this.party.update(step);
       this.view.update(step);
       this.composer.render();
     });
   }
 
-  showBoard(board: Board) {
+  showBoard(board: Board, party: PartyState | null = null) {
     this.board = board;
     this.layOut();
     this.running = null;
     this.balls.show(board);
+    this.party.show(board, party);
   }
 
-  async animateMove(result: MoveResult, onWave: (wave: Wave) => void): Promise<void> {
+  animateMove(result: MoveResult, onWave: (wave: Wave) => void): Promise<void> {
+    return this.animate(result.state, () => this.balls.animateMove(result, onWave));
+  }
+
+  animatePowerUp(
+    effect: PowerUpEffect,
+    after: GameState,
+    onWave: (wave: Wave) => void,
+  ): Promise<void> {
+    return this.animate(after, () => this.balls.animatePowerUp(effect, onWave));
+  }
+
+  updateParty(party: PartyState) {
+    this.party.change(party);
+  }
+
+  private async animate(after: GameState, run: () => Promise<void>): Promise<void> {
     // Browsers pause rendering in hidden tabs. Skip ahead there, because in an
     // online game other players may be waiting for this device to move on.
     if (document.hidden) {
-      this.balls.show(result.state.board);
+      this.balls.show(after.board);
       return;
     }
-    this.running = result;
-    await this.balls.animateMove(result, onWave);
-    if (this.running === result) this.running = null;
+    this.running = after;
+    await run();
+    if (this.running === after) this.running = null;
   }
 
   continueReaction(board: Board, winnerId: number) {
@@ -128,13 +161,28 @@ export class Renderer implements BoardView {
     this.selectedMarker.place(this.layout, position);
   }
 
+  setTargets(positions: readonly Position[]) {
+    this.targetMarkers.clear();
+    for (const marker of this.targets) marker.dispose();
+    this.targets = positions.map((position) => {
+      const marker = new CellMarker(0.6);
+      marker.setTheme(this.theme);
+      marker.place(this.layout, position);
+      this.targetMarkers.add(marker.group);
+      return marker;
+    });
+  }
+
   /** Recolours everything in place, so this does not disturb a move in progress. */
   setTheme(theme: Theme) {
+    this.theme = theme;
     this.scene.background = new THREE.Color(theme.background);
     this.grid.setTheme(theme);
     this.hoverMarker.setTheme(theme);
     this.selectedMarker.setTheme(theme);
     this.balls.setTheme(theme);
+    this.party.setTheme(theme);
+    for (const marker of this.targets) marker.setTheme(theme);
     // On a light board, the board itself would glow and wash everything out. The balls
     // have halos there instead.
     this.bloom.enabled = !theme.isLight;

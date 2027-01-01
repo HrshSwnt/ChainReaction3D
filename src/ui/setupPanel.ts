@@ -5,6 +5,7 @@ import { playerColor } from '../theme';
 import { BoardSetting } from './boardSetting';
 import { ChoiceGroup } from './choiceGroup';
 import { createElement, query } from './dom';
+import { ModeSetting } from './modeSetting';
 import { TimerSetting } from './timerSetting';
 import { createToggle } from './toggle';
 
@@ -49,7 +50,6 @@ export class SetupPanel {
             <h1>Chain Reaction 3D</h1>
             <button type="button" class="link-btn help-btn">Help</button>
           </div>
-          <p class="subtitle">A sleek 3D board game</p>
           <div class="choices"></div>
           <div class="setting-group names" role="group" aria-label="Names">
             <div class="setting-label">Names</div>
@@ -64,6 +64,9 @@ export class SetupPanel {
       </div>
     `);
 
+    const mode = new ModeSetting((options) => this.changeOptions(options));
+    mode.update(initial);
+    query(this.element, '.menu-header').after(mode.element);
     const board = new BoardSetting((options) => this.changeOptions(options));
     board.update(initial);
     query(this.element, '.choices').append(

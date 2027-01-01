@@ -1,7 +1,17 @@
-import { isLegalMove, playMove } from '../game/engine';
-import type { GameState, Position } from '../game/types';
-import type { BoardView, GameAudio } from './controller';
-import { LESSONS, createLessonState } from './lessons';
+import { allPositions } from '../game/board';
+import {
+  canUsePowerUp,
+  getLegalMoves,
+  isLegalMove,
+  isPartyAction,
+  playAction,
+} from '../game/engine';
+import { countGained, isSame } from '../game/party';
+import { aimAt } from '../game/powerUps';
+import type { Action, GameState, Position, PowerUp, Wave } from '../game/types';
+import type { BoardView, GameAudio, HudStatus } from './controller';
+import { COURSES, createLessonState } from './lessons';
+import type { Course, Lesson, LessonStep } from './lessons';
 
 export interface LessonView {
   title: string;
@@ -10,41 +20,53 @@ export interface LessonView {
   step: number;
   stepCount: number;
   progress: 'todo' | 'failed' | 'done';
+  /** The learner's power bar and power-ups, or null in lessons without them. */
+  powerUps: { state: GameState; status: TrayStatus } | null;
 }
+
+/** What decides how power-ups are shown. */
+export type TrayStatus = Pick<HudStatus, 'you' | 'canUsePowerUps' | 'aiming'>;
 
 export interface TutorialUI {
   showLesson(lesson: LessonView): void;
   showSetup(): void;
 }
 
+const LEARNER = 0;
+/** Time to read what the opponent is about to do. */
+export const OPPONENT_MS = 1800;
+
 /** Walks a new player through the rules, one playable position at a time. */
 export class Tutorial {
+  private lessons: readonly Lesson[] = COURSES.basics;
   private index = 0;
-  /** Null unless a move is awaited. */
+  private stepIndex = 0;
+  private progress: LessonView['progress'] = 'todo';
   private state: GameState | null = null;
+  /** Whether it is up to the learner to do something. */
+  private canAct = false;
+  private aiming: PowerUp | null = null;
   /** Aborted when leaving a lesson, so that a running move can stop. Null outside the tutorial. */
-  private lesson: AbortController | null = null;
+  private running: AbortController | null = null;
 
   constructor(
-    private readonly view: Pick<
-      BoardView,
-      'showBoard' | 'animateMove' | 'setHoverCell' | 'setSelectedCell'
-    >,
+    private readonly view: Omit<BoardView, 'continueReaction'>,
     private readonly ui: TutorialUI,
     private readonly audio: Omit<GameAudio, 'setEnabled' | 'playEmote'>,
   ) {}
 
   get isActive(): boolean {
-    return this.lesson !== null;
+    return this.running !== null;
   }
 
-  start() {
+  start(course: Course) {
+    this.lessons = COURSES[course];
     this.openLesson(0);
   }
 
   /** Moves on, whether or not the lesson was done. After the last one, returns to the menu. */
   next() {
-    if (this.index + 1 < LESSONS.length) this.openLesson(this.index + 1);
+    if (this.index + 1 < this.lessons.length) this.openLesson(this.index + 1);
     else this.exit();
   }
 
@@ -59,69 +81,176 @@ export class Tutorial {
 
   /** Ends the tutorial without changing which panel is visible. */
   stop() {
-    this.lesson?.abort();
-    this.lesson = null;
+    this.running?.abort();
+    this.running = null;
     this.state = null;
+    this.canAct = false;
+    this.aiming = null;
     this.view.setHoverCell(null);
-    this.view.setSelectedCell(null);
+    this.mark();
   }
 
   tapCell(position: Position) {
-    if (this.canTap(position)) void this.play(this.state!, position);
+    const action = this.toAction(position);
+    if (action) void this.play(action);
   }
 
   hoverCell(position: Position | null) {
-    this.view.setHoverCell(position && this.canTap(position) ? position : null);
+    this.view.setHoverCell(position && this.toAction(position) ? position : null);
+  }
+
+  pickPowerUp(powerUp: PowerUp) {
+    const action = { pick: powerUp };
+    if (this.canAct && matches(this.step.action, action)) void this.play(action);
+  }
+
+  aimPowerUp(powerUp: PowerUp) {
+    if (this.canAct && canUsePowerUp(this.state!, powerUp)) this.setAiming(powerUp);
+  }
+
+  cancelPowerUp() {
+    if (this.canAct) this.setAiming(null);
+  }
+
+  /** Uses the chosen power-up, if it is one that needs no aiming. */
+  confirmPowerUp() {
+    if (this.canAct && this.aiming === 'scatter') void this.play({ use: this.aiming });
+  }
+
+  private get lesson(): Lesson {
+    return this.lessons[this.index];
+  }
+
+  private get step(): LessonStep {
+    return this.lesson.steps[this.stepIndex];
   }
 
   private openLesson(index: number) {
     this.stop();
-    this.lesson = new AbortController();
+    this.running = new AbortController();
     this.index = index;
-    this.state = createLessonState(LESSONS[index]);
-    this.view.showBoard(this.state.board);
-    this.view.setSelectedCell(LESSONS[index].target);
-    this.show('todo', LESSONS[index].text);
+    this.stepIndex = 0;
+    this.progress = 'todo';
+    this.state = createLessonState(this.lesson);
+    this.view.showBoard(this.state.board, this.state.party);
+    void this.beginStep();
   }
 
-  private canTap(position: Position): boolean {
-    if (!this.state || !isLegalMove(this.state, position)) return false;
-    const { target } = LESSONS[this.index];
-    return !target || (target.x === position.x && target.y === position.y);
+  /** Waits for the learner, or plays the opponent's turn. */
+  private async beginStep() {
+    const isOpponent = this.state!.currentPlayerId !== LEARNER;
+    this.canAct = !isOpponent;
+    this.mark();
+    this.show();
+    if (!isOpponent) return;
+
+    const { signal } = this.running!;
+    await new Promise((resolve) => setTimeout(resolve, OPPONENT_MS));
+    if (!signal.aborted) await this.play(this.step.action as Action);
   }
 
-  private async play(state: GameState, position: Position) {
-    const { signal } = this.lesson!;
-    const { done, retry } = LESSONS[this.index];
-    const result = playMove(state, position)!;
+  private setAiming(powerUp: PowerUp | null) {
+    this.aiming = powerUp;
+    this.view.setHoverCell(null);
+    this.mark();
+    this.show();
+  }
 
-    this.state = null;
+  /** What tapping a cell would do right now, or null if nothing. */
+  private toAction(position: Position): Action | null {
+    if (!this.canAct) return null;
+    const state = this.state!;
+    const isLegal = isLegalMove(state, position);
+    const action = this.aiming ? aimAt(state, this.aiming, position) : isLegal ? position : null;
+    return action && matches(this.step.action, action) ? action : null;
+  }
+
+  /** Points out where to tap, or where a grounded opponent can go. */
+  private mark() {
+    const { state, aiming } = this;
+    const isHeldBack = state?.party?.grounded.includes(state.currentPlayerId);
+    let targets: Position[] = [];
+    if (aiming) targets = allPositions(state!.board).filter((p) => this.toAction(p));
+    else if (isHeldBack && !this.canAct && this.progress === 'todo') targets = getLegalMoves(state!);
+    this.view.setTargets(targets);
+
+    const action = this.canAct && !aiming ? this.step.action : null;
+    const isCell = action !== null && typeof action === 'object' && 'x' in action;
+    this.view.setSelectedCell(isCell ? action : null);
+  }
+
+  private async play(action: Action) {
+    const { signal } = this.running!;
+    const before = this.state!;
+    const result = playAction(before, action)!;
+    const { move, effect, state } = result;
+
+    this.canAct = false;
+    this.aiming = null;
     this.view.setHoverCell(null);
     this.view.setSelectedCell(null);
-    this.audio.playPlace();
-    await this.view.animateMove(result, (wave) => {
-      this.audio.playExplosion();
-      if (wave.captured) this.audio.playCapture();
-    });
+    this.view.setTargets([]);
+    this.show();
+    const onWave = (wave: Wave) => this.playWave(wave);
+    if (effect) {
+      this.audio.playPowerUp();
+      await this.view.animatePowerUp(effect, state, onWave);
+    } else if (move) {
+      this.audio.playPlace();
+      await this.view.animateMove(move, onWave);
+    }
     if (signal.aborted) return;
 
-    const hasWon = result.state.winnerId === state.currentPlayerId;
-    if (retry && !hasWon) {
-      this.show('failed', retry);
-      return;
+    this.state = state;
+    if (state.party) {
+      this.view.updateParty(state.party);
+      if (countGained(before, result) > 0) this.audio.playCollect();
     }
-    if (retry) this.audio.playWin();
-    this.show('done', done);
+    // When anything goes, a power-up can come before the ball.
+    const isStepOver = this.step.action !== null || !isPartyAction(action);
+    if (isStepOver) this.stepIndex++;
+    if (state.phase === 'playing' && this.stepIndex < this.lesson.steps.length) {
+      void this.beginStep();
+    } else {
+      this.finish(state.winnerId === LEARNER);
+    }
   }
 
-  private show(progress: LessonView['progress'], text: string) {
-    const { title } = LESSONS[this.index];
+  private finish(hasWon: boolean) {
+    const mustWin = this.lesson.retry !== undefined;
+    this.progress = mustWin && !hasWon ? 'failed' : 'done';
+    if (mustWin && hasWon) this.audio.playWin();
+    this.show();
+  }
+
+  private playWave(wave: Wave) {
+    this.audio.playExplosion();
+    if (wave.captured) this.audio.playCapture();
+    if (wave.destroyed) this.audio.playShield();
+  }
+
+  private show() {
+    const { lesson, progress, state, canAct, aiming } = this;
+    const texts = { todo: () => this.step.text, failed: () => lesson.retry!, done: () => lesson.done };
+    const status = { you: LEARNER, canUsePowerUps: canAct, aiming };
     this.ui.showLesson({
-      title,
-      text,
+      title: lesson.title,
+      text: texts[progress](),
       step: this.index + 1,
-      stepCount: LESSONS.length,
+      stepCount: this.lessons.length,
       progress,
+      powerUps: state?.party ? { state, status } : null,
     });
   }
+}
+
+/** Whether a lesson's step lets the learner do this. */
+function matches(expected: LessonStep['action'], action: Action): boolean {
+  if (expected === null) return true;
+  if (typeof action !== 'object') return false;
+  if (expected === 'pick') return 'pick' in action;
+  if (typeof expected !== 'object') return false;
+  if ('x' in expected) return 'x' in action && isSame(expected, action);
+  if (!('use' in expected) || !('use' in action) || expected.use !== action.use) return false;
+  return !('at' in expected) || ('at' in action && isSame(expected.at, action.at));
 }

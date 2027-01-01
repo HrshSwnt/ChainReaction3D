@@ -1,29 +1,43 @@
-import { BOARD_SIZES, TURN_LENGTHS } from '../app/settings';
+import { BOARD_SIZES, GAME_MODES, TURN_LENGTHS } from '../app/settings';
+import type { GameMode } from '../app/settings';
 import { EMOTE_IDS } from '../game/emotes';
 import type { Emote } from '../game/emotes';
-import { MAX_PLAYERS, MIN_PLAYERS, createGame, playAction } from '../game/engine';
+import { MAX_PLAYERS, MIN_PLAYERS, createGame, isPartyAction, playAction } from '../game/engine';
 import { MAX_NAME_LENGTH } from '../game/names';
 import { BOARD_SHAPES } from '../game/shapes';
 import type { BoardShape } from '../game/shapes';
 import { TIME_UP_RULES } from '../game/timeUp';
 import type { TimeUpRule } from '../game/timeUp';
-import type { Action, GameState, Position } from '../game/types';
+import { POWER_UPS } from '../game/types';
+import type { Action, GameState, PartyAction, Position, PowerUp, PowerUpUse } from '../game/types';
 
 /** Increase when a change would stop older pages from playing with newer ones. */
-export const PROTOCOL_VERSION = 9;
+export const PROTOCOL_VERSION = 10;
 
 /** An online game resumes by itself after this long, so nobody can hold it up forever. */
 export const MAX_PAUSE_MS = 120_000;
 export const PAUSES_PER_PLAYER = 3;
 
-/**
- * An action as sent. Cells are numbered y * boardSize + x. Party actions have no checks
- * yet, so `isWireAction` turns them away.
- */
-export type WireAction = number | Exclude<Action, Position>;
+/** How many different games luck can lead to. */
+export const SEEDS = 2 ** 32;
+
+/** Power-ups that are aimed at a cell. */
+type CellUse = Extract<PowerUpUse, { at: Position }>['use'];
+
+/** An action as sent, which can be compared with ===. Cells are numbered y * boardSize + x. */
+export type WireAction =
+  | number
+  | Extract<Action, string>
+  | `pick:${PowerUp}`
+  | `${CellUse}:${number}`
+  /** Followed by the player who is held back. */
+  | `grounded:${number}`
+  | 'scatter';
 
 /** What the host chooses for the next game. */
 export interface RoomOptions {
+  mode: GameMode;
+  hidePowerUps: boolean;
   boardSize: number;
   boardShape: BoardShape;
   aiCount: number;
@@ -74,6 +88,13 @@ export interface PauseStatus {
 export interface GameSnapshot extends RoomOptions, PauseStatus {
   /** Tells apart messages from different games in the same room. */
   gameId: number;
+  /**
+   * Counts the snapshots sent to this guest. Their actions repeat it, so that the host can
+   * tell which were sent before they got the latest one.
+   */
+  sync: number;
+  /** Where the luck comes from in a Party game. Null in Classic. */
+  seed: number | null;
   you: number;
   names: string[];
   actions: WireAction[];
@@ -87,7 +108,7 @@ export type RejectReason = 'full' | 'started' | 'version' | 'replaced';
 export type GuestMessage =
   /** `token` is a secret that lets the same guest reclaim their seat. */
   | { type: 'hello'; version: number; name: string; token: string }
-  | { type: 'action'; gameId: number; index: number; action: WireAction }
+  | { type: 'action'; gameId: number; sync: number; index: number; action: WireAction }
   | { type: 'pause'; gameId: number; paused: boolean }
   | { type: 'emote'; gameId: number; emote: Emote }
   | { type: 'leave' };
@@ -105,12 +126,47 @@ export type HostMessage =
   /** The host is stepping down, and may be leaving altogether. */
   | { type: 'handOff'; isLeaving: boolean };
 
-export const toWire = (action: Action, boardSize: number): WireAction =>
-  typeof action === 'object' && 'x' in action ? action.y * boardSize + action.x : action;
-export const fromWire = (action: WireAction, boardSize: number): Action =>
-  typeof action === 'number'
-    ? { x: action % boardSize, y: Math.floor(action / boardSize) }
-    : action;
+export function toWire(action: Action, boardSize: number): WireAction {
+  const toNumber = ({ x, y }: Position) => y * boardSize + x;
+  if (typeof action === 'string') return action;
+  if (!isPartyAction(action)) return toNumber(action);
+  if ('pick' in action) return `pick:${action.pick}`;
+  if (action.use === 'scatter') return action.use;
+  if (action.use === 'grounded') return `${action.use}:${action.playerId}`;
+  return `${action.use}:${toNumber(action.at)}`;
+}
+
+export function fromWire(action: WireAction, boardSize: number): Action {
+  const toPosition = (cell: number) => ({ x: cell % boardSize, y: Math.floor(cell / boardSize) });
+  if (typeof action === 'number') return toPosition(action);
+  if (action === 'skip' || action === 'handOver') return action;
+  return partyActionFromWire(action, toPosition);
+}
+
+function partyActionFromWire(
+  action: Exclude<WireAction, number | 'skip' | 'handOver'>,
+  toPosition: (cell: number) => Position,
+): PartyAction {
+  const [name, target] = action.split(':');
+  if (name === 'pick') return { pick: target as PowerUp };
+  const use = name as PowerUp;
+  if (use === 'scatter') return { use };
+  if (use === 'grounded') return { use, playerId: Number(target) };
+  return { use, at: toPosition(Number(target)) };
+}
+
+/** Takes the options out of something that has more in it. */
+export function pickOptions({
+  mode,
+  hidePowerUps,
+  boardSize,
+  boardShape,
+  aiCount,
+  turnSeconds,
+  timeUp,
+}: RoomOptions): RoomOptions {
+  return { mode, hidePowerUps, boardSize, boardShape, aiCount, turnSeconds, timeUp };
+}
 
 /** Trims a name to what the game allows, or returns `fallback` if nothing is left. */
 export function cleanName(name: string, fallback: string): string {
@@ -123,12 +179,13 @@ export function restoreGame({
   aiCount,
   boardSize,
   boardShape,
+  seed,
   actions,
 }: Pick<
   GameSnapshot,
-  'names' | 'aiCount' | 'boardSize' | 'boardShape' | 'actions'
+  'names' | 'aiCount' | 'boardSize' | 'boardShape' | 'seed' | 'actions'
 >): GameState | null {
-  let state = createGame(names.length, aiCount, boardSize, names, boardShape);
+  let state = createGame(names.length, aiCount, boardSize, names, boardShape, seed);
   for (const action of actions) {
     const result = playAction(state, fromWire(action, boardSize));
     if (!result) return null;
@@ -148,8 +205,10 @@ export function parseGuestMessage(data: unknown): GuestMessage | null {
       const isValid = isCount(version) && isString(name, 100) && isToken(token);
       return isValid ? { type: 'hello', version, name, token } : null;
     }
-    case 'action':
-      return parseAction(data);
+    case 'action': {
+      const message = parseAction(data);
+      return message && isCount(data.sync) ? { ...message, sync: data.sync } : null;
+    }
     case 'pause': {
       const { gameId, paused } = data;
       const isValid = isCount(gameId) && typeof paused === 'boolean';
@@ -220,11 +279,12 @@ function parseAction(data: Record<string, unknown>) {
 }
 
 function parseOptions(data: Record<string, unknown>): RoomOptions | null {
-  const { boardSize, boardShape, aiCount, turnSeconds, timeUp } = data;
+  const { mode, hidePowerUps, boardSize, boardShape, aiCount, turnSeconds, timeUp } = data;
+  if (!isOneOf(GAME_MODES, mode) || typeof hidePowerUps !== 'boolean') return null;
   if (!isOneOf(BOARD_SIZES, boardSize) || !isOneOf(BOARD_SHAPES, boardShape)) return null;
   if (!isCount(aiCount)) return null;
   if (!isOneOf(TURN_LENGTHS, turnSeconds) || !isOneOf(TIME_UP_RULES, timeUp)) return null;
-  return { boardSize, boardShape, aiCount, turnSeconds, timeUp };
+  return { mode, hidePowerUps, boardSize, boardShape, aiCount, turnSeconds, timeUp };
 }
 
 function parseLobby(data: unknown): Lobby | null {
@@ -265,16 +325,28 @@ function parsePauseStatus(data: Record<string, unknown>): PauseStatus | null {
 
 function parseSnapshot(data: unknown): GameSnapshot | null {
   if (!isRecord(data)) return null;
-  const { gameId, you, names, actions, away, turnMsLeft } = data;
+  const { gameId, sync, seed, you, names, actions, away, turnMsLeft } = data;
   const options = parseOptions(data);
   const pause = parsePauseStatus(data);
-  if (!options || !pause || !isCount(gameId) || !isCount(you)) return null;
+  if (!options || !pause || !isCount(gameId) || !isCount(sync) || !isCount(you)) return null;
+  if (options.mode === 'party' ? !(isCount(seed) && seed < SEEDS) : seed !== null) return null;
   if (!isNameList(names) || names.length < MIN_PLAYERS) return null;
   if (pause.pausedBy !== null && pause.pausedBy >= names.length) return null;
   if (you >= names.length - options.aiCount || !isSeatList(away)) return null;
   if (!Array.isArray(actions) || !actions.every(isWireAction)) return null;
   if (!isCount(turnMsLeft) || turnMsLeft > options.turnSeconds * 1000) return null;
-  return { ...options, ...pause, gameId, you, names, actions, away, turnMsLeft };
+  return {
+    ...options,
+    ...pause,
+    gameId,
+    sync,
+    seed: seed as number | null,
+    you,
+    names,
+    actions,
+    away,
+    turnMsLeft,
+  };
 }
 
 function isRecord(data: unknown): data is Record<string, unknown> {
@@ -298,7 +370,11 @@ function isOneOf<T>(known: readonly T[], value: unknown): value is T {
 }
 
 function isWireAction(value: unknown): value is WireAction {
-  return isCount(value) || value === 'skip' || value === 'handOver';
+  if (typeof value !== 'string') return isCount(value);
+  if (value === 'skip' || value === 'handOver' || value === 'scatter') return true;
+  const [, name, target] = /^([a-z]+):([a-z]+|\d{1,3})$/.exec(value) ?? [];
+  if (name === 'pick') return isOneOf(POWER_UPS, target);
+  return isOneOf(POWER_UPS, name) && name !== 'scatter' && /^\d/.test(target);
 }
 
 function isNameList(value: unknown): value is string[] {

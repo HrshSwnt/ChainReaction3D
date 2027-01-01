@@ -1,7 +1,7 @@
 import { allPositions, countBalls, getCell } from './board';
 import { nextRandom } from './random';
 import { POWER_UPS } from './types';
-import type { Board, GameState, PartyState, Position, PowerUp } from './types';
+import type { ActionResult, Board, GameState, PartyState, Position, PowerUp } from './types';
 
 /** The bar is full at this many points, and choosing a power-up takes them away again. */
 export const BAR_SIZE = 6;
@@ -31,6 +31,20 @@ export function createParty(seed: number, playerCount: number): PartyState {
     shields: [],
     grounded: [],
     quietTurns: forEach(() => 0),
+  };
+}
+
+/** A copy to change. Written out because the AI makes thousands of them each turn. */
+export function cloneParty(party: PartyState): PartyState {
+  return {
+    ...party,
+    points: [...party.points],
+    offers: [...party.offers],
+    saved: party.saved.map((saved) => [...saved]),
+    crates: party.crates.map((crate) => ({ ...crate })),
+    shields: [...party.shields],
+    grounded: [...party.grounded],
+    quietTurns: [...party.quietTurns],
   };
 }
 
@@ -127,4 +141,13 @@ export function canGround({ board, currentPlayerId, party }: GameState, playerId
     !party!.grounded.includes(playerId) &&
     countBalls(board, playerId) > 0
   );
+}
+
+/** How many power-ups were saved by an action, from a full bar or from crates. */
+export function countGained(
+  { party: before }: GameState,
+  { state, effect }: ActionResult,
+): number {
+  const count = (party: PartyState | null) => party!.saved.flat().length;
+  return count(state.party) - count(before) + (effect ? 1 : 0);
 }

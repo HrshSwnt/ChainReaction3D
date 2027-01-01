@@ -3,12 +3,14 @@ import { GameController } from './app/controller';
 import { DemoGame } from './app/demoGame';
 import { OnlinePlay } from './app/online';
 import { DEFAULT_SETTINGS } from './app/settings';
+import type { GameSettings } from './app/settings';
 import { Tutorial } from './app/tutorial';
 import { AudioManager } from './audio/manager';
 import { MAX_PLAYERS } from './game/engine';
 import { generateNames } from './game/names';
 import { attachBoardInput } from './input/boardInput';
 import { PeerTransport } from './net/peerTransport';
+import { pickOptions } from './net/protocol';
 import { parseRoomCode } from './net/roomCode';
 import { prefersReducedMotion } from './reducedMotion';
 import { Renderer } from './render/renderer';
@@ -19,7 +21,7 @@ import { DomUI } from './ui/domUI';
 const THEME_KEY = 'chain-reaction-theme';
 const FLAT_KEY = 'chain-reaction-2d';
 
-const settings = { ...DEFAULT_SETTINGS, playerNames: generateNames(MAX_PLAYERS) };
+let settings: GameSettings = { ...DEFAULT_SETTINGS, playerNames: generateNames(MAX_PLAYERS) };
 
 const app = document.getElementById('app')!;
 const canvasContainer = document.createElement('div');
@@ -30,7 +32,10 @@ const renderer = new Renderer(canvasContainer, (isMoved) => ui.setViewMoved(isMo
 const demo = new DemoGame(renderer);
 const ui = new DomUI(app, settings, {
   onStart: (chosen) => controller.startGame(chosen),
-  onSettingsChange: (changed) => controller.applySettings(changed),
+  onSettingsChange: (changed) => {
+    settings = changed;
+    controller.applySettings(changed);
+  },
   onTheme: (id) => {
     setTheme(id);
     save(THEME_KEY, id);
@@ -50,6 +55,10 @@ const ui = new DomUI(app, settings, {
   onPause: () => controller.setPaused(true),
   onResume: () => controller.setPaused(false),
   onUndo: () => controller.undo(),
+  onPickPowerUp: (powerUp) => controller.pickPowerUp(powerUp),
+  onAimPowerUp: (powerUp) => controller.aimPowerUp(powerUp),
+  onCancelPowerUp: () => controller.cancelPowerUp(),
+  onConfirmPowerUp: () => controller.confirmPowerUp(),
   onQuit: () => {
     if (online.isInRoom) leaveRoom();
     else controller.openSetup();
@@ -58,16 +67,21 @@ const ui = new DomUI(app, settings, {
     if (online.isInRoom) online.returnToRoom();
     else controller.openSetup();
   },
-  onLearn: () => tutorial.start(),
+  onLearn: (course) => tutorial.start(course),
   tutorial: {
     onNext: () => tutorial.next(),
     onRetry: () => tutorial.retry(),
     onExit: () => tutorial.exit(),
+    onPickPowerUp: (powerUp) => tutorial.pickPowerUp(powerUp),
+    onAimPowerUp: (powerUp) => tutorial.aimPowerUp(powerUp),
+    onCancelPowerUp: () => tutorial.cancelPowerUp(),
+    onConfirmPowerUp: () => tutorial.confirmPowerUp(),
   },
   online: {
     onCreate: (name) => {
-      const { boardSize, boardShape, turnSeconds, timeUp } = DEFAULT_SETTINGS;
-      const options = { boardSize, boardShape, aiCount: 0, turnSeconds, timeUp };
+      // The mode is the one choice likely to be meant for the room as well.
+      const { mode, hidePowerUps } = settings;
+      const options = pickOptions({ ...DEFAULT_SETTINGS, mode, hidePowerUps, aiCount: 0 });
       void online.create(name, options).then(() => {
         if (online.roomCode) rememberRoom(online.roomCode);
       });

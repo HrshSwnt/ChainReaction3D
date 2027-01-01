@@ -1,16 +1,18 @@
 import type { HudStatus } from '../app/controller';
 import type { Emote } from '../game/emotes';
 import { getCurrentPlayer, getMover } from '../game/engine';
-import type { GameState, Player } from '../game/types';
+import type { GameState, Player, PowerUp } from '../game/types';
 import { playerColor } from '../theme';
 import { Countdown } from './countdown';
 import { createElement, query } from './dom';
 import { PlayerList, playerSuffix, setPlayerLabel } from './playerList';
+import { PowerTray } from './powerTray';
+import type { PowerTrayHandlers } from './powerTray';
 
 /** When the countdown changes colour. */
 const HURRY_MS = 10_000;
 
-interface HudHandlers {
+interface HudHandlers extends PowerTrayHandlers {
   onOpenEmotes(): void;
   onOpenThemes(): void;
   onPause(): void;
@@ -36,6 +38,7 @@ export class Hud {
   private readonly quitButton: HTMLButtonElement;
   private readonly emoteButton: HTMLButtonElement;
   private readonly players = new PlayerList();
+  private readonly powerTray: PowerTray;
   private online = false;
   /** Runs out if leaving is not confirmed. */
   private confirmTimer: ReturnType<typeof setTimeout> | undefined;
@@ -81,7 +84,8 @@ export class Hud {
     this.timeLeft = query(this.element, '.countdown');
     this.pauseButton = query<HTMLButtonElement>(this.element, '.pause-btn');
     this.undoButton = query<HTMLButtonElement>(this.element, '.undo-btn');
-    this.element.append(this.players.element);
+    this.powerTray = new PowerTray(handlers);
+    this.element.append(this.players.element, this.powerTray.element);
     this.emoteButton = query<HTMLButtonElement>(this.element, '.emote-open-btn');
     this.emoteButton.addEventListener('click', handlers.onOpenEmotes);
 
@@ -112,6 +116,11 @@ export class Hud {
     if (this.online !== online || !this.quitButton.textContent) this.resetQuit(online);
 
     this.players.update(state, status);
+    this.powerTray.update(state, status);
+  }
+
+  showPowerUp(playerId: number, powerUp: PowerUp) {
+    this.players.showPowerUp(playerId, powerUp);
   }
 
   showEmote(playerId: number, emote: Emote) {
@@ -122,6 +131,11 @@ export class Hud {
   private showNote(state: GameState) {
     const current = getCurrentPlayer(state);
     const last = state.actions.at(-1);
+    if (state.moverId === current.id && state.party?.grounded.includes(current.id)) {
+      this.note.hidden = false;
+      this.note.textContent = '⛓️ Only their own cells';
+      return;
+    }
     let about: Player | null = null;
     if (state.moverId !== current.id) about = current;
     else if (last?.action === 'skip') about = state.players[last.moverId];

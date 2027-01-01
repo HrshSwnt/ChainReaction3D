@@ -14,6 +14,7 @@ src/
 │   ├── engine.ts         # Turns, elimination, winning, undo
 │   ├── party.ts          # Party mode: power bars and crates
 │   ├── powerUps.ts       # Party mode: what each power-up does
+│   ├── partyAI.ts        # Party mode: when the AI uses power-ups, and on what
 │   ├── random.ts         # Repeatable luck
 │   ├── ai.ts             # Move choice
 │   ├── timeUp.ts         # What happens when time runs out
@@ -48,7 +49,8 @@ src/
 │   ├── renderer.ts       # Scene, lights, bloom, render loop
 │   ├── boardCamera.ts    # Fits, turns and zooms the board, finds the cell under a point
 │   ├── boardGrid.ts      # The cubes or plain grid, and the marker for a hovered or selected one
-│   ├── ballLayer.ts      # Ball meshes and move animations
+│   ├── ballLayer.ts      # Ball meshes, and animations of moves and power-ups
+│   ├── partyLayer.ts     # Crates and shields
 │   ├── halo.ts           # The glow of balls on light themes
 │   ├── boardLayout.ts    # Cell and world coordinates
 │   └── animator.ts       # Timed animations driven by the render loop
@@ -56,13 +58,16 @@ src/
 │   ├── domUI.ts          # Which panel is visible
 │   ├── setupPanel.ts
 │   ├── onlinePanel.ts    # Online menu and room
+│   ├── modeSetting.ts    # Classic or Party
 │   ├── boardSetting.ts   # Board size and shape choices
 │   ├── choiceGroup.ts    # Row of buttons with one selected
 │   ├── toggle.ts         # On/off switch
 │   ├── helpDialog.ts     # What each option does
 │   ├── timerSetting.ts   # Turn length and time-out choices
 │   ├── hud.ts
-│   ├── playerList.ts     # Players in the HUD, and their speech bubbles
+│   ├── playerList.ts     # Players in the HUD, with power bars and speech bubbles
+│   ├── powerTray.ts      # Buttons for your own power-ups, and for aiming them
+│   ├── powerUpTexts.ts   # Icon, name and instructions of each power-up
 │   ├── playerDialog.ts   # What a host can do with another player
 │   ├── themePicker.ts    # Choosing a theme, and cubes or a plain grid
 │   ├── pageTheme.ts      # Passes a theme's colours to the style sheet
@@ -111,6 +116,10 @@ The host's browser is the referee. Every guest connects to the host, not to each
   game again.
 - Each device times its own player and acts when time runs out. If the host hears nothing for
   another 5 seconds (`LATE_MOVE_MS`), it acts for that guest and sends them the game again.
+  The host's clock also stands still while it shows a power-up.
+- Each time a guest is sent the whole game, it comes with the next `sync` number, which the guest
+  repeats with every action. The host ignores actions with an older one, because they were meant
+  for a board that the guest no longer has.
   Everyone else's countdown is only for show.
 - AI players' moves are chosen by the host, because the AI breaks ties at random. The host names
   them too, as soon as they are added to the room.
@@ -201,13 +210,25 @@ game is over and its state does not change.
 - The last player left wins. Draws cannot happen, because balls never leave the board.
 
 ### Party Mode
-The rules are in place, but nothing in the app starts a Party game yet: the AI does not use
-power-ups, and there are no controls for them or checks for them in online messages.
-
 `GameState.party` is null in Classic games. In a Party game it holds the power bars, crates and
 saved power-ups. Picking or using a power-up is an action of its own that does not end the turn.
 All luck comes from the seed given to `createGame`, so replaying the actions always gives the same
-game.
+game. Online, the host sends the seed with the game, and nothing else about crates or power-ups.
+That means every device knows what the others have saved and what comes next. `hidePowerUps` only
+keeps it off the screen, so someone who digs into the page could still find out.
+
+`GameController` keeps track of the power-up being aimed, and marks the cells it can be used on
+with `BoardView.setTargets`. Using one neither restarts the turn timer nor uses up time while its
+effect is shown. `PartyLayer.change` compares the crates and shields on screen with the new ones
+and animates the difference. The HUD decides what to keep secret, in `getTrayOwner`.
+
+To add a power-up, add it to `POWER_UPS` and `PowerUpUse` in `src/game/types.ts`. The compiler then
+points out what is missing: its rules, its texts, how the AI aims it and how it is sent online.
+Increase `PROTOCOL_VERSION` as well. The tests ask for a lesson about it too.
+
+The AI tries each power-up, its best ball and the next player's reply, and uses whichever leaves it
+best off. `PARTY_VALUES` in `src/game/ai.ts` says what it would rather save. It tries things out
+with made-up luck, because using the game's own would tell it the future.
 
 `classic.test.ts` replays games recorded from the version tagged `classic-v1.0.0`, including what
 the AI chose. If it fails, the code is wrong, not the recording.
@@ -242,8 +263,10 @@ Add them to `EMOTES` in `src/game/emotes.ts`, and to `REPLIES` in `aiEmotes.ts` 
 answer. Increase `PROTOCOL_VERSION`, because older pages would ignore the new ones.
 
 ### Changing the Tutorial
-Edit `src/app/lessons.ts`. Each lesson is a board, a text and the cell to tap, and uses the real
-rules. `tutorial.test.ts` checks that the boards do what the texts say, so update it as well.
+Edit `src/app/lessons.ts`. There is a course for the basics and one for Party mode. Each lesson is a
+board and the steps to take on it, and uses the real rules. A step has a text and the only action
+that is allowed. The opponent's steps play by themselves. `tutorial.test.ts` checks that the boards
+do what the texts say, so update it as well.
 
 ### Changing Visual Style
 - Colors: `src/ui/styles.css`
@@ -276,11 +299,12 @@ handling, online play between simulated devices (including dropped connections),
 balls drawn after each move match the real board. Pull requests run them too.
 
 They do not cover layout, appearance or real WebRTC connections, so check these by hand:
-- [ ] Two devices on different networks can play an online game
+- [ ] Two devices on different networks can play an online game, in Classic and in Party mode
 - [ ] The setup menu fits without scrolling on desktop and upright phones, with 6 players
 - [ ] The HUD does not cover the board, in wide, square and tall windows and on phones held sideways
 - [ ] Every theme, on the board and in the menus
 - [ ] Switching the 2D grid on and off during a game
+- [ ] Crates, shields and every power-up, on a flat board, the 2D grid and a bent board
 - [ ] The chain reaction carries on behind the result
 - [ ] Neither that nor the game behind the menus is shown if the device asks for reduced motion
 - [ ] Sound effects
@@ -297,7 +321,8 @@ They do not cover layout, appearance or real WebRTC connections, so check these 
 
 ## Future Improvements
 
-See README.md for the full list. The next big one is Party mode, with luck and power-ups.
+See README.md for the full list. Party mode has everything in its design, and what is left there
+could follow once people have played it.
 
 The current rules are Classic mode, tagged `classic-v1.0.0`, and should not change. Anything new
 in Party mode must leave Classic games exactly as they are, including replays of online games.

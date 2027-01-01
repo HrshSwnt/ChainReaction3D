@@ -3,12 +3,14 @@ import { AI_COUNTS } from '../app/settings';
 import { MAX_PLAYERS } from '../game/engine';
 import { MAX_NAME_LENGTH } from '../game/names';
 import type { RoomErrorReason } from '../net/connection';
+import { pickOptions } from '../net/protocol';
 import type { RoomOptions } from '../net/protocol';
 import { createRoomLink, parseRoomCode } from '../net/roomCode';
 import { playerColor } from '../theme';
 import { BoardSetting, describeBoard } from './boardSetting';
 import { ChoiceGroup } from './choiceGroup';
 import { createElement, query } from './dom';
+import { ModeSetting, describeMode } from './modeSetting';
 import { PlayerDialog } from './playerDialog';
 import { TimerSetting, describeTimer } from './timerSetting';
 
@@ -39,6 +41,7 @@ export interface OnlinePanelHandlers {
 /** Menu for creating or joining a room, and the room itself. */
 export class OnlinePanel {
   readonly element: HTMLElement;
+  private readonly content: HTMLElement;
   private readonly entry: HTMLElement;
   private readonly roomView: HTMLElement;
   private readonly nameInput: HTMLInputElement;
@@ -47,6 +50,7 @@ export class OnlinePanel {
   private readonly helpButton: HTMLButtonElement;
   private readonly copyButton: HTMLButtonElement;
   private readonly startButton: HTMLButtonElement;
+  private readonly mode = new ModeSetting((options) => this.changeOptions(options));
   private readonly board = new BoardSetting((options) => this.changeOptions(options));
   private readonly aiCount: ChoiceGroup;
   private readonly timer = new TimerSetting((options) => this.changeOptions(options));
@@ -96,7 +100,7 @@ export class OnlinePanel {
               </div>
               <button type="button" class="hud-btn copy-btn">Copy Link</button>
             </div>
-            <div class="setting-group">
+            <div class="setting-group room-names">
               <div class="setting-label">Players</div>
               <div class="name-list room-players" aria-live="polite"></div>
             </div>
@@ -108,6 +112,7 @@ export class OnlinePanel {
         </div>
       </div>
     `);
+    this.content = query(this.element, '.menu-content');
     this.entry = query(this.element, '.online-entry');
     this.roomView = query(this.element, '.online-room');
     this.nameInput = query<HTMLInputElement>(this.element, '.online-name');
@@ -121,6 +126,7 @@ export class OnlinePanel {
       this.changeOptions({ aiCount }),
     );
     query(this.element, '.host-options').append(
+      this.mode.element,
       this.board.element,
       this.aiCount.element,
       this.timer.element,
@@ -162,6 +168,7 @@ export class OnlinePanel {
     this.room = null;
     this.playerDialog.keepOnlyFor([]);
     this.connecting = connecting;
+    this.content.classList.remove('hosting');
     this.entry.hidden = false;
     this.roomView.hidden = true;
     this.helpButton.hidden = true;
@@ -181,6 +188,8 @@ export class OnlinePanel {
     this.roomView.hidden = false;
     this.helpButton.hidden = false;
     const { lobby, isHost, code, canStart } = room;
+    // The host's settings need the space.
+    this.content.classList.toggle('hosting', isHost);
 
     query(this.roomView, '.room-code').textContent = code;
     query(this.roomView, '.room-players').replaceChildren(
@@ -208,6 +217,7 @@ export class OnlinePanel {
     query(this.roomView, '.host-options').hidden = !isHost;
     query(this.roomView, '.guest-options').hidden = isHost;
     this.startButton.hidden = !isHost;
+    this.mode.update(lobby);
     this.board.update(lobby);
     this.aiCount.update(lobby.aiCount, (count) => lobby.players.length + count <= MAX_PLAYERS);
     this.timer.update(lobby);
@@ -215,7 +225,7 @@ export class OnlinePanel {
     this.startButton.textContent = canStart ? 'Start Game' : 'Waiting for Players…';
     query(this.roomView, '.guest-options').textContent = lobby.inGame
       ? 'A game is still being played.'
-      : `${describeBoard(lobby)}, ${describeTimer(lobby)}. Waiting for the host to start…`;
+      : `${describeMode(lobby)}, ${describeBoard(lobby)}, ${describeTimer(lobby)}. Waiting for the host to start…`;
   }
 
   private join() {
@@ -230,8 +240,7 @@ export class OnlinePanel {
 
   private changeOptions(change: Partial<RoomOptions>) {
     if (!this.room) return;
-    const { boardSize, boardShape, aiCount, turnSeconds, timeUp } = this.room.lobby;
-    this.handlers.onOptions({ boardSize, boardShape, aiCount, turnSeconds, timeUp, ...change });
+    this.handlers.onOptions({ ...pickOptions(this.room.lobby), ...change });
   }
 
   private async copyLink() {

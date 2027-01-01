@@ -3,8 +3,9 @@ import type { BufferGeometry, Mesh, MeshStandardMaterial, Sprite } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { chooseMove } from '../game/ai';
 import { allPositions, createBoard, getCells, getCriticalMass } from '../game/board';
-import { createGame, playMove } from '../game/engine';
+import { createGame, playAction, playMove } from '../game/engine';
 import { parseBoard } from '../game/notation';
+import { chooseAction } from '../game/partyAI';
 import { BOARD_SHAPES } from '../game/shapes';
 import type { BoardShape } from '../game/shapes';
 import { seededRandom } from '../game/testing';
@@ -14,6 +15,7 @@ import { Animator } from './animator';
 import { BallLayer } from './ballLayer';
 import { BoardCamera } from './boardCamera';
 import { BOARD_WORLD_SIZE, BoardLayout } from './boardLayout';
+import { PartyLayer } from './partyLayer';
 
 const FRAME = 1 / 60;
 
@@ -350,6 +352,70 @@ describe('BallLayer', () => {
       expect(drawn(layer, state.board)).toEqual(getCells(state.board));
     }
     expect(waveCount).toBeGreaterThan(0);
+  });
+
+  it.each(['square', 'corner'] as const)('does so in full %s Party games too', async (shape) => {
+    const layer = new BallLayer();
+    const items = new PartyLayer();
+    const seen = { powerUps: new Set<string>(), destroyed: 0, crates: 0 };
+    for (let seed = 1; seed <= 8; seed++) {
+      const random = seededRandom(seed);
+      let state = createGame(3, 3, 5, [], shape, seed);
+      layer.show(state.board);
+      items.show(state.board, state.party);
+      while (state.phase === 'playing') {
+        const { move, effect, state: after } = playAction(state, chooseAction(state, random)!)!;
+        if (move) await runUntilDone(layer, layer.animateMove(move, () => {}));
+        if (effect) {
+          seen.powerUps.add(effect.action.use);
+          await runUntilDone(layer, layer.animatePowerUp(effect, () => {}));
+        }
+        const waves = (move ?? effect)?.waves ?? [];
+        seen.destroyed += waves.flatMap((wave) => wave.destroyed ?? []).length;
+        state = after;
+        expect(drawn(layer, state.board)).toEqual(getCells(state.board));
+
+        items.change(state.party!);
+        const { crates, shields } = state.party!;
+        seen.crates += crates.length;
+        expect(items.counts).toEqual({ crates: crates.length, shields: shields.length });
+      }
+      // Nothing is left behind once all effects have finished.
+      for (let i = 0; i < 120; i++) {
+        layer.update(FRAME);
+        items.update(FRAME);
+        await Promise.resolve();
+      }
+      const ballCount = getCells(state.board).reduce((sum, { count }) => sum + count, 0);
+      expect(layer.group.children).toHaveLength(ballCount);
+      const { crates, shields } = items.counts;
+      expect(items.group.children).toHaveLength(crates + shields);
+    }
+    expect(seen.powerUps.size).toBeGreaterThanOrEqual(4);
+    expect(seen.crates).toBeGreaterThan(0);
+  });
+
+  it('blows up balls on a shield, and leaves the cell alone', async () => {
+    const game = createGame(2, 0, 3, [], 'square', 1);
+    const state: GameState = {
+      ...game,
+      board: parseBoard('a1 b1 ..', '.. .. ..', '.. .. b1'),
+      moves: [0, 1].map((playerId) => ({ x: 0, y: 0, playerId })),
+      party: { ...game.party!, shields: [{ x: 1, y: 0, playerId: 1 }] },
+    };
+    const layer = new BallLayer();
+    layer.show(state.board);
+    const result = playMove(state, { x: 0, y: 0 })!;
+    expect(result.waves[0].destroyed).toEqual([{ x: 1, y: 0 }]);
+    await runUntilDone(layer, layer.animateMove(result, () => {}));
+    expect(layer.getCell({ x: 1, y: 0 })).toEqual({ owner: 1, count: 1 });
+    // The pieces of the ball, which are soon gone.
+    expect(layer.group.children.length).toBeGreaterThan(3);
+    for (let i = 0; i < 60; i++) {
+      layer.update(FRAME);
+      await Promise.resolve();
+    }
+    expect(layer.group.children).toHaveLength(3);
   });
 
   it('moves the exploding balls to the neighbouring cells', async () => {
