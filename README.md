@@ -16,7 +16,7 @@ A sleek 3D Chain Reaction board game built with Three.js and Vite.
 - ⏱️ **Turn Timer** - 15 to 90 seconds a turn or no limit, with a choice of what happens when time runs out
 - ⏸️ **Pausing** - Take a break, on one device or online
 - 😂 **Messages and Emotes** - Cheer or tease the others, and watch the AI players answer back
-- 🌑 **AMOLED Mode** - Pure black background for OLED displays
+- 🎨 **Themes** - Four dark and four light ones, including pure black for OLED displays. Switch at any time, even during a game
 - ♿ **Accessibility** - Tap-to-confirm mode for users who need extra confirmation
 - ↶ **Undo** - Take back moves if you play accidentally
 - 🔊 **Sound Effects** - Optional audio feedback
@@ -115,7 +115,6 @@ This project is configured for GitHub Pages deployment via GitHub Actions. Push 
 
 ### Up next
 
-- [ ] A set of light and dark themes that can be switched at any time, even during a game
 - [ ] Main menu with a simulated game playing behind it, blurred and in the distance
 - [ ] Endless chain reactions that keep going behind the result when a winning board can never settle
 

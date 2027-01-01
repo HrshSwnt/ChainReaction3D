@@ -19,7 +19,6 @@ export interface BoardView {
   animateMove(result: MoveResult, onWave: (wave: Wave) => void): Promise<void>;
   setHoverCell(position: Position | null): void;
   setSelectedCell(position: Position | null): void;
-  setAmoledMode(enabled: boolean): void;
 }
 
 export interface HudStatus {
@@ -89,11 +88,10 @@ export class GameController {
     this.applySettings(settings);
   }
 
-  /** Applies display and sound preferences straight away. */
+  /** Applies sound and input preferences straight away. */
   applySettings(settings: GameSettings) {
     this.settings = settings;
     this.audio.setEnabled(settings.soundEnabled);
-    this.view.setAmoledMode(settings.amoledMode);
   }
 
   /** Starts a game shared on this device. */

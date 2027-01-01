@@ -1,7 +1,7 @@
 import { AI_COUNTS, BOARD_SIZES, PLAYER_COUNTS } from '../app/settings';
 import type { GameSettings } from '../app/settings';
 import { MAX_NAME_LENGTH } from '../game/names';
-import { PLAYER_COLORS } from '../theme';
+import { playerColor } from '../theme';
 import { ChoiceGroup, formatBoardSize } from './choiceGroup';
 import { createElement, query } from './dom';
 import { TimerSetting } from './timerSetting';
@@ -11,12 +11,13 @@ interface SetupPanelHandlers {
   onStart(settings: GameSettings): void;
   onPlayOnline(settings: GameSettings): void;
   onHelp(): void;
+  onOpenThemes(): void;
   /** Called on every change, so preferences can be previewed immediately. */
   onChange(settings: GameSettings): void;
 }
 
 type NumberSetting = 'boardSize' | 'playerCount' | 'aiCount';
-type ToggleSetting = 'amoledMode' | 'tapToConfirm' | 'soundEnabled';
+type ToggleSetting = 'tapToConfirm' | 'soundEnabled';
 
 /** The pre-game menu. */
 export class SetupPanel {
@@ -30,6 +31,13 @@ export class SetupPanel {
   );
   private readonly playerCount = this.createChoice('Total Players', 'playerCount', PLAYER_COUNTS);
   private readonly aiCount = this.createChoice('AI Players', 'aiCount', AI_COUNTS);
+  private readonly themeSetting = createElement(`
+    <div class="toggle theme-setting">
+      <span>Theme</span>
+      <button type="button"></button>
+    </div>
+  `);
+  private readonly themeButton = query(this.themeSetting, 'button');
   private readonly nameRows: { row: HTMLElement; suffix: HTMLElement }[];
 
   constructor(
@@ -73,7 +81,7 @@ export class SetupPanel {
     timer.update(initial);
     query(this.element, '.toggles').append(
       timer.element,
-      this.createToggle('AMOLED Black Mode', 'amoledMode'),
+      this.themeSetting,
       this.createToggle('Tap to Confirm', 'tapToConfirm', 'Accessibility'),
       this.createToggle('Sound Effects', 'soundEnabled'),
     );
@@ -84,7 +92,13 @@ export class SetupPanel {
       this.handlers.onPlayOnline(this.copySettings()),
     );
     query(this.element, '.help-btn').addEventListener('click', handlers.onHelp);
+    this.themeButton.addEventListener('click', handlers.onOpenThemes);
     this.render();
+  }
+
+  setThemeName(name: string) {
+    this.themeButton.textContent = `🎨 ${name}`;
+    this.themeButton.ariaLabel = `Theme: ${name}`;
   }
 
   private createChoice(
@@ -112,7 +126,7 @@ export class SetupPanel {
         <span class="name-suffix">(AI)</span>
       </label>
     `);
-    row.style.setProperty('--player-color', PLAYER_COLORS[seat].hex);
+    row.style.setProperty('--player-color', playerColor(seat));
     const input = query<HTMLInputElement>(row, 'input');
     input.value = generated;
     input.placeholder = generated;

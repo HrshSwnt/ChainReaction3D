@@ -1,3 +1,4 @@
+import type { BufferGeometry, Mesh, MeshStandardMaterial } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { chooseMove } from '../game/ai';
 import { allPositions, createBoard } from '../game/board';
@@ -5,6 +6,7 @@ import { createGame, playMove } from '../game/engine';
 import { parseBoard } from '../game/notation';
 import { seededRandom } from '../game/testing';
 import type { Board, GameState } from '../game/types';
+import { THEMES } from '../theme';
 import { Animator } from './animator';
 import { BallLayer } from './ballLayer';
 import { BoardLayout } from './boardLayout';
@@ -115,5 +117,33 @@ describe('BallLayer', () => {
     layer.show(createBoard(7));
     await done;
     expect(layer.group.children).toHaveLength(0);
+  });
+});
+
+describe('changing the theme', () => {
+  it('recolours the balls during a move without disturbing it', async () => {
+    const board = parseBoard('a1 b1 ..', '.. .. ..', '.. .. ..');
+    const state: GameState = {
+      ...createGame(2, 0, 3),
+      board,
+      moves: [0, 1].map((playerId) => ({ x: 0, y: 0, playerId })),
+    };
+    const result = playMove(state, { x: 0, y: 0 })!;
+    const layer = new BallLayer();
+    layer.show(board);
+    const done = runUntilDone(
+      layer,
+      layer.animateMove(result, () => layer.setTheme(THEMES.paper)),
+    );
+    await done;
+    expect(drawn(layer, result.state.board)).toEqual(
+      result.state.board.cells.flat().map(({ owner, count }) => ({ owner, count })),
+    );
+    layer.update(FRAME);
+    const colors = layer.group.children.map((ball) => {
+      const { material } = ball as Mesh<BufferGeometry, MeshStandardMaterial>;
+      return `#${material.color.getHexString()}`;
+    });
+    expect(new Set(colors)).toEqual(new Set([THEMES.paper.players[0]]));
   });
 });

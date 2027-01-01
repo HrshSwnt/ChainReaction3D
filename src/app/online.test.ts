@@ -54,7 +54,6 @@ class Device {
         animateMove: () => new Promise((resolve) => setTimeout(resolve, this.animationMs)),
         setHoverCell: noop,
         setSelectedCell: noop,
-        setAmoledMode: noop,
       },
       {
         showSetup: () => (this.screen = 'setup'),

@@ -2,7 +2,7 @@ import type { HudStatus } from '../app/controller';
 import type { Emote } from '../game/emotes';
 import { getCurrentPlayer, getMover } from '../game/engine';
 import type { GameState, Player } from '../game/types';
-import { PLAYER_COLORS } from '../theme';
+import { playerColor } from '../theme';
 import { Countdown } from './countdown';
 import { createElement, query } from './dom';
 import { PlayerList, playerSuffix, setPlayerLabel } from './playerList';
@@ -12,6 +12,7 @@ const HURRY_MS = 10_000;
 
 interface HudHandlers {
   onOpenEmotes(): void;
+  onOpenThemes(): void;
   onPause(): void;
   onUndo(): void;
   /** Ends a game on this device, or leaves an online room. */
@@ -70,6 +71,7 @@ export class Hud {
             <button type="button" class="hud-btn quit-btn"></button>
           </div>
         </div>
+        <button type="button" class="hud-btn theme-open-btn" title="Theme" aria-label="Theme">🎨</button>
       </div>
     `);
     this.currentPlayer = query(this.element, '.current-player');
@@ -83,6 +85,7 @@ export class Hud {
     this.emoteButton = query<HTMLButtonElement>(this.element, '.emote-open-btn');
     this.emoteButton.addEventListener('click', handlers.onOpenEmotes);
 
+    query(this.element, '.theme-open-btn').addEventListener('click', handlers.onOpenThemes);
     this.pauseButton.addEventListener('click', handlers.onPause);
     this.undoButton.addEventListener('click', handlers.onUndo);
     this.quitButton = query<HTMLButtonElement>(this.element, '.quit-btn');
@@ -92,7 +95,7 @@ export class Hud {
   update(state: GameState, status: HudStatus) {
     const { waiting, canUndo, online, away, turnEndsAt, pause, canPause, pausesLeft } = status;
     const mover = getMover(state);
-    this.currentPlayer.style.setProperty('--player-color', PLAYER_COLORS[mover.id].hex);
+    this.currentPlayer.style.setProperty('--player-color', playerColor(mover.id));
     setPlayerLabel(this.currentName, mover.name, playerSuffix(mover, status));
     this.showNote(state);
     // Someone who has gone is played by the AI, so their time does not matter.
@@ -125,7 +128,7 @@ export class Hud {
 
     this.note.hidden = about === null;
     if (!about) return;
-    this.note.style.setProperty('--player-color', PLAYER_COLORS[about.id].hex);
+    this.note.style.setProperty('--player-color', playerColor(about.id));
     const name = document.createElement('span');
     name.className = 'player-name';
     name.textContent = about.name;

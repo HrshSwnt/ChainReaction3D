@@ -5,7 +5,7 @@ import { MAX_NAME_LENGTH } from '../game/names';
 import type { RoomErrorReason } from '../net/connection';
 import type { RoomOptions } from '../net/protocol';
 import { createRoomLink, parseRoomCode } from '../net/roomCode';
-import { PLAYER_COLORS } from '../theme';
+import { playerColor } from '../theme';
 import { ChoiceGroup, formatBoardSize } from './choiceGroup';
 import { createElement, query } from './dom';
 import { PlayerDialog } from './playerDialog';
@@ -56,13 +56,17 @@ export class OnlinePanel {
   constructor(
     private readonly handlers: OnlinePanelHandlers,
     onHelp: () => void,
+    onOpenThemes: () => void,
   ) {
     this.element = createElement(`
       <div class="menu-panel">
         <div class="menu-content">
           <div class="menu-header">
             <h1>Play Online</h1>
-            <button type="button" class="link-btn help-btn">Help</button>
+            <div>
+              <button type="button" class="link-btn help-btn">Help</button>
+              <button type="button" class="link-btn theme-link">Theme</button>
+            </div>
           </div>
           <div class="online-entry">
             <label class="setting-group field">
@@ -135,6 +139,7 @@ export class OnlinePanel {
     this.element.append(this.playerDialog.element);
 
     this.helpButton.addEventListener('click', onHelp);
+    query(this.element, '.theme-link').addEventListener('click', onOpenThemes);
     query(this.element, '.join-form').addEventListener('submit', (event) => {
       event.preventDefault();
       this.join();
@@ -270,7 +275,7 @@ function createPlayerRow(name: string, seat: number, note: string): HTMLElement 
     </div>
   `);
   query(row, '.name-suffix').hidden = !note;
-  row.style.setProperty('--player-color', PLAYER_COLORS[seat].hex);
+  row.style.setProperty('--player-color', playerColor(seat));
   query(row, '.player-name').textContent = name;
   query(row, '.name-suffix').textContent = note && `(${note})`;
   return row;

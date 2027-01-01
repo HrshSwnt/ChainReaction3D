@@ -22,7 +22,6 @@ function setup(random = () => 0.999) {
     }),
     setHoverCell: vi.fn<BoardView['setHoverCell']>(),
     setSelectedCell: vi.fn<BoardView['setSelectedCell']>(),
-    setAmoledMode: vi.fn<BoardView['setAmoledMode']>(),
   };
   const ui = {
     showSetup: vi.fn<GameUI['showSetup']>(),

@@ -10,7 +10,11 @@ import { attachBoardInput } from './input/boardInput';
 import { PeerTransport } from './net/peerTransport';
 import { parseRoomCode } from './net/roomCode';
 import { Renderer } from './render/renderer';
+import { DEFAULT_THEME, THEMES, isThemeId } from './theme';
+import type { ThemeId } from './theme';
 import { DomUI } from './ui/domUI';
+
+const THEME_KEY = 'chain-reaction-theme';
 
 const settings = { ...DEFAULT_SETTINGS, playerNames: generateNames(MAX_PLAYERS) };
 
@@ -23,6 +27,10 @@ const renderer = new Renderer(canvasContainer);
 const ui = new DomUI(app, settings, {
   onStart: (chosen) => controller.startGame(chosen),
   onSettingsChange: (changed) => controller.applySettings(changed),
+  onTheme: (id) => {
+    setTheme(id);
+    saveTheme(id);
+  },
   onEmote: (emote) => controller.sendEmote(emote),
   onMute: (muted) => controller.setOthersMuted(muted),
   onPause: () => controller.setPaused(true),
@@ -61,6 +69,7 @@ const ui = new DomUI(app, settings, {
     onBack: () => ui.showSetup(),
   },
 });
+setTheme(loadTheme());
 const audio = new AudioManager();
 const controller = new GameController(renderer, ui, audio, settings);
 const tutorial = new Tutorial(renderer, ui, audio);
@@ -73,6 +82,29 @@ attachBoardInput(canvasContainer, {
 });
 
 document.addEventListener('visibilitychange', () => controller.setHidden(document.hidden));
+
+function setTheme(id: ThemeId) {
+  renderer.setTheme(THEMES[id]);
+  ui.setTheme(id);
+}
+
+/** Browsers can be set to refuse storage. Then the theme lasts until the page is closed. */
+function saveTheme(id: ThemeId) {
+  try {
+    localStorage.setItem(THEME_KEY, id);
+  } catch {
+    // Nothing to do.
+  }
+}
+
+function loadTheme(): ThemeId {
+  try {
+    const saved = localStorage.getItem(THEME_KEY);
+    return isThemeId(saved) ? saved : DEFAULT_THEME;
+  } catch {
+    return DEFAULT_THEME;
+  }
+}
 
 /** Keeps the code in the address, so that reloading the page can return to the game. */
 function rememberRoom(code: string) {

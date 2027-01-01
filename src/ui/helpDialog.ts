@@ -24,9 +24,8 @@ const OPTIONS: readonly Explanation[] = [
     ],
   },
   {
-    name: 'AMOLED Black Mode',
-    text: 'A pure black background, which saves power on OLED screens.',
-    isLocal: true,
+    name: 'Theme',
+    text: 'Colours for the board and menus. To switch during a game, tap 🎨. AMOLED is pure black, which saves power on OLED screens.',
   },
   {
     name: 'Tap to Confirm',

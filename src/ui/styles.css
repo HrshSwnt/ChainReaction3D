@@ -1,22 +1,4 @@
-:root {
-  --bg-primary: #0a0a0f;
-  --bg-secondary: #12121a;
-  --bg-tertiary: #1a1a25;
-  --text-primary: #e0e0e8;
-  --text-secondary: #8888aa;
-  --accent: #00e5ff;
-  --border: #2a2a3a;
-  --success: #00ff85;
-  --danger: #ff4757;
-}
-
-:root.amoled {
-  --bg-primary: #000000;
-  --bg-secondary: #0a0a0a;
-  --bg-tertiary: #111111;
-  --border: #222222;
-}
-
+/* The colours come from theme.ts. */
 * {
   margin: 0;
   padding: 0;
@@ -89,7 +71,7 @@ html, body {
 .menu-content h1 {
   font-size: 2rem;
   margin-bottom: 8px;
-  background: linear-gradient(135deg, var(--accent), #ff00ff);
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
@@ -173,12 +155,12 @@ html, body {
 
 .button-group button:hover:not(:disabled, .active) {
   border-color: var(--accent);
-  background: rgba(0, 229, 255, 0.1);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
 .button-group button.active {
   background: var(--accent);
-  color: var(--bg-primary);
+  color: var(--on-accent);
   border-color: var(--accent);
 }
 
@@ -211,8 +193,6 @@ html, body {
   border: 1px solid var(--border);
   border-radius: 8px;
   color: var(--text-primary);
-  /* Makes the browser's own list and arrow dark too. */
-  color-scheme: dark;
   font: inherit;
   font-size: 0.9rem;
   letter-spacing: 0;
@@ -266,7 +246,7 @@ html, body {
 
 .toggle input:checked::before {
   transform: translateX(24px);
-  background: var(--bg-primary);
+  background: var(--on-accent);
 }
 
 button:focus-visible,
@@ -279,8 +259,8 @@ button:focus-visible,
 .primary-btn {
   padding: 16px 32px;
   border: none;
-  background: linear-gradient(135deg, var(--accent), #00b8d4);
-  color: var(--bg-primary);
+  background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 82%, black));
+  color: var(--on-accent);
   font-size: 1.1rem;
   font-weight: 600;
   border-radius: 8px;
@@ -290,7 +270,7 @@ button:focus-visible,
 
 .primary-btn:hover:not(:disabled) {
   transform: translateY(-2px);
-  box-shadow: 0 8px 20px rgba(0, 229, 255, 0.3);
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--accent) 30%, transparent);
 }
 
 .primary-btn:disabled,
@@ -314,7 +294,7 @@ button:focus-visible,
 }
 
 .secondary-btn:hover:not(:disabled) {
-  background: rgba(0, 229, 255, 0.1);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
 .text-btn {
@@ -344,6 +324,97 @@ button:focus-visible,
 
 .link-btn:hover {
   text-decoration: underline;
+}
+
+.theme-setting {
+  cursor: default;
+}
+
+.theme-setting button {
+  min-height: 24px;
+  padding: 2px 10px;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text-primary);
+  font: inherit;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.theme-setting button:hover {
+  border-color: var(--accent);
+}
+
+.theme-picker {
+  width: min(100% - 24px, 360px);
+  margin: auto;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  color: var(--text-primary);
+}
+
+/* Light, to show the effect on the board behind. */
+.theme-picker::backdrop {
+  background: rgba(0, 0, 0, 0.3);
+}
+
+.theme-content {
+  padding: 12px 20px 20px;
+}
+
+.theme-content .menu-header {
+  margin-bottom: 8px;
+}
+
+.theme-list {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.theme-list + .setting-label {
+  margin-top: 14px;
+}
+
+/* Phones on their side */
+@media (max-height: 450px) and (min-width: 500px) {
+  .theme-picker {
+    width: min(100% - 24px, 600px);
+  }
+
+  .theme-list {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+.theme-btn {
+  padding: 10px 12px;
+  border: 1px solid;
+  border-radius: 10px;
+  font-size: 0.95rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.theme-btn[aria-pressed='true'] {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.theme-dots {
+  display: flex;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.theme-dots span {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
 }
 
 .menu-header {
@@ -737,6 +808,14 @@ button:focus-visible,
   transition: all 0.2s;
 }
 
+.theme-open-btn {
+  position: fixed;
+  right: 12px;
+  bottom: 12px;
+  padding: 7px 10px;
+  pointer-events: auto;
+}
+
 .hud-btn svg {
   height: 0.75em;
   fill: currentColor;
@@ -749,7 +828,7 @@ button:focus-visible,
 
 .hud-btn:hover:not(:disabled) {
   border-color: var(--accent);
-  background: rgba(0, 229, 255, 0.1);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
 /* On wide screens the players sit in a column beside the board. */
@@ -885,7 +964,7 @@ button:focus-visible,
   visibility: hidden;
 }
 
-.over-result .hud-btn:not(.emote-open-btn) {
+.over-result .hud-btn:not(.emote-open-btn, .theme-open-btn) {
   display: none;
 }
 
@@ -962,7 +1041,7 @@ button:focus-visible,
   align-items: center;
   justify-content: center;
   z-index: 200;
-  background: rgba(0, 0, 0, 0.8);
+  background: color-mix(in srgb, var(--bg-primary) 75%, transparent);
   backdrop-filter: blur(8px);
 }
 
@@ -980,7 +1059,7 @@ button:focus-visible,
   overflow-wrap: anywhere;
   font-size: 2rem;
   margin-bottom: 24px;
-  background: linear-gradient(135deg, var(--accent), #ff00ff);
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   background-clip: text;
@@ -1039,8 +1118,9 @@ button:focus-visible,
     flex-direction: row;
   }
 
+  /* Below the board is the theme button. */
   #game-canvas {
-    padding: 156px 12px 24px;
+    padding: 156px 12px 56px;
   }
 
   .in-tutorial #game-canvas {

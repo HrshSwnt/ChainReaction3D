@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { allPositions, getCriticalMass } from '../game/board';
 import type { Board, MoveResult, Position, Wave } from '../game/types';
-import { PLAYER_COLORS } from '../theme';
+import { DEFAULT_THEME, THEMES } from '../theme';
+import type { Theme } from '../theme';
 import { Animator } from './animator';
 import { BoardLayout } from './boardLayout';
 
@@ -42,11 +43,22 @@ export class BallLayer {
 
   private readonly ballGeometry = new THREE.SphereGeometry(1, 32, 24);
   private readonly ringGeometry = new THREE.RingGeometry(0.8, 1, 48).rotateX(-Math.PI / 2);
-  private readonly materials = PLAYER_COLORS.map(({ hex }) => ({
-    resting: createBallMaterial(hex, 0.04),
-    critical: createBallMaterial(hex, 0.5),
-    flying: createBallMaterial(hex, 1),
+  private theme: Theme = THEMES[DEFAULT_THEME];
+  private readonly materials = this.theme.players.map((color) => ({
+    resting: createBallMaterial(color, 0.04),
+    critical: createBallMaterial(color, 0.5),
+    flying: createBallMaterial(color, 1),
   }));
+
+  setTheme(theme: Theme) {
+    this.theme = theme;
+    this.materials.forEach((materials, playerId) => {
+      for (const material of Object.values(materials)) {
+        material.color.set(theme.players[playerId]);
+        material.emissive.set(theme.players[playerId]);
+      }
+    });
+  }
 
   /** Shows a board immediately, cancelling any move in progress. */
   show(board: Board) {
@@ -148,10 +160,11 @@ export class BallLayer {
 
   private flash(cell: CellBalls, playerId: number, duration: number) {
     const material = new THREE.MeshBasicMaterial({
-      color: PLAYER_COLORS[playerId].hex,
+      color: this.theme.players[playerId],
       transparent: true,
       depthWrite: false,
-      blending: THREE.AdditiveBlending,
+      // Adding light to a light board would not show.
+      blending: this.theme.isLight ? THREE.NormalBlending : THREE.AdditiveBlending,
     });
     const ring = new THREE.Mesh(this.ringGeometry, material);
     ring.position.set(cell.center.x, 0.02, cell.center.z);
@@ -199,10 +212,10 @@ export class BallLayer {
   }
 }
 
-function createBallMaterial(hex: string, emissiveIntensity: number): THREE.MeshStandardMaterial {
+function createBallMaterial(color: string, emissiveIntensity: number): THREE.MeshStandardMaterial {
   return new THREE.MeshStandardMaterial({
-    color: hex,
-    emissive: hex,
+    color,
+    emissive: color,
     emissiveIntensity,
     metalness: 0.1,
     roughness: 0.35,

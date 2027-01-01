@@ -4,7 +4,7 @@ import type { Emote } from '../game/emotes';
 import { isAlive } from '../game/engine';
 import { nameSuffix } from '../game/names';
 import type { GameState, Player } from '../game/types';
-import { PLAYER_COLORS } from '../theme';
+import { playerColor } from '../theme';
 import { createElement, query } from './dom';
 import { emoteKind } from './emotePicker';
 
@@ -55,7 +55,7 @@ export class PlayerList {
           <span class="emote-spot" role="status"></span>
         </div>
       `);
-      element.style.setProperty('--player-color', PLAYER_COLORS[id].hex);
+      element.style.setProperty('--player-color', playerColor(id));
       return {
         element,
         label: query(element, '.player-label'),

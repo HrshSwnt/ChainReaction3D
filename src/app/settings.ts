@@ -6,7 +6,6 @@ export interface GameSettings {
   aiCount: number;
   /** One per seat, including seats beyond `playerCount` that are not in use. */
   playerNames: string[];
-  amoledMode: boolean;
   tapToConfirm: boolean;
   /** One of `TURN_LENGTHS`. */
   turnSeconds: number;
@@ -26,7 +25,6 @@ export const DEFAULT_SETTINGS: Readonly<GameSettings> = {
   playerCount: 3,
   aiCount: 0,
   playerNames: [],
-  amoledMode: false,
   tapToConfirm: false,
   turnSeconds: 30,
   timeUp: 'ai',

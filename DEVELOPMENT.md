@@ -5,7 +5,7 @@
 ```
 src/
 ├── main.ts               # Creates the parts below and connects them
-├── theme.ts              # Player colours
+├── theme.ts              # Themes: colours for the page, board and players
 ├── game/                 # Rules. Pure functions, no DOM or Three.js
 │   ├── types.ts
 │   ├── board.ts          # Grid queries, critical mass, legal cells
@@ -53,6 +53,8 @@ src/
 │   ├── hud.ts
 │   ├── playerList.ts     # Players in the HUD, and their speech bubbles
 │   ├── playerDialog.ts   # What a host can do with another player
+│   ├── themePicker.ts    # Choosing a theme
+│   ├── pageTheme.ts      # Passes a theme's colours to the style sheet
 │   ├── toast.ts          # Short messages that go away by themselves
 │   ├── emotePicker.ts    # Choosing something to say
 │   ├── pausePanel.ts     # Covers the board during a pause
@@ -168,8 +170,13 @@ so its final position may show cells above their limit. During play, no cell at 
 
 ## Customizing
 
-### Player Colors
-Edit `src/theme.ts`. Colors are matched to players by position in the list.
+### Themes
+Add to `THEMES` in `src/theme.ts`, and it shows up in the list. Player colors are matched to
+players by position. Keep each position's hue, because people playing together online may have
+different themes. The tests check that text is readable and that players can be told apart.
+
+The style sheet only uses the variables set in `src/ui/pageTheme.ts`, never colors of its own.
+Light themes have no bloom, because the board itself would glow.
 
 ### Random Names
 Add to the list in `src/game/names.ts`. Players can type anything, so always insert names
@@ -224,7 +231,7 @@ They do not cover layout, appearance or real WebRTC connections, so check these 
 - [ ] Two devices on different networks can play an online game
 - [ ] The setup menu fits without scrolling on desktop and upright phones, with 6 players
 - [ ] The HUD does not cover the board, in wide, square and tall windows
-- [ ] AMOLED mode
+- [ ] Every theme, on the board and in the menus
 - [ ] Sound effects
 - [ ] Touch input
 

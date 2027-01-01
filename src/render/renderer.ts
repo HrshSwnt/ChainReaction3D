@@ -5,15 +5,18 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import type { BoardView } from '../app/controller';
 import type { Board, MoveResult, Position, Wave } from '../game/types';
+import { DEFAULT_THEME, THEMES } from '../theme';
+import type { Theme } from '../theme';
 import { BallLayer } from './ballLayer';
 import { BOARD_WORLD_SIZE, BoardLayout } from './boardLayout';
 
 /** Longest step fed to animations, so they resume smoothly after a hidden tab. */
 const MAX_FRAME_SECONDS = 0.25;
 
-const THEMES = {
-  standard: { background: 0x0a0a0f, grid: 0x4a4a66 },
-  amoled: { background: 0x000000, grid: 0x55555f },
+/** Dark boards are lit softly because the balls glow. Without glow they need more light. */
+const LIGHT = {
+  dark: { key: 1.7, ambient: 0.35 },
+  light: { key: 2.6, ambient: 2 },
 };
 
 /** Draws the board with Three.js, seen from directly above. */
@@ -30,6 +33,9 @@ export class Renderer implements BoardView {
     new THREE.BufferGeometry(),
     new THREE.LineBasicMaterial(),
   );
+  private readonly bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.14, 0.1, 0.2);
+  private readonly keyLight = new THREE.DirectionalLight();
+  private readonly ambientLight = new THREE.AmbientLight();
   private readonly hoverRing = createRing(0.35);
   private readonly selectedRing = createRing(0.9);
   private layout = new BoardLayout(1);
@@ -48,22 +54,21 @@ export class Renderer implements BoardView {
     const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
     this.composer = new EffectComposer(this.renderer, target);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.14, 0.1, 0.2));
+    this.composer.addPass(this.bloom);
     // Converts to sRGB; without it colours come out far too dark. Tone mapping is left
     // off because it would crush the dark background and shift the player colours.
     this.composer.addPass(new OutputPass());
 
-    const keyLight = new THREE.DirectionalLight(0xffffff, 1.7);
-    keyLight.position.set(-4, 10, -5);
+    this.keyLight.position.set(-4, 10, -5);
     this.scene.add(
-      new THREE.AmbientLight(0xffffff, 0.35),
-      keyLight,
+      this.ambientLight,
+      this.keyLight,
       this.grid,
       this.balls.group,
       this.hoverRing,
       this.selectedRing,
     );
-    this.setAmoledMode(false);
+    this.setTheme(THEMES[DEFAULT_THEME]);
 
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden || !this.running) return;
@@ -111,10 +116,18 @@ export class Renderer implements BoardView {
     this.placeRing(this.selectedRing, position);
   }
 
-  setAmoledMode(enabled: boolean) {
-    const theme = enabled ? THEMES.amoled : THEMES.standard;
+  /** Recolours everything in place, so this does not disturb a move in progress. */
+  setTheme(theme: Theme) {
     this.scene.background = new THREE.Color(theme.background);
     this.grid.material.color.set(theme.grid);
+    this.hoverRing.material.color.set(theme.text);
+    this.selectedRing.material.color.set(theme.text);
+    this.balls.setTheme(theme);
+    // On a light board, the board itself would glow and wash everything out.
+    this.bloom.enabled = !theme.isLight;
+    const { key, ambient } = theme.isLight ? LIGHT.light : LIGHT.dark;
+    this.keyLight.intensity = key;
+    this.ambientLight.intensity = ambient;
   }
 
   /** Finds the cell under a point given in viewport coordinates. */
@@ -178,10 +191,10 @@ export class Renderer implements BoardView {
 }
 
 /** A flat ring sized for a 1x1 cell. */
-function createRing(opacity: number): THREE.Mesh {
+function createRing(opacity: number) {
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(0.42, 0.46, 48).rotateX(-Math.PI / 2),
-    new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity }),
+    new THREE.MeshBasicMaterial({ transparent: true, opacity }),
   );
   ring.visible = false;
   return ring;

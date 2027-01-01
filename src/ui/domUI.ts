@@ -5,6 +5,8 @@ import type { LessonView, TutorialUI } from '../app/tutorial';
 import type { Emote } from '../game/emotes';
 import type { GameState } from '../game/types';
 import type { RoomErrorReason } from '../net/connection';
+import { THEMES } from '../theme';
+import type { ThemeId } from '../theme';
 import { createElement } from './dom';
 import { EmotePicker } from './emotePicker';
 import { GameOverPanel } from './gameOverPanel';
@@ -12,8 +14,10 @@ import { HelpDialog } from './helpDialog';
 import { Hud } from './hud';
 import { OnlinePanel } from './onlinePanel';
 import type { OnlinePanelHandlers } from './onlinePanel';
+import { applyPageTheme } from './pageTheme';
 import { PausePanel } from './pausePanel';
 import { SetupPanel } from './setupPanel';
+import { ThemePicker } from './themePicker';
 import { Toast } from './toast';
 import { TutorialPanel } from './tutorialPanel';
 import type { TutorialPanelHandlers } from './tutorialPanel';
@@ -21,6 +25,7 @@ import type { TutorialPanelHandlers } from './tutorialPanel';
 interface UIHandlers {
   onStart(settings: GameSettings): void;
   onSettingsChange(settings: GameSettings): void;
+  onTheme(id: ThemeId): void;
   onEmote(emote: Emote): void;
   onMute(muted: boolean): void;
   onPause(): void;
@@ -45,6 +50,7 @@ export class DomUI implements GameUI, OnlineUI, TutorialUI {
   private readonly tutorial: TutorialPanel;
   private readonly help: HelpDialog;
   private readonly emotes: EmotePicker;
+  private readonly themes: ThemePicker;
   private readonly toast = new Toast();
   private readonly reconnecting = createElement(
     '<div class="connection-notice" role="status"><p>Connection lost. Reconnecting…</p></div>',
@@ -56,18 +62,22 @@ export class DomUI implements GameUI, OnlineUI, TutorialUI {
     handlers: UIHandlers,
   ) {
     this.help = new HelpDialog(handlers.onLearn);
-    this.online = new OnlinePanel(handlers.online, () => this.help.open({ inRoom: true }));
+    this.themes = new ThemePicker(handlers.onTheme);
+    const onOpenThemes = () => this.themes.open();
+    this.online = new OnlinePanel(
+      handlers.online,
+      () => this.help.open({ inRoom: true }),
+      onOpenThemes,
+    );
     this.setup = new SetupPanel(settings, {
       onStart: handlers.onStart,
       onHelp: () => this.help.open({ inRoom: false }),
+      onOpenThemes,
       onPlayOnline: ({ playerNames }) => this.openOnline(playerNames[0]),
-      onChange: (changed) => {
-        applyPageTheme(changed);
-        handlers.onSettingsChange(changed);
-      },
+      onChange: handlers.onSettingsChange,
     });
     this.emotes = new EmotePicker(handlers);
-    this.hud = new Hud({ ...handlers, onOpenEmotes: () => this.emotes.open() });
+    this.hud = new Hud({ ...handlers, onOpenThemes, onOpenEmotes: () => this.emotes.open() });
     this.pause = new PausePanel(handlers.onResume);
     this.gameOver = new GameOverPanel(handlers.onContinue);
     this.tutorial = new TutorialPanel(handlers.tutorial);
@@ -81,9 +91,9 @@ export class DomUI implements GameUI, OnlineUI, TutorialUI {
       this.tutorial.element,
       this.help.element,
       this.emotes.element,
+      this.themes.element,
       this.toast.element,
     );
-    applyPageTheme(settings);
     this.setReconnecting(false);
     this.showSetup();
   }
@@ -135,6 +145,12 @@ export class DomUI implements GameUI, OnlineUI, TutorialUI {
     this.reconnecting.hidden = !reconnecting;
   }
 
+  setTheme(id: ThemeId) {
+    applyPageTheme(THEMES[id]);
+    this.setup.setThemeName(THEMES[id].name);
+    this.themes.setSelected(id);
+  }
+
   showNotice(text: string) {
     this.toast.show(text);
   }
@@ -162,8 +178,4 @@ export class DomUI implements GameUI, OnlineUI, TutorialUI {
     // The board leaves room for the tutorial instead of the HUD.
     this.container.classList.toggle('in-tutorial', tutorial);
   }
-}
-
-function applyPageTheme({ amoledMode }: GameSettings) {
-  document.documentElement.classList.toggle('amoled', amoledMode);
 }
