@@ -21,7 +21,9 @@ import type {
   Player,
   Position,
   PowerUp,
+  ZoneChoice,
 } from './types';
+import { isWalledOff, takeFrozenBalls } from './zones';
 
 export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 6;
@@ -29,7 +31,7 @@ export const MAX_PLAYERS = 6;
 /**
  * Humans take the first seats and AI players the last ones. Seats without an
  * entry in `names` are called "Player 1", "Player 2" and so on. With a `partySeed`, which
- * decides all its luck, it is a Party game.
+ * decides all its luck, it is a Party game. `zones` only matters in those.
  */
 export function createGame(
   playerCount: number,
@@ -38,6 +40,7 @@ export function createGame(
   names: readonly string[] = [],
   boardShape: BoardShape = 'square',
   partySeed: number | null = null,
+  zones: ZoneChoice = 'none',
 ): GameState {
   if (playerCount < MIN_PLAYERS || playerCount > MAX_PLAYERS) {
     throw new RangeError(`Player count must be ${MIN_PLAYERS}-${MAX_PLAYERS}, got ${playerCount}`);
@@ -61,7 +64,7 @@ export function createGame(
     moves: [],
     actions: [],
     winnerId: null,
-    party: partySeed === null ? null : createParty(partySeed, playerCount),
+    party: partySeed === null ? null : createParty(partySeed, playerCount, zones),
   };
 }
 
@@ -98,7 +101,11 @@ export function playMove(state: GameState, { x, y }: Position): MoveResult | nul
 
   const move = { x, y, playerId: state.currentPlayerId };
   const board = cloneBoard(state.board);
-  const waves = placeAndReact(board, move, move.playerId, { shields: state.party?.shields });
+  const waves = placeAndReact(board, move, move.playerId, {
+    shields: state.party?.shields,
+    isWall: (cell) => isWalledOff(state.party, cell),
+  });
+  takeFrozenBalls(board, state.board, state.party, move.playerId);
   const party = state.party && cloneParty(state.party);
   if (party) {
     if (waves.length > 0) rewardReaction(party, state);
@@ -113,24 +120,57 @@ export function playMove(state: GameState, { x, y }: Position): MoveResult | nul
     party,
   });
 
-  return { move, waves, state: next.phase === 'playing' ? passToNextPlayer(next) : next };
+  return { move, waves, state: next.phase === 'playing' ? endTurn(next) : next };
 }
 
 function endIfWon(state: GameState): GameState {
   const alive = state.players.filter((player) => isAlive(state, player.id));
-  return alive.length === 1 ? { ...state, phase: 'gameover', winnerId: alive[0].id } : state;
+  if (alive.length !== 1) return state;
+  // The winner gets the whole board.
+  const party = state.party && { ...state.party, zone: null };
+  return { ...state, party, phase: 'gameover', winnerId: alive[0].id };
 }
 
-/** Changes `state.party`, so that has to be a copy already. */
-function passToNextPlayer(state: GameState): GameState {
-  const nextId = nextAlivePlayer(state);
-  if (state.party) passTurn(state.party, state.board, state.currentPlayerId, nextId);
-  return { ...state, currentPlayerId: nextId, moverId: nextId };
+/**
+ * Passes the turn to the next player who can do something with it. In a Party game, a zone can
+ * leave people without a move, and can clear the board of someone's last balls. `missed` is
+ * the current player, if they had no move either.
+ * Changes `state.party` and `state.board`, so those have to be copies already.
+ */
+function endTurn(state: GameState, missed: number[] = []): GameState {
+  const { board, party } = state;
+  if (party) party.missed = missed;
+  for (;;) {
+    const fromId = state.currentPlayerId;
+    const nextId = nextAlivePlayer(state);
+    state = { ...state, currentPlayerId: nextId, moverId: nextId };
+    if (!party) return state;
+
+    passTurn(party, board, fromId, nextId);
+    state = endIfWon(state);
+    if (state.phase === 'gameover') return state;
+    if (!isAlive(state, nextId)) continue;
+    if (canMove(state)) return state;
+    drainBar(party, nextId);
+    party.missed.push(nextId);
+  }
 }
 
-/** Whether it is something to do before placing a ball, which leaves the turn going. */
+function canMove(state: GameState): boolean {
+  return allPositions(state.board).some((position) => isLegalMove(state, position));
+}
+
+/**
+ * Whether it is something to do before placing a ball. The turn goes on after it, unless it
+ * leaves the player without a move.
+ */
 export function isPartyAction(action: Action): action is PartyAction {
   return typeof action === 'object' && !('x' in action);
+}
+
+/** Whether an action that led to `after` leaves the same player's turn going. */
+export function isTurnGoingOn(action: Action, after: GameState): boolean {
+  return isPartyAction(action) && ('pick' in action || after.party!.hasUsedPowerUp);
 }
 
 /** Plays any kind of action without mutating `state`. Returns null if it is not allowed. */
@@ -151,7 +191,8 @@ export function playAction(state: GameState, action: Action): ActionResult | nul
   }
   const party = state.party && cloneParty(state.party);
   if (party) drainBar(party, state.currentPlayerId);
-  return { move: null, state: passToNextPlayer({ ...state, actions, party }) };
+  const board = cloneBoard(state.board);
+  return { move: null, state: endTurn({ ...state, board, actions, party }) };
 }
 
 function playPartyAction(state: GameState, action: PartyAction): ActionResult | null {
@@ -166,7 +207,10 @@ function playPartyAction(state: GameState, action: PartyAction): ActionResult | 
   const { board, party, effect } = applyPowerUp(state, action);
   if (effect.waves.length > 0) party.quietTurns[state.currentPlayerId] = 0;
   settleBoard(party, board);
-  return { move: null, effect, state: endIfWon({ ...state, board, party, actions }) };
+  const next = endIfWon({ ...state, board, party, actions });
+  if (next.phase === 'gameover' || canMove(next)) return { move: null, effect, state: next };
+  drainBar(party, state.currentPlayerId);
+  return { move: null, effect, state: endTurn(next, [state.currentPlayerId]) };
 }
 
 /** Whether the current player has a power-up and can still use one this turn. */
@@ -210,6 +254,7 @@ export function undo(state: GameState): GameState {
   const index = lastHumanActionIndex(state);
   if (index < 0) return state;
 
+  const { party, players } = state;
   const start: GameState = {
     ...state,
     board: clearBoard(state.board),
@@ -219,7 +264,7 @@ export function undo(state: GameState): GameState {
     moves: [],
     actions: [],
     winnerId: null,
-    party: state.party && createParty(state.party.seed, state.players.length),
+    party: party && createParty(party.seed, players.length, party.zones),
   };
   return state.actions
     .slice(0, index)

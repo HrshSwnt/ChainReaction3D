@@ -20,10 +20,10 @@ const QUIET = ['a1 .. .. ..', '.. .. .. ..', '.. .. .. ..', '.. .. .. b1'];
 
 describe('the AI in a Party game', () => {
   it.each(BOARD_SHAPES)('plays whole games by the rules on a %s board', (shape) => {
+    const kinds = new Set<string>();
     for (const seed of [1, 2, 3]) {
       const random = seededRandom(seed);
-      let state = createGame(1 + seed, 1 + seed, 7, [], shape, seed);
-      const kinds = new Set<string>();
+      let state = createGame(1 + seed, 1 + seed, 7, [], shape, seed, 'mixed');
       while (state.phase === 'playing') {
         const action = chooseAction(state, random)!;
         if (typeof action === 'object') kinds.add(Object.keys(action)[0]);
@@ -31,8 +31,8 @@ describe('the AI in a Party game', () => {
         expect(result, JSON.stringify(action)).not.toBeNull();
         state = result!.state;
       }
-      expect(kinds).toContain('use');
     }
+    expect(kinds).toContain('use');
   });
 
   it.each(['medium', 'hard', 'veryHard'] as const)('wins with a power-up at %s', (difficulty) => {

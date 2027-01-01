@@ -5,7 +5,7 @@ import { TurnClock } from '../app/turnClock';
 import { chooseMove } from '../game/ai';
 import { EMOTE_COOLDOWN_MS } from '../game/emotes';
 import type { Emote } from '../game/emotes';
-import { MAX_PLAYERS, MIN_PLAYERS, getMover, isPartyAction, playAction } from '../game/engine';
+import { MAX_PLAYERS, MIN_PLAYERS, getMover, isTurnGoingOn, playAction } from '../game/engine';
 import { MAX_NAME_LENGTH, generateNames } from '../game/names';
 import { chooseTimeUpAction } from '../game/timeUp';
 import type { TimeUpRule } from '../game/timeUp';
@@ -365,7 +365,7 @@ export class HostRoom {
     const action = toWire(played, boardSize);
     const index = actions.length;
     actions.push(action);
-    if (!isPartyAction(played)) game.clock.stop();
+    if (!isTurnGoingOn(played, after)) game.clock.stop();
     for (const guest of this.guests) {
       // Their device still shows it as their turn, so it needs the whole game again.
       if (guest === game.overruled) this.sendGame(guest, game);

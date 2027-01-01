@@ -11,6 +11,7 @@ const game = {
   you: 1,
   mode: 'classic' as const,
   hidePowerUps: false,
+  zones: 'mixed' as const,
   boardSize: 5,
   boardShape: 'l' as const,
   aiCount: 1,
@@ -57,6 +58,7 @@ describe('messages from a host', () => {
     { mode: 'party', seed: 2 ** 32 },
     { mode: 'party', seed: 0.5 },
     { hidePowerUps: 'yes' },
+    { zones: 'walls' },
     { sync: -1 },
     { names: ['A'] },
     { names: ['A', 'B', 'a name that is far too long'] },
@@ -117,7 +119,7 @@ describe('messages from a host', () => {
 
   it('accepts a lobby only if every AI player has a name', () => {
     const lobby = {
-      ...{ mode: 'party', hidePowerUps: true },
+      ...{ mode: 'party', hidePowerUps: true, zones: 'clear' },
       ...{ boardSize: 5, boardShape: 'ring', aiCount: 1, difficulty: 'easy', turnSeconds: 0, timeUp: 'ai' },
       ...{ inGame: false, coHost: null },
       ...{ players: ['Hana'], you: 0, aiNames: ['Joe'] },
@@ -132,6 +134,7 @@ describe('messages from a host', () => {
     expect(parse({ players: [] })).toBeNull();
     expect(parse({ mode: undefined })).toBeNull();
     expect(parse({ hidePowerUps: undefined })).toBeNull();
+    expect(parse({ zones: true })).toBeNull();
   });
 
   it('accepts only known emotes', () => {
@@ -186,7 +189,8 @@ describe('actions', () => {
     const party = { ...game, mode: 'party' as const, seed: 7, actions: [10, 0, 20, 10] };
     expect(parseHostMessage({ type: 'game', game: party })).toEqual({ type: 'game', game: party });
     expect(restoreGame(party)).toEqual(restoreGame(party));
-    expect(restoreGame(party)!.party!.seed).toBe(7);
+    expect(restoreGame(party)!.party).toMatchObject({ seed: 7, zones: 'mixed' });
+    expect(restoreGame({ ...party, zones: 'none' })!.party!.zones).toBe('none');
     expect(restoreGame({ ...party, actions: ['scatter'] })).toBeNull();
     expect(restoreGame({ ...game, actions: ['scatter'] })).toBeNull();
   });

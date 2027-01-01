@@ -13,7 +13,8 @@ src/
 │   ├── reaction.ts       # Chain reactions, resolved in waves
 │   ├── engine.ts         # Turns, elimination, winning, undo
 │   ├── party.ts          # Party mode: power bars and crates
-│   ├── powerUps.ts       # Party mode: what each power-up does
+│   ├── powerUps.ts       # Party mode: what each power-up does, and where a ball can go
+│   ├── zones.ts          # Party mode: where and when a zone is closed, and what it does to balls
 │   ├── partyAI.ts        # What the AI does with its turn, including power-ups
 │   ├── random.ts         # Repeatable luck
 │   ├── ai.ts             # The best move for right now, and what boards are worth
@@ -53,6 +54,7 @@ src/
 │   ├── boardGrid.ts      # The cubes or plain grid, and the marker for a hovered or selected one
 │   ├── ballLayer.ts      # Ball meshes, and animations of moves and power-ups
 │   ├── partyLayer.ts     # Crates and shields
+│   ├── zoneLayer.ts      # The zone, in the style of its kind
 │   ├── halo.ts           # The glow of balls on light themes
 │   ├── boardLayout.ts    # Cell and world coordinates
 │   └── animator.ts       # Timed animations driven by the render loop
@@ -60,7 +62,7 @@ src/
 │   ├── domUI.ts          # Which panel is visible
 │   ├── setupPanel.ts
 │   ├── onlinePanel.ts    # Online menu and room
-│   ├── modeSetting.ts    # Classic or Party
+│   ├── modeSetting.ts    # Classic or Party, with what can be set for Party
 │   ├── boardSetting.ts   # Board size and shape choices
 │   ├── aiSetting.ts      # Number of AI players and their difficulty
 │   ├── choiceGroup.ts    # Row of buttons with one selected
@@ -225,6 +227,25 @@ with `BoardView.setTargets`. Using one neither restarts the turn timer nor uses 
 effect is shown. `PartyLayer.change` compares the crates and shields on screen with the new ones
 and animates the difference. The HUD decides what to keep secret, in `getTrayOwner`.
 
+`PartyState.zone` is the zone that is closed or announced, with its kind and the rounds it closes and
+opens in. It never changes in between, so "is it closed?" depends only on the round. Zones come
+between crates: they are announced when crates unlock, and gone when the next ones land.
+`getZoneAreas` lists every rectangle with 25% to 40% of a board's cells. `canPlaceNow` is the one place
+that decides where a ball can go.
+
+- `clear` and `freeze` zones are walls (`isWalledOff`): reactions lose every ball that reaches one, and
+  power-ups cannot be aimed inside. Critical masses stay as they are
+- A `clear` zone empties its cells as the round starts, in `startRound`. `MAX_CLEARS` limits how often:
+  without a limit, simulated 7×7 games went from about 40 rounds to over 300
+- After every move and power-up, `takeFrozenBalls` hands over the frozen balls of anyone who just lost
+  their last ball outside. People who had nothing outside when it froze stay in the game
+- `endTurn` passes over anyone without a move, or whom a zone just knocked out, and lists the first
+  kind in `PartyState.missed`. This is not an action of its own, because it follows from the others
+- `BallLayer.settle` then shows what a zone changed, by comparing the balls on screen with the board
+
+In games between medium AI players, mixed zones make a 7×7 game about 4 rounds longer with two players
+and 8 with four. On 5×5 with two players, whoever goes first wins about 62% of games instead of 58%.
+
 To add a power-up, add it to `POWER_UPS` and `PowerUpUse` in `src/game/types.ts`. The compiler then
 points out what is missing: its rules, its texts, how the AI aims it and how it is sent online.
 Increase `PROTOCOL_VERSION` as well. The tests ask for a lesson about it too.
@@ -274,7 +295,8 @@ The levels are in `SKILLS` in `src/game/difficulty.ts`:
 
 `searchMove()` in `src/game/search.ts` also tries out the replies, and assumes that everyone else
 is out to get it. It has its own compact copy of the rules, which is far faster than the engine.
-`search.test.ts` compares the two, so a change to how balls or shields work has to be made in both.
+`search.test.ts` compares the two, so a change to how balls, shields or zones work has to be made in
+both.
 It knows nothing about the luck in Party mode, or about power-ups that could still be used.
 
 `difficulty.test.ts` has the levels play each other. Each should win most games against the one

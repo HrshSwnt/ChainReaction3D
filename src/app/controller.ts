@@ -8,7 +8,7 @@ import {
   getLegalMoves,
   getMover,
   isLegalMove,
-  isPartyAction,
+  isTurnGoingOn,
   playAction,
   undo,
 } from '../game/engine';
@@ -44,8 +44,11 @@ export interface BoardView {
     after: GameState,
     onWave: (wave: Wave) => void,
   ): Promise<void>;
-  /** Brings crates and shields up to date, with effects for whatever changed. */
-  updateParty(party: PartyState): void;
+  /**
+   * Brings crates, shields and the zone up to date, with effects for whatever changed. Resolves
+   * once the balls that this changed can be played on.
+   */
+  updateParty(after: GameState): Promise<void>;
   /**
    * After a win, lets the reaction carry on for show from the board already on screen,
    * forever if it never settles. Showing a board ends it.
@@ -149,9 +152,17 @@ export class GameController {
   /** Starts a game shared on this device. */
   startGame(settings: GameSettings) {
     this.applySettings(settings);
-    const { playerCount, aiCount, boardSize, boardShape, playerNames } = settings;
+    const { playerCount, aiCount, boardSize, boardShape, playerNames, zones } = settings;
     const seed = settings.mode === 'party' ? Math.floor(this.random() * 2 ** 32) : null;
-    const state = createGame(playerCount, aiCount, boardSize, playerNames, boardShape, seed);
+    const state = createGame(
+      playerCount,
+      aiCount,
+      boardSize,
+      playerNames,
+      boardShape,
+      seed,
+      zones,
+    );
     const { turnSeconds, timeUp, hidePowerUps, difficulty } = settings;
     this.play(state, createLocalSession(turnSeconds, timeUp, hidePowerUps, difficulty));
   }
@@ -312,7 +323,8 @@ export class GameController {
   private findTargets(state: GameState): Position[] {
     if (!this.canAct(state)) return [];
     if (this.aiming) return getTargets(state, this.aiming);
-    return state.party!.grounded.includes(state.currentPlayerId) ? getLegalMoves(state) : [];
+    const isGrounded = state.party!.grounded.includes(state.currentPlayerId);
+    return isGrounded ? getLegalMoves(state) : [];
   }
 
   private setAiming(powerUp: PowerUp | null) {
@@ -420,7 +432,7 @@ export class GameController {
       const result = playAction(state, action);
       if (!result) throw new Error(`Illegal action by player ${state.moverId}`);
 
-      isSameTurn = isPartyAction(action);
+      isSameTurn = isTurnGoingOn(action, result.state);
       if (!isSameTurn) this.clock.stop();
       session.actionPlayed(action, state, result.state);
       const reaction = reactTo(action, state, result.state, this.random);
@@ -436,8 +448,9 @@ export class GameController {
         if (signal.aborted) return;
       }
       if (result.state.party) {
-        this.view.updateParty(result.state.party);
         if (countGained(state, result) > 0) this.audio.playCollect();
+        await this.view.updateParty(result.state);
+        if (signal.aborted) return;
       }
       this.state = state = result.state;
       // The last word is always allowed.

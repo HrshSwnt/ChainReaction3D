@@ -10,11 +10,19 @@ import { BOARD_SHAPES } from '../game/shapes';
 import type { BoardShape } from '../game/shapes';
 import { TIME_UP_RULES } from '../game/timeUp';
 import type { TimeUpRule } from '../game/timeUp';
-import { POWER_UPS } from '../game/types';
-import type { Action, GameState, PartyAction, Position, PowerUp, PowerUpUse } from '../game/types';
+import { POWER_UPS, ZONE_CHOICES } from '../game/types';
+import type {
+  Action,
+  GameState,
+  PartyAction,
+  Position,
+  PowerUp,
+  PowerUpUse,
+  ZoneChoice,
+} from '../game/types';
 
 /** Increase when a change would stop older pages from playing with newer ones. */
-export const PROTOCOL_VERSION = 11;
+export const PROTOCOL_VERSION = 13;
 
 /** An online game resumes by itself after this long, so nobody can hold it up forever. */
 export const MAX_PAUSE_MS = 120_000;
@@ -40,6 +48,7 @@ export type WireAction =
 export interface RoomOptions {
   mode: GameMode;
   hidePowerUps: boolean;
+  zones: ZoneChoice;
   boardSize: number;
   boardShape: BoardShape;
   aiCount: number;
@@ -162,6 +171,7 @@ function partyActionFromWire(
 export function pickOptions({
   mode,
   hidePowerUps,
+  zones,
   boardSize,
   boardShape,
   aiCount,
@@ -169,8 +179,9 @@ export function pickOptions({
   turnSeconds,
   timeUp,
 }: RoomOptions): RoomOptions {
+  const party = { hidePowerUps, zones };
   const board = { boardSize, boardShape };
-  return { mode, hidePowerUps, ...board, aiCount, difficulty, turnSeconds, timeUp };
+  return { mode, ...party, ...board, aiCount, difficulty, turnSeconds, timeUp };
 }
 
 /** Trims a name to what the game allows, or returns `fallback` if nothing is left. */
@@ -185,12 +196,13 @@ export function restoreGame({
   boardSize,
   boardShape,
   seed,
+  zones,
   actions,
 }: Pick<
   GameSnapshot,
-  'names' | 'aiCount' | 'boardSize' | 'boardShape' | 'seed' | 'actions'
+  'names' | 'aiCount' | 'boardSize' | 'boardShape' | 'seed' | 'zones' | 'actions'
 >): GameState | null {
-  let state = createGame(names.length, aiCount, boardSize, names, boardShape, seed);
+  let state = createGame(names.length, aiCount, boardSize, names, boardShape, seed, zones);
   for (const action of actions) {
     const result = playAction(state, fromWire(action, boardSize));
     if (!result) return null;
@@ -284,14 +296,16 @@ function parseAction(data: Record<string, unknown>) {
 }
 
 function parseOptions(data: Record<string, unknown>): RoomOptions | null {
-  const { mode, hidePowerUps, boardSize, boardShape, aiCount, difficulty, turnSeconds, timeUp } =
-    data;
-  if (!isOneOf(GAME_MODES, mode) || typeof hidePowerUps !== 'boolean') return null;
+  const { mode, hidePowerUps, zones, boardSize, boardShape } = data;
+  const { aiCount, difficulty, turnSeconds, timeUp } = data;
+  if (!isOneOf(GAME_MODES, mode)) return null;
+  if (typeof hidePowerUps !== 'boolean' || !isOneOf(ZONE_CHOICES, zones)) return null;
   if (!isOneOf(BOARD_SIZES, boardSize) || !isOneOf(BOARD_SHAPES, boardShape)) return null;
   if (!isCount(aiCount) || !isOneOf(DIFFICULTIES, difficulty)) return null;
   if (!isOneOf(TURN_LENGTHS, turnSeconds) || !isOneOf(TIME_UP_RULES, timeUp)) return null;
+  const party = { hidePowerUps, zones };
   const board = { boardSize, boardShape };
-  return { mode, hidePowerUps, ...board, aiCount, difficulty, turnSeconds, timeUp };
+  return { mode, ...party, ...board, aiCount, difficulty, turnSeconds, timeUp };
 }
 
 function parseLobby(data: unknown): Lobby | null {

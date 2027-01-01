@@ -472,7 +472,7 @@ describe('Party mode', () => {
     expect(ui.showPowerUp).toHaveBeenCalledExactlyOnceWith(0, 'steal');
     expect(audio.playPowerUp).toHaveBeenCalledOnce();
     expect(audio.playCollect).not.toHaveBeenCalled();
-    expect(view.updateParty).toHaveBeenLastCalledWith(hud()[0].party);
+    expect(view.updateParty).toHaveBeenLastCalledWith(hud()[0]);
     expect(hud()[0].currentPlayerId).toBe(0);
     controller.tapCell({ x: 2, y: 0 });
     await settle();
@@ -589,6 +589,25 @@ describe('Party mode', () => {
       { x: 0, y: 0 },
       { x: 1, y: 0 },
     ]);
+  });
+
+  it('ignores taps in a closed zone', () => {
+    const zone = { kind: 'closed' as const, x: 0, y: 0, width: 2, height: 2, closesAt: 0, opensAt: 3 };
+    const { controller, view, hud } = playParty([], { zone });
+    controller.tapCell({ x: 0, y: 0 });
+    controller.hoverCell({ x: 0, y: 1 });
+    expect(hud()[0].moves).toHaveLength(2);
+    expect(view.animateMove).not.toHaveBeenCalled();
+    expect(view.setHoverCell).toHaveBeenLastCalledWith(null);
+    expect(view.setTargets).toHaveBeenLastCalledWith([]);
+  });
+
+  it('has the zones that were chosen', () => {
+    const { start, hud } = setup();
+    start({ playerCount: 2, mode: 'party' });
+    expect(hud()[0].party!.zones).toBe('mixed');
+    start({ playerCount: 2, mode: 'party', zones: 'none' });
+    expect(hud()[0].party!.zones).toBe('none');
   });
 
   it('takes power-ups back one at a time', async () => {

@@ -1,8 +1,9 @@
 import type { Difficulty } from '../game/difficulty';
 import type { BoardShape } from '../game/shapes';
 import type { TimeUpRule } from '../game/timeUp';
+import type { ZoneChoice } from '../game/types';
 
-/** Classic has no luck. Party adds power-ups and crates. */
+/** Classic has no luck. Party adds power-ups, crates and zones. */
 export const GAME_MODES = ['classic', 'party'] as const;
 export type GameMode = (typeof GAME_MODES)[number];
 
@@ -10,6 +11,8 @@ export interface GameSettings {
   mode: GameMode;
   /** In Party games, whether others only see how many power-ups someone has saved. */
   hidePowerUps: boolean;
+  /** In Party games, what happens to a part of the board from time to time. */
+  zones: ZoneChoice;
   boardSize: number;
   boardShape: BoardShape;
   playerCount: number;
@@ -35,6 +38,7 @@ export const TURN_LENGTHS = [0, 15, 30, 60, 90];
 export const DEFAULT_SETTINGS: Readonly<GameSettings> = {
   mode: 'classic',
   hidePowerUps: false,
+  zones: 'mixed',
   boardSize: 7,
   boardShape: 'square',
   playerCount: 3,

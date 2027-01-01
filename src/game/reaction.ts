@@ -1,11 +1,19 @@
-import { allPositions, cloneBoard, getCell, getCells, getCriticalMass, getNeighbors } from './board';
+import { allPositions, cloneBoard, getCell, getCriticalMass, getNeighbors } from './board';
 import type { Board, Explosion, Position, Shield, Wave } from './types';
+import { getOwnersOutside } from './zones';
 
-interface PlacementOptions {
+interface Obstacles {
+  shields?: readonly Shield[];
+  /** Cells that swallow every ball, without anything happening to what is in them. */
+  isWall?: (position: Position) => boolean;
+}
+
+interface PlacementOptions extends Obstacles {
   /** How many balls to add. */
   count?: number;
-  shields?: readonly Shield[];
 }
+
+const isNever = () => false;
 
 /**
  * Adds a ball for `playerId` and plays out the chain reaction, mutating `board`.
@@ -14,25 +22,32 @@ interface PlacementOptions {
  * The reaction advances in waves. In each wave every cell at critical mass
  * bursts simultaneously, sending exactly one ball to each neighbour and
  * converting those neighbours to the player. Balls are never created or lost,
- * except that an opponent's shield destroys every ball that reaches it.
+ * except that walls and an opponent's shield destroy every ball that reaches them.
  *
  * It ends when every cell is back below critical mass, or as soon as the player
- * owns the whole board: a won board can hold too many balls to ever settle.
+ * has won: a won board can hold too many balls to ever settle.
  */
 export function placeAndReact(
   board: Board,
   position: Position,
   playerId: number,
-  { count = 1, shields = [] }: PlacementOptions = {},
+  { count = 1, ...obstacles }: PlacementOptions = {},
 ): Wave[] {
+  const { isWall = isNever } = obstacles;
+  // Losing every ball outside the walls knocks a player out. Those who had none are safe.
+  const outside = getOwnersOutside(board, isWall);
+  const isBeaten = (cell: Position) => {
+    const { owner } = getCell(board, cell)!;
+    return owner === null || owner === playerId || (isWall(cell) && outside.has(owner));
+  };
   const cell = getCell(board, position)!;
   cell.owner = playerId;
   cell.count += count;
 
   const waves: Wave[] = [];
-  for (const wave of react(board, [position], playerId, shields)) {
+  for (const wave of react(board, [position], playerId, obstacles)) {
     waves.push(wave);
-    if (ownsEveryBall(board, playerId)) break;
+    if (allPositions(board).every(isBeaten)) break;
   }
   return waves;
 }
@@ -50,11 +65,11 @@ function* react(
   board: Board,
   positions: Position[],
   playerId: number,
-  shields: readonly Shield[] = [],
+  obstacles: Obstacles = {},
 ): Generator<Wave, void> {
   let unstable = positions.filter((p) => isUnstable(board, p));
   while (unstable.length > 0) {
-    const { wave, touched } = explode(board, unstable, playerId, shields);
+    const { wave, touched } = explode(board, unstable, playerId, obstacles);
     yield wave;
     unstable = touched.filter((p) => isUnstable(board, p));
   }
@@ -64,7 +79,7 @@ function explode(
   board: Board,
   positions: Position[],
   playerId: number,
-  shields: readonly Shield[],
+  { shields = [], isWall = isNever }: Obstacles,
 ): { wave: Wave; touched: Position[] } {
   const explosions: Explosion[] = positions.map((from) => ({
     from,
@@ -87,7 +102,7 @@ function explode(
   }
 
   for (const target of explosions.flatMap((explosion) => explosion.to)) {
-    if (isShielded(target)) {
+    if (isWall(target) || isShielded(target)) {
       destroyed.push(target);
       continue;
     }
@@ -105,8 +120,4 @@ function explode(
 
 function isUnstable(board: Board, position: Position): boolean {
   return getCell(board, position)!.count >= getCriticalMass(board, position);
-}
-
-function ownsEveryBall(board: Board, playerId: number): boolean {
-  return getCells(board).every((cell) => cell.owner === null || cell.owner === playerId);
 }

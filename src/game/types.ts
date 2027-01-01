@@ -73,6 +73,30 @@ export interface Shield extends Position {
   playerId: number;
 }
 
+/**
+ * What a zone does while it is closed:
+ * - closed: nobody can place a ball inside, but reactions pass through
+ * - clear: everything inside vanishes, and a wall that swallows balls takes its place
+ * - freeze: balls inside cannot be touched, and it swallows balls as well
+ */
+export const ZONE_KINDS = ['closed', 'clear', 'freeze'] as const;
+export type ZoneKind = (typeof ZONE_KINDS)[number];
+
+/** The zones in a game: a random kind each time, always the same kind, or none. */
+export const ZONE_CHOICES = ['mixed', ...ZONE_KINDS, 'none'] as const;
+export type ZoneChoice = (typeof ZONE_CHOICES)[number];
+
+/** A rectangle of the board where nobody can place a ball for some rounds. */
+export interface Zone extends Position {
+  kind: ZoneKind;
+  width: number;
+  height: number;
+  /** The round it closes in. Until then it is only announced. */
+  closesAt: number;
+  /** The round it is gone in. */
+  opensAt: number;
+}
+
 /** What Party mode adds to a game. Lists with one entry per player are in order of id. */
 export interface PartyState {
   /** Where all the luck in the game comes from. */
@@ -92,8 +116,15 @@ export interface PartyState {
   shields: Shield[];
   /** Players who can only add to their own cells on their next turn. */
   grounded: number[];
+  zones: ZoneChoice;
+  /** How many more zones may clear part of the board. */
+  clearsLeft: number;
+  /** The zone that is closed or about to be, if any. */
+  zone: Zone | null;
   /** How many turns in a row each player has gone without a reaction. */
   quietTurns: number[];
+  /** Who missed their turn just before this one, because they had no move. */
+  missed: number[];
 }
 
 export interface GameState {
@@ -124,7 +155,7 @@ export interface Wave {
   explosions: Explosion[];
   /** Whether any opponent cell changed hands. */
   captured: boolean;
-  /** Shielded cells that destroyed a ball, once for each. Only there if there were any. */
+  /** Shielded or walled cells that destroyed a ball, once for each. Only there if there were any. */
   destroyed?: Position[];
 }
 

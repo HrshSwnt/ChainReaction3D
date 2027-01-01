@@ -1,15 +1,25 @@
 import { allPositions, canPlace, cloneBoard, getCell, getCriticalMass, getNeighbors } from './board';
 import { canGround, cloneParty, draw, getEmptyCells, isShielded, spend } from './party';
 import { placeAndReact } from './reaction';
-import type { Board, GameState, PowerUp, PowerUpEffect, PowerUpUse, Position } from './types';
+import { isClosedOff, isWalledOff, takeFrozenBalls } from './zones';
+import type {
+  Board,
+  GameState,
+  PartyState,
+  PowerUp,
+  PowerUpEffect,
+  PowerUpUse,
+  Position,
+} from './types';
 
 /** How many balls Scatter drops. */
 const SCATTERED_BALLS = 3;
 
 /** Where the current player may place a ball. */
-export function canPlaceNow({ board, party, currentPlayerId }: GameState, position: Position) {
-  const isGrounded = party?.grounded.includes(currentPlayerId);
-  return isGrounded
+export function canPlaceNow(state: GameState, position: Position): boolean {
+  const { board, party, currentPlayerId } = state;
+  if (isClosedOff(party, position)) return false;
+  return party?.grounded.includes(currentPlayerId)
     ? getCell(board, position)?.owner === currentPlayerId
     : canPlace(board, position, currentPlayerId);
 }
@@ -17,26 +27,34 @@ export function canPlaceNow({ board, party, currentPlayerId }: GameState, positi
 /** Whether the current player's power-up can be aimed like this. Does not check they have it. */
 export function isValidUse(state: GameState, action: PowerUpUse): boolean {
   const { board, party, currentPlayerId } = state;
+  if ('at' in action && isWalledOff(party, action.at)) return false;
+  const isOwn = (p: Position) =>
+    getCell(board, p)?.owner === currentPlayerId && !isWalledOff(party, p);
   switch (action.use) {
     case 'double':
       return canPlaceNow(state, action.at);
     case 'fuse':
     case 'shield':
-      return getCell(board, action.at)?.owner === currentPlayerId;
+      return isOwn(action.at);
     case 'steal': {
       const owner = getCell(board, action.at)?.owner ?? null;
       return (
         owner !== null &&
         owner !== currentPlayerId &&
         !isShielded(party, action.at) &&
-        getNeighbors(board, action.at).some((p) => getCell(board, p)!.owner === currentPlayerId)
+        getNeighbors(board, action.at).some(isOwn)
       );
     }
     case 'grounded':
       return canGround(state, action.playerId);
     case 'scatter':
-      return getEmptyCells(board).length > 0;
+      return getLandingCells(board, party!).length > 0;
   }
+}
+
+/** Where Scatter can drop balls. */
+function getLandingCells(board: Board, party: PartyState): Position[] {
+  return getEmptyCells(board).filter((position) => !isWalledOff(party, position));
 }
 
 /** Aims a power-up by pointing at a cell. Null if that is not possible. */
@@ -61,7 +79,7 @@ export function isUseful(state: GameState, use: PowerUp): boolean {
 export function applyPowerUp(
   state: GameState,
   action: PowerUpUse,
-): { board: Board; party: NonNullable<GameState['party']>; effect: PowerUpEffect } {
+): { board: Board; party: PartyState; effect: PowerUpEffect } {
   const { currentPlayerId } = state;
   const board = cloneBoard(state.board);
   const party = cloneParty(state.party!);
@@ -75,7 +93,11 @@ export function applyPowerUp(
       const count =
         action.use === 'double' ? 1 : getCriticalMass(board, at) - getCell(board, at)!.count;
       effect.landed = Array.from({ length: count }, () => at);
-      effect.waves = placeAndReact(board, at, currentPlayerId, { count, shields: party.shields });
+      effect.waves = placeAndReact(board, at, currentPlayerId, {
+        count,
+        shields: party.shields,
+        isWall: (position) => isWalledOff(party, position),
+      });
       break;
     }
     case 'steal':
@@ -89,7 +111,7 @@ export function applyPowerUp(
       break;
     case 'scatter':
       for (let i = 0; i < SCATTERED_BALLS; i++) {
-        const empty = getEmptyCells(board);
+        const empty = getLandingCells(board, party);
         if (empty.length === 0) break;
         const position = draw(party, empty);
         Object.assign(getCell(board, position)!, { owner: currentPlayerId, count: 1 });
@@ -97,5 +119,6 @@ export function applyPowerUp(
       }
       break;
   }
+  takeFrozenBalls(board, state.board, party, currentPlayerId);
   return { board, party, effect };
 }

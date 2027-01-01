@@ -15,7 +15,7 @@ import { aimAt, getTargets, isUseful, isValidUse } from './powerUps';
 import { BOARD_SHAPES } from './shapes';
 import type { BoardShape } from './shapes';
 import { seededRandom } from './testing';
-import { POWER_UPS } from './types';
+import { POWER_UPS, ZONE_CHOICES } from './types';
 import type { Action, GameState, Move, PartyState, PowerUp, PowerUpUse } from './types';
 
 /** A Party game already past its first round, with player 0 to move. */
@@ -309,7 +309,7 @@ describe('a Party game', () => {
   function playRandomGame(shape: BoardShape, seed: number): Set<PowerUp> {
     const random = seededRandom(seed);
     const choose = <T>(options: readonly T[]) => options[Math.floor(random() * options.length)];
-    const start = createGame(2 + (seed % 3), 0, 7, [], shape, seed);
+    const start = createGame(2 + (seed % 3), 0, 7, [], shape, seed, ZONE_CHOICES[seed % 5]);
     const used = new Set<PowerUp>();
     let state = freeze(start);
 

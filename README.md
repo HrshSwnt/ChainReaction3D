@@ -7,7 +7,7 @@ A sleek 3D Chain Reaction board game built with Three.js and Vite.
 ## Features
 
 - 🎮 **3D Rendering** - Glowing balls that sit inside see-through cubes and leap from one to the next, using Three.js
-- 🎁 **Party Mode** - Earn power-ups, open crates and push your luck, on one device or online
+- 🎁 **Party Mode** - Earn power-ups, open crates, survive the zones and push your luck, on one device or online
 - 🎓 **Tutorial** - Learn the rules, and then Party mode, in short steps on a real board
 - ❓ **Help** - Explains what every option in the menu does
 - 🎨 **Multiple Board Sizes** - 5×5, 7×7, 9×9, and 11×11 grids
@@ -104,6 +104,14 @@ and then **Learn Party**.
 - **Crates** - these land on empty cells every 5 rounds. They unlock a round later, and give a
   random power-up to whoever owns the cell, or is first to take it
 - **Using them** - save up to two, and use one per turn before placing your ball
+- **Zones** - between crates, part of the board changes for 3 rounds. Its border pulses for a round
+  before that. Nobody can place a ball inside, and anyone with no move outside misses their turn
+
+| Zone | What it does |
+| --- | --- |
+| 🚧 Closed | Reactions still go through, and so does every power-up except Double |
+| 🧱 Clear | Everything inside vanishes, and the zone becomes a wall that swallows balls. Anyone with no ball outside is out. At most twice per game |
+| ❄️ Freeze | Balls inside turn grey and nothing can touch them. Take someone's last ball outside, and their frozen ones are yours |
 
 | Power-up | What it does |
 | --- | --- |
@@ -114,7 +122,8 @@ and then **Learn Party**.
 | ⛓️ Grounded | On their next turn, an opponent can only add to their own cells |
 | 🎲 Scatter | Three of your balls land on random empty cells |
 
-**Hide power-ups** means others only see how many you have saved.
+**Hide power-ups** means others only see how many you have saved. The menu beside it sets
+whether zones are mixed, always of one type, or left out.
 
 ## Playing Online
 
@@ -169,7 +178,7 @@ A more chaotic way to play, where luck matters and power-ups build up during the
 - [x] More crates on larger boards
 - [x] Party mode in online rooms
 - [x] A help entry for each power-up, and Party lessons in the tutorial
-- [ ] Limited placement zones with turn limits
+- [x] Zones that close, clear or freeze for a few rounds
 - [ ] Levels with different instant reaction counts
 
 ### Later

@@ -126,6 +126,43 @@ const PARTY: readonly Lesson[] = [
     party: { crates: [{ x: 2, y: 2, isLocked: false }] },
   },
   {
+    title: 'Reach into a closed zone',
+    steps: [
+      {
+        text: 'The striped zone is closed, so nobody can place a ball in it. Reactions still get in, though. Set off your marked cell.',
+        action: { x: 2, y: 2 },
+      },
+    ],
+    done: 'You captured a closed cell! Zones close for 3 rounds at a time. If you have no move outside, you miss your turn.',
+    board: ['b1 .. .. .. ..', '.. .. .. .. b2', '.. .. a3 b1 ..', '.. .. .. .. ..', '.. .. .. .. ..'],
+    party: { zone: { kind: 'closed', x: 3, y: 1, width: 2, height: 3, closesAt: 0, opensAt: 3 } },
+  },
+  {
+    title: 'Get out before a zone clears',
+    steps: [
+      {
+        text: 'The pulsing border is a warning: next round, everything inside vanishes. That is all you have, so get a ball out.',
+        action: { x: 3, y: 1 },
+      },
+      { text: 'Once Magenta has moved, the zone clears…', action: { x: 3, y: 3 } },
+    ],
+    done: 'With no ball outside, you would be out. For 3 rounds the zone is now a wall, which swallows balls that fly into it.',
+    board: ['.. a1 .. .. ..', 'a2 a1 .. .. ..', '.. .. .. .. ..', '.. .. .. b1 ..', '.. .. .. .. ..'],
+    party: { zone: { kind: 'clear', x: 0, y: 0, width: 2, height: 3, closesAt: 1, opensAt: 4 } },
+  },
+  {
+    title: 'Win frozen balls',
+    steps: [
+      {
+        text: 'Nobody can touch frozen balls. But Magenta has only one ball outside the zone. Set off your marked cell to take it.',
+        action: { x: 4, y: 3 },
+      },
+    ],
+    done: 'That knocked Magenta out, so the frozen balls became yours as well.',
+    board: ['.. .. .. .. ..', '.. b3 .. .. ..', 'b2 .. .. .. ..', '.. .. .. b1 a2', '.. .. .. .. ..'],
+    party: { zone: { kind: 'freeze', x: 0, y: 0, width: 2, height: 3, closesAt: 0, opensAt: 3 } },
+  },
+  {
     title: '✌️ Double',
     steps: [
       {

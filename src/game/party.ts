@@ -1,7 +1,17 @@
 import { allPositions, countBalls, getCell } from './board';
 import { nextRandom } from './random';
-import { POWER_UPS } from './types';
-import type { ActionResult, Board, GameState, PartyState, Position, PowerUp } from './types';
+import { POWER_UPS, ZONE_KINDS } from './types';
+import type {
+  ActionResult,
+  Board,
+  GameState,
+  PartyState,
+  Position,
+  PowerUp,
+  ZoneChoice,
+  ZoneKind,
+} from './types';
+import { CLOSED_ROUNDS, clearArea, getOwnersOutside, getZoneAreas, isInArea } from './zones';
 
 /** The bar is full at this many points, and choosing a power-up takes them away again. */
 export const BAR_SIZE = 6;
@@ -10,14 +20,19 @@ export const MAX_SAVED = 2;
 const EARLY_POINTS = 3;
 const LATE_POINTS = 1;
 
-/** Crates land whenever this many rounds have been played. */
+/**
+ * Crates land whenever this many rounds have been played. Zones come in between: they are
+ * announced when the crates unlock, and gone when the next ones land.
+ */
 export const CRATE_ROUNDS = 5;
 const CELLS_PER_CRATE = 60;
+/** Per game. Undoing more than this would have some games go on forever. */
+const MAX_CLEARS = 2;
 
 /** The bar starts to drain on this many turns in a row without a reaction, then ever faster. */
 const DRAIN_TURN = 3;
 
-export function createParty(seed: number, playerCount: number): PartyState {
+export function createParty(seed: number, playerCount: number, zones: ZoneChoice = 'none'): PartyState {
   const forEach = <T>(create: () => T) => Array.from({ length: playerCount }, create);
   return {
     seed,
@@ -30,7 +45,11 @@ export function createParty(seed: number, playerCount: number): PartyState {
     crates: [],
     shields: [],
     grounded: [],
+    zones,
+    clearsLeft: MAX_CLEARS,
+    zone: null,
     quietTurns: forEach(() => 0),
+    missed: [],
   };
 }
 
@@ -45,6 +64,7 @@ export function cloneParty(party: PartyState): PartyState {
     shields: [...party.shields],
     grounded: [...party.grounded],
     quietTurns: [...party.quietTurns],
+    missed: [...party.missed],
   };
 }
 
@@ -101,7 +121,7 @@ export function settleBoard(party: PartyState, board: Board) {
   });
 }
 
-/** Passes the turn from one player to the next. Changes `party`. */
+/** Passes the turn from one player to the next. Changes `party`, and `board` if a zone clears it. */
 export function passTurn(party: PartyState, board: Board, fromId: number, toId: number) {
   party.hasUsedPowerUp = false;
   party.grounded = party.grounded.filter((id) => id !== fromId);
@@ -114,7 +134,38 @@ function startRound(party: PartyState, board: Board) {
   for (const crate of party.crates) crate.isLocked = false;
   settleBoard(party, board);
 
-  if (party.round % CRATE_ROUNDS !== 0) return;
+  if (party.zone && party.round >= party.zone.opensAt) party.zone = null;
+  if (party.zone?.kind === 'clear' && party.round === party.zone.closesAt) clearZone(party, board);
+  if (party.round % CRATE_ROUNDS === 0) dropCrates(party, board);
+  else if (party.zones !== 'none' && party.round > 1 && party.round % CRATE_ROUNDS === 1) {
+    announceZone(party, board, party.zones);
+  }
+}
+
+function announceZone(party: PartyState, board: Board, choice: Exclude<ZoneChoice, 'none'>) {
+  const closesAt = party.round + 1;
+  let kind: ZoneKind = choice === 'mixed' ? draw(party, ZONE_KINDS) : choice;
+  if (kind === 'clear' && party.clearsLeft-- <= 0) {
+    party.clearsLeft = 0;
+    kind = draw(party, ZONE_KINDS.filter((other) => other !== 'clear'));
+  }
+  const area = draw(party, getZoneAreas(board));
+  party.zone = { ...area, kind, closesAt, opensAt: closesAt + CLOSED_ROUNDS };
+}
+
+function clearZone(party: PartyState, board: Board) {
+  const isInside = (position: Position) => isInArea(party.zone!, position);
+  // Without any balls outside, nobody would be left.
+  if (getOwnersOutside(board, isInside).size === 0) {
+    party.zone = null;
+    return;
+  }
+  clearArea(board, party.zone!);
+  party.crates = party.crates.filter((crate) => !isInside(crate));
+  settleBoard(party, board);
+}
+
+function dropCrates(party: PartyState, board: Board) {
   const count = Math.ceil(allPositions(board).length / CELLS_PER_CRATE);
   for (let i = 0; i < count; i++) {
     const free = getEmptyCells(board).filter(

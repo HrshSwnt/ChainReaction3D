@@ -1,13 +1,21 @@
 import type { HudStatus } from '../app/controller';
 import type { Emote } from '../game/emotes';
 import { getCurrentPlayer, getMover } from '../game/engine';
-import type { GameState, Player, PowerUp } from '../game/types';
+import type { GameState, Player, PowerUp, ZoneKind } from '../game/types';
+import { getRoundsClosed } from '../game/zones';
 import { playerColor } from '../theme';
 import { Countdown } from './countdown';
 import { createElement, query } from './dom';
 import { PlayerList, playerSuffix, setPlayerLabel } from './playerList';
 import { PowerTray } from './powerTray';
 import type { PowerTrayHandlers } from './powerTray';
+
+/** What is in square brackets is left out on small screens. */
+const ZONE_NOTES: Record<ZoneKind, { soon: string; now: string }> = {
+  closed: { soon: '🚧 Closes', now: '🚧 [Closed for ]' },
+  clear: { soon: '🧱 Clears', now: '🧱 [Wall for ]' },
+  freeze: { soon: '❄️ Freezes', now: '❄️ [Frozen for ]' },
+};
 
 /** When the countdown changes colour. */
 const HURRY_MS = 10_000;
@@ -49,16 +57,14 @@ export class Hud {
         <div class="hud-top">
           <div class="current-player">
             <span class="player-dot"></span>
-            <div class="current-text" aria-live="polite">
-              <span class="player-label"></span>
-              <span class="turn-note"></span>
-            </div>
+            <span class="player-label" aria-live="polite"></span>
             <span class="ai-thinking" role="img" aria-label="Thinking">
               <span class="thinking-dot"></span>
               <span class="thinking-dot"></span>
               <span class="thinking-dot"></span>
             </span>
             <span class="countdown" role="timer" aria-label="Seconds left"></span>
+            <span class="turn-note" aria-live="polite"></span>
           </div>
           <div class="hud-controls">
             <button type="button" class="hud-btn emote-open-btn" aria-label="Send a message">
@@ -127,26 +133,37 @@ export class Hud {
     this.players.showEmote(playerId, emote);
   }
 
-  /** Explains a turn that did not simply pass to the next player. */
+  /** Explains a turn that is not like any other. */
   private showNote(state: GameState) {
     const current = getCurrentPlayer(state);
     const last = state.actions.at(-1);
     if (state.moverId === current.id && state.party?.grounded.includes(current.id)) {
-      this.note.hidden = false;
-      this.note.textContent = '⛓️ Only their own cells';
+      this.setNote('⛓️ [Only their ]own cells');
       return;
     }
-    let about: Player | null = null;
-    if (state.moverId !== current.id) about = current;
-    else if (last?.action === 'skip') about = state.players[last.moverId];
+    const missed = state.party?.missed.at(-1);
+    if (state.moverId !== current.id) this.setPlayerNote('Moving for ', current);
+    else if (missed !== undefined) this.setPlayerNote('🚫 [No move for ]', state.players[missed]);
+    else if (last?.action === 'skip') this.setPlayerNote('Skipped ', state.players[last.moverId]);
+    else this.setNote(describeZone(state));
+  }
 
-    this.note.hidden = about === null;
-    if (!about) return;
-    this.note.style.setProperty('--player-color', playerColor(about.id));
+  private setPlayerNote(text: string, { id, name: playerName }: Player) {
+    this.note.hidden = false;
+    this.note.style.setProperty('--player-color', playerColor(id));
     const name = document.createElement('span');
     name.className = 'player-name';
-    name.textContent = about.name;
-    this.note.replaceChildren(about === current ? 'Moving for ' : 'Skipped ', name);
+    name.textContent = playerName;
+    this.note.innerHTML = toNoteHtml(text);
+    this.note.append(name);
+  }
+
+  /** Shows a text, if there is one. */
+  private setNote(text: string) {
+    this.note.hidden = !text;
+    const html = toNoteHtml(text);
+    // Setting the same note again could have it read out again.
+    if (this.note.innerHTML !== html) this.note.innerHTML = html;
   }
 
   /** Leaving affects other people online, so there it takes a second tap. */
@@ -168,4 +185,18 @@ export class Hud {
     this.quitButton.innerHTML = online ? 'Leave' : '⟳ <span class="btn-label">New</span>';
     this.quitButton.ariaLabel = online ? 'Leave' : 'New game';
   }
+}
+
+/** What is in square brackets is left out on small screens. */
+function toNoteHtml(text: string): string {
+  return text.replace('[', '<span class="note-detail">').replace(']', '</span>');
+}
+
+function describeZone(state: GameState): string {
+  const { party, phase } = state;
+  if (!party?.zone || phase !== 'playing') return '';
+  const rounds = getRoundsClosed(party);
+  const { soon, now } = ZONE_NOTES[party.zone.kind];
+  if (rounds === 0) return `${soon}[ next round]`;
+  return `${now}${rounds} round${rounds === 1 ? '' : 's'}`;
 }

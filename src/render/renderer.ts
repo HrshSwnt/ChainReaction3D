@@ -22,6 +22,7 @@ import { BoardCamera } from './boardCamera';
 import { BoardGrid, CellMarker } from './boardGrid';
 import { BoardLayout } from './boardLayout';
 import { PartyLayer } from './partyLayer';
+import { ZoneLayer } from './zoneLayer';
 
 /** Longest step fed to animations, so they resume smoothly after a hidden tab. */
 const MAX_FRAME_SECONDS = 0.25;
@@ -44,6 +45,7 @@ export class Renderer implements BoardView {
 
   private readonly balls = new BallLayer();
   private readonly party = new PartyLayer();
+  private readonly zone = new ZoneLayer();
   private readonly grid = new BoardGrid();
   private readonly bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.14, 0.1, 0.2);
   private readonly keyLight = new THREE.DirectionalLight();
@@ -87,6 +89,7 @@ export class Renderer implements BoardView {
       this.grid.group,
       this.balls.group,
       this.party.group,
+      this.zone.group,
       this.targetMarkers,
       this.hoverMarker.group,
       this.selectedMarker.group,
@@ -95,7 +98,7 @@ export class Renderer implements BoardView {
 
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden || !this.running) return;
-      this.balls.show(this.running.board);
+      this.balls.show(this.running.board, this.running.party);
       this.running = null;
     });
     new ResizeObserver(() => this.resize()).observe(container);
@@ -108,6 +111,7 @@ export class Renderer implements BoardView {
       const step = Math.min(dt, MAX_FRAME_SECONDS);
       this.balls.update(step);
       this.party.update(step);
+      this.zone.update(step);
       this.view.update(step);
       this.composer.render();
     });
@@ -117,8 +121,10 @@ export class Renderer implements BoardView {
     this.board = board;
     this.layOut();
     this.running = null;
-    this.balls.show(board);
+    this.balls.show(board, party);
     this.party.show(board, party);
+    this.zone.isStill = prefersReducedMotion();
+    this.zone.show(party);
   }
 
   animateMove(result: MoveResult, onWave: (wave: Wave) => void): Promise<void> {
@@ -133,15 +139,18 @@ export class Renderer implements BoardView {
     return this.animate(after, () => this.balls.animatePowerUp(effect, onWave));
   }
 
-  updateParty(party: PartyState) {
-    this.party.change(party);
+  updateParty(after: GameState): Promise<void> {
+    const { board, party } = after;
+    this.party.change(party!);
+    this.zone.change(party!);
+    return this.animate(after, () => this.balls.settle(board, party));
   }
 
   private async animate(after: GameState, run: () => Promise<void>): Promise<void> {
     // Browsers pause rendering in hidden tabs. Skip ahead there, because in an
     // online game other players may be waiting for this device to move on.
     if (document.hidden) {
-      this.balls.show(after.board);
+      this.balls.show(after.board, after.party);
       return;
     }
     this.running = after;
@@ -182,6 +191,7 @@ export class Renderer implements BoardView {
     this.selectedMarker.setTheme(theme);
     this.balls.setTheme(theme);
     this.party.setTheme(theme);
+    this.zone.setTheme(theme);
     for (const marker of this.targets) marker.setTheme(theme);
     // On a light board, the board itself would glow and wash everything out. The balls
     // have halos there instead.
@@ -241,6 +251,7 @@ export class Renderer implements BoardView {
     this.layout = new BoardLayout(this.board, this.prefersFlat);
     this.balls.isFlat = this.layout.isFlat;
     this.grid.show(this.layout);
+    this.zone.setLayout(this.layout);
     this.fitBoard();
     this.reportView();
   }

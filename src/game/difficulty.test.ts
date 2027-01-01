@@ -65,7 +65,7 @@ describe('AI difficulty', { timeout: 60_000 }, () => {
     BOARD_SHAPES.forEach((shape, i) => {
       for (const partySeed of [null, i + 1]) {
         const random = seededRandom(i);
-        let state = createGame(2 + (i % 3), 0, 5, [], shape, partySeed);
+        let state = createGame(2 + (i % 3), 0, 5, [], shape, partySeed, 'mixed');
         for (let turn = 0; turn < 20 && state.phase === 'playing'; turn++) {
           // Now and then, the next player has to move instead.
           const handed = turn % 9 === 8 ? playAction(state, 'handOver') : null;

@@ -5,6 +5,7 @@ import { CRATE_ROUNDS, MAX_SAVED, isSame } from '../game/party';
 import { getTargets } from '../game/powerUps';
 import { POWER_UPS } from '../game/types';
 import type { Action, ActionResult, GameState, Position, PowerUp } from '../game/types';
+import { CLOSED_ROUNDS, getRoundsClosed, isInArea } from '../game/zones';
 import type { BoardView, GameAudio } from './controller';
 import { COURSES, createLessonState } from './lessons';
 import type { Course, Lesson } from './lessons';
@@ -117,6 +118,38 @@ describe('lessons', () => {
     expect(crate.start.party!.saved[YOU]).toHaveLength(0);
     expect(crate.end.party!.saved[YOU]).toHaveLength(1);
     expect(MAX_SAVED).toBe(2);
+  });
+
+  it('shows what the text about closed zones says', () => {
+    const { start, end, results } = playLesson('Reach into a closed zone');
+    const { zone } = start.party!;
+    const isInside = (position: Position) => isInArea(zone!, position);
+    expect(getLegalMoves(start).some(isInside)).toBe(false);
+    expect(zone!.opensAt - zone!.closesAt).toBe(CLOSED_ROUNDS);
+    expect(findLesson('Reach into a closed zone').done).toContain(`${CLOSED_ROUNDS} rounds`);
+    const captured = allPositions(end.board).filter(
+      (p) => getCell(start.board, p)!.owner === OPPONENT && getCell(end.board, p)!.owner === YOU,
+    );
+    expect(captured).toHaveLength(1);
+    expect(captured.every(isInside)).toBe(true);
+    expect(results[0].state.party!.zone).toEqual(zone);
+  });
+
+  it('shows what the texts about clearing and frozen zones say', () => {
+    const clear = playLesson('Get out before a zone clears');
+    const { zone } = clear.start.party!;
+    const cells = (state: GameState, playerId: number) =>
+      allPositions(state.board).filter((p) => getCell(state.board, p)!.owner === playerId);
+    expect(cells(clear.start, YOU).every((p) => isInArea(zone!, p))).toBe(true);
+    expect(cells(clear.end, YOU)).toEqual([{ x: 3, y: 1 }]);
+    expect(getRoundsClosed(clear.end.party!)).toBe(CLOSED_ROUNDS);
+    expect(clear.end.phase).toBe('playing');
+
+    const freeze = playLesson('Win frozen balls');
+    const isFrozen = (p: Position) => isInArea(freeze.start.party!.zone!, p);
+    expect(cells(freeze.start, OPPONENT).filter((p) => !isFrozen(p))).toHaveLength(1);
+    expect(freeze.end.winnerId).toBe(YOU);
+    expect(cells(freeze.end, YOU).filter(isFrozen)).toHaveLength(2);
   });
 
   it('has a lesson for every power-up, which starts with using it', () => {

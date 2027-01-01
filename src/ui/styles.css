@@ -119,10 +119,16 @@ html, body {
   font-weight: 600;
 }
 
+.party-options {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+
 .mode-setting select {
-  flex: 1.3;
+  flex: 1;
   min-width: 0;
-  padding: 0 6px;
+  padding: 6px;
   background: var(--bg-tertiary);
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -824,9 +830,10 @@ button:focus-visible,
 }
 
 .current-player {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 12px;
+  column-gap: 12px;
   background: var(--bg-secondary);
   border: 1px solid var(--border);
   border-radius: 12px;
@@ -838,11 +845,9 @@ button:focus-visible,
   font-size: 1rem;
 }
 
-.current-text {
-  min-width: 0;
-}
-
+/* Below the name and the time, and so beside the dot. */
 .turn-note {
+  grid-column: 2 / -1;
   display: flex;
   margin-top: 2px;
   color: var(--text-secondary);
@@ -1587,7 +1592,8 @@ button:focus-visible,
   }
 
   /* Only the icons fit beside the current player. */
-  .hud-controls .btn-label {
+  .hud-controls .btn-label,
+  .note-detail {
     display: none;
   }
 
@@ -1616,6 +1622,7 @@ button:focus-visible,
   }
 
   .subtitle,
+  .party-options,
   .setting-group {
     margin-bottom: 12px;
   }
@@ -1656,6 +1663,17 @@ button:focus-visible,
     display: none;
   }
 
+  /* What can be chosen for Party fits beside it. */
+  .setup-content .mode-setting {
+    display: flex;
+    gap: 8px;
+  }
+
+  .setup-content .mode-setting > * {
+    flex: 1;
+    margin: 8px 0;
+  }
+
   .setting-group {
     margin-bottom: 9px;
   }
@@ -1677,7 +1695,12 @@ button:focus-visible,
   }
 
   .mode-setting select {
+    padding: 3px 6px;
     font-size: 0.8rem;
+  }
+
+  .party-options {
+    margin-bottom: 9px;
   }
 
   .toggle {
@@ -1767,6 +1790,24 @@ button:focus-visible,
   }
 }
 
+/* The smallest phones, with the browser's own bars in the way. */
+@media (max-width: 759px) and (max-height: 600px) {
+  .menu-content {
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+
+  .button-group button {
+    padding-top: 3px;
+    padding-bottom: 3px;
+  }
+
+  .setting-group,
+  .party-options {
+    margin-bottom: 7px;
+  }
+}
+
 /* Phones on their side. The board can use the whole height if the HUD beside it is slim. */
 @media (max-height: 500px) and (min-aspect-ratio: 7/5) {
   #app {
@@ -1791,7 +1832,7 @@ button:focus-visible,
   }
 
   .current-player {
-    gap: 6px;
+    column-gap: 6px;
     padding: 8px 10px;
   }
 
@@ -1799,8 +1840,12 @@ button:focus-visible,
     font-size: 0.85rem;
   }
 
-  .turn-note {
+  .turn-note:has(.player-name) {
     flex-direction: column;
+  }
+
+  .note-detail {
+    display: none;
   }
 
   .hud-players {

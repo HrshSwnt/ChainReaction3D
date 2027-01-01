@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { createBoard, getCell, getCriticalMass } from '../game/board';
 import { continueReaction } from '../game/reaction';
-import type { Board, MoveResult, Position, PowerUpEffect, Wave } from '../game/types';
+import type { Board, MoveResult, PartyState, Position, PowerUpEffect, Wave } from '../game/types';
+import { isWalledOff } from '../game/zones';
 import { DEFAULT_THEME, THEMES } from '../theme';
 import type { Theme } from '../theme';
 import { Animator } from './animator';
@@ -29,9 +30,15 @@ const PULSE_SECONDS = 0.45;
 /** A ball that hits a shield blows up into this many pieces. */
 const SHARDS = 16;
 const SHATTER_SECONDS = 0.6;
+const VANISH_SECONDS = 0.45;
+/** Frozen balls are this grey, with only a hint of whose they are. */
+const FROST = { dark: '#8d99a6', light: '#a3adb8' };
+const FROZEN_TINT = 0.28;
 
 interface CellBalls {
+  position: Position;
   owner: number | null;
+  isFrozen: boolean;
   meshes: THREE.Mesh[];
   /** Current rotation of the cluster about its centre. */
   angle: number;
@@ -90,6 +97,7 @@ export class BallLayer {
     resting: createLook(0.04, 0.45),
     critical: createLook(0.5, 1),
     flying: createLook(1, 1),
+    frozen: createLook(0, 0),
   }));
 
   constructor() {
@@ -108,11 +116,15 @@ export class BallLayer {
         // Dark boards glow through bloom.
         halo.visible = theme.isLight;
       }
+      const { frozen } = looks;
+      const color = new THREE.Color(theme.isLight ? FROST.light : FROST.dark);
+      frozen.ball.color.copy(color.lerp(new THREE.Color(theme.players[playerId]), FROZEN_TINT));
+      frozen.halo.visible = false;
     });
   }
 
-  /** Shows a board immediately, cancelling any move in progress. */
-  show(board: Board) {
+  /** Shows a position immediately, cancelling any move in progress. */
+  show(board: Board, party: PartyState | null = null) {
     this.generation++;
     this.animator.cancelAll();
     this.group.clear();
@@ -121,7 +133,9 @@ export class BallLayer {
       const { owner, count } = getCell(board, position)!;
       const up = this.layout.getUp(position);
       const cell: CellBalls = {
+        position,
         owner,
+        isFrozen: isWalledOff(party, position),
         meshes: [],
         angle: (position.x * 1.7 + position.y * 2.9) % (Math.PI * 2),
         center: this.layout.toWorld(position),
@@ -162,6 +176,22 @@ export class BallLayer {
     if (generation === this.generation) await this.animateWaves(waves, playerId, onWave);
   }
 
+  /**
+   * Shows what a zone did after a move: which balls are frozen, which vanished and which were
+   * handed over. Everything else has to be on the board already.
+   */
+  async settle(board: Board, party: PartyState | null): Promise<void> {
+    const taken: CellBalls[] = [];
+    for (const cell of this.cells) {
+      const { owner, count } = getCell(board, cell.position)!;
+      cell.isFrozen = isWalledOff(party, cell.position);
+      for (const mesh of cell.meshes.splice(count)) void this.vanish(mesh, cell.up);
+      if (owner !== null && cell.owner !== owner) taken.push(cell);
+      cell.owner = owner;
+    }
+    if (taken.length > 0) await this.pulse(taken, taken[0].owner!);
+  }
+
   private async animateWaves(
     waves: readonly Wave[],
     playerId: number,
@@ -194,7 +224,7 @@ export class BallLayer {
     for (const cell of this.cells) {
       // Won boards can hold overfull cells, which should not spin any faster.
       const fullness = Math.min(1, cell.meshes.length / (cell.criticalMass - 1));
-      cell.angle += dt * (0.4 + fullness * fullness * 2.2);
+      if (!cell.isFrozen) cell.angle += dt * (0.4 + fullness * fullness * 2.2);
       this.arrange(cell, follow);
     }
   }
@@ -245,6 +275,17 @@ export class BallLayer {
       for (const ring of rings) ring.scale.setScalar(size);
     });
     if (generation === this.generation) this.group.remove(...rings);
+  }
+
+  /** Has a ball rise and shrink to nothing. Nothing waits for this. */
+  private async vanish(mesh: THREE.Mesh, up: THREE.Vector3): Promise<void> {
+    const start = mesh.position.clone();
+    const size = mesh.scale.x;
+    await this.animator.run(VANISH_SECONDS, (t) => {
+      mesh.position.copy(start).addScaledVector(up, t * t * this.layout.cellSize * 0.6);
+      mesh.scale.setScalar(Math.max(0.001, size * (1 - t)));
+    });
+    this.group.remove(mesh);
   }
 
   /** Blows a ball to pieces where it is. Nothing waits for this. */
@@ -336,16 +377,17 @@ export class BallLayer {
   private arrange(cell: CellBalls, follow: number) {
     if (cell.owner === null) return;
     const count = cell.meshes.length;
-    const isCritical = count >= cell.criticalMass - 1;
+    const isCritical = !cell.isFrozen && count >= cell.criticalMass - 1;
     const pulse = isCritical ? 1 + Math.sin(this.time * 7 + cell.angle) * 0.06 : 1;
-    const { critical, resting } = this.looks[cell.owner];
+    const { critical, resting, frozen } = this.looks[cell.owner];
+    const look = cell.isFrozen ? frozen : isCritical ? critical : resting;
 
     cell.meshes.forEach((mesh, i) => {
       const place = this.layout
         .ballOffset(i, count, cell.angle)
         .applyQuaternion(cell.rotation)
         .add(cell.center);
-      setLook(mesh, isCritical ? critical : resting);
+      setLook(mesh, look);
       mesh.position.lerp(place, follow);
       mesh.scale.setScalar(this.layout.ballRadius * pulse * mesh.userData.scale);
     });

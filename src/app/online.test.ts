@@ -24,7 +24,8 @@ import { DEFAULT_SETTINGS } from './settings';
 
 const TURN_MS = 30_000;
 const UNTIMED: RoomOptions = {
-  ...{ mode: 'classic', hidePowerUps: false, boardSize: 5, boardShape: 'square' },
+  ...{ mode: 'classic', hidePowerUps: false, zones: 'none' },
+  ...{ boardSize: 5, boardShape: 'square' },
   ...{ aiCount: 0, difficulty: 'medium', turnSeconds: 0, timeUp: 'ai' },
 };
 const TIMED: RoomOptions = { ...UNTIMED, turnSeconds: 30 };
@@ -62,7 +63,7 @@ class Device {
         setHoverCell: noop,
         setSelectedCell: noop,
         animatePowerUp: () => new Promise((resolve) => setTimeout(resolve, this.animationMs)),
-        updateParty: noop,
+        updateParty: async () => {},
         setTargets: noop,
       },
       {
@@ -1263,26 +1264,31 @@ describe('Party mode online', () => {
   it('shows the mode to everyone in the room', async () => {
     const { host, guests } = await openRoom(['Ada']);
     expect(guests[0].room!.lobby.mode).toBe('classic');
-    host.online.setOptions({ ...PARTY, hidePowerUps: true });
+    const options = { ...PARTY, hidePowerUps: true, zones: 'freeze' as const };
+    host.online.setOptions(options);
     await wait(50);
-    expect(guests[0].room!.lobby).toMatchObject({ mode: 'party', hidePowerUps: true });
+    expect(guests[0].room!.lobby).toMatchObject(options);
     host.online.start();
     await wait(100);
     for (const device of [host, guests[0]]) {
       expect(device.state!.party).not.toBeNull();
       expect(device.status!.hidesPowerUps).toBe(true);
+      expect(device.state!.party!.zones).toBe('freeze');
     }
   });
 
-  it.each([1, 2, 3, 4, 5, 6])('keeps luck and power-ups the same everywhere (seed %i)', async (seed) => {
+  it.each([1, 2, 3, 4, 5, 6])('keeps luck, power-ups and zones the same everywhere (seed %i)', async (seed) => {
     vi.spyOn(Math, 'random').mockImplementation(seededRandom(seed));
     const { host, devices } = await openRoom(['Ada', 'Joe'], {
       ...PARTY,
       boardSize: 7,
       boardShape: BOARD_SHAPES[seed],
       aiCount: seed % 2,
+      zones: 'mixed',
     });
     host.online.start();
+    await playOn(devices, seededRandom(seed), () => host.state?.party?.zone != null);
+    expect(host.state!.party!.zone).not.toBeNull();
     await playOn(devices, seededRandom(seed));
     expect(host.state!.actions.some(isParty)).toBe(true);
     for (const device of devices) {

@@ -203,8 +203,9 @@ export class Tutorial {
 
     this.state = state;
     if (state.party) {
-      this.view.updateParty(state.party);
       if (countGained(before, result) > 0) this.audio.playCollect();
+      await this.view.updateParty(state);
+      if (signal.aborted) return;
     }
     // When anything goes, a power-up can come before the ball.
     const isStepOver = this.step.action !== null || !isPartyAction(action);

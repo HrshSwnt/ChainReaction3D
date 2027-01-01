@@ -1,7 +1,8 @@
 import { allPositions, getCell, getCriticalMass, getNeighbors } from './board';
 import { getLegalMoves, isAlive, playMove } from './engine';
 import { MAX_SAVED } from './party';
-import type { Board, GameState, Position } from './types';
+import type { Board, GameState, PartyState, Position } from './types';
+import { isDoomed, isWalledOff } from './zones';
 
 /** Beyond any score `evaluateBoard` can give. */
 const WIN = 1e6;
@@ -12,6 +13,8 @@ const KNOCK_OUT = 1e5;
  * AI players with different values play each other.
  */
 export const PARTY_VALUES = { savedPowerUp: 6, lockedCrate: 5, barPoint: 0.25 };
+/** Having nothing outside a zone that is about to clear. Being knocked out is worse. */
+export const ALL_DOOMED = 500;
 /** How many moves to look further ahead on when moving for someone else. */
 const SHORTLIST = 10;
 
@@ -57,7 +60,7 @@ export function chooseMove(
 export function scoreFor(state: GameState, playerId: number): number {
   if (state.winnerId === playerId) return WIN;
   return isAlive(state, playerId)
-    ? evaluateBoard(state.board, playerId) + evaluateParty(state, playerId)
+    ? evaluateBoard(state.board, playerId, state.party) + evaluateParty(state, playerId)
     : -WIN;
 }
 
@@ -84,7 +87,9 @@ export function evaluateParty(
 function scoreHarm(state: GameState, playerId: number, victimId: number): number {
   const own = scoreFor(state, playerId);
   if (Math.abs(own) === WIN) return own;
-  return own - (isAlive(state, victimId) ? evaluateBoard(state.board, victimId) : -KNOCK_OUT);
+  return own - (isAlive(state, victimId)
+    ? evaluateBoard(state.board, victimId, state.party)
+    : -KNOCK_OUT);
 }
 
 /** The moves that set off an explosion, if it is this player's turn. */
@@ -99,31 +104,50 @@ function isCritical(board: Board, position: Position): boolean {
 }
 
 /** Neighbouring cells from which an opponent could burst into this one on their next turn. */
-function getThreats(board: Board, position: Position, playerId: number): Position[] {
+function getThreats(
+  board: Board,
+  position: Position,
+  playerId: number,
+  party: PartyState | null,
+): Position[] {
+  if (isWalledOff(party, position)) return [];
   return getNeighbors(board, position).filter((p) => {
     const { owner } = getCell(board, p)!;
-    return owner !== null && owner !== playerId && isCritical(board, p);
+    return owner !== null && owner !== playerId && isCritical(board, p) && !isWalledOff(party, p);
   });
 }
 
-export function isThreatened(board: Board, position: Position, playerId: number): boolean {
-  return getThreats(board, position, playerId).length > 0;
+export function isThreatened(
+  { board, party }: GameState,
+  position: Position,
+  playerId: number,
+): boolean {
+  return getThreats(board, position, playerId, party).length > 0;
 }
 
-/** Higher is better for `playerId`, assuming an opponent moves next. */
-export function evaluateBoard(board: Board, playerId: number): number {
+/**
+ * Higher is better for `playerId`, assuming an opponent moves next. Balls that are about to
+ * vanish do not count.
+ */
+export function evaluateBoard(
+  board: Board,
+  playerId: number,
+  party: PartyState | null = null,
+): number {
   let score = 0;
+  let isAllDoomed = party?.zone?.kind === 'clear' && party.round < party.zone.closesAt;
   for (const position of allPositions(board)) {
     const cell = getCell(board, position)!;
-    if (cell.owner === null) continue;
+    if (cell.owner === null || isDoomed(party, position)) continue;
     if (cell.owner !== playerId) {
       score -= cell.count;
       continue;
     }
 
+    isAllDoomed = false;
     score += cell.count;
     const mass = getCriticalMass(board, position);
-    const threats = getThreats(board, position, playerId);
+    const threats = getThreats(board, position, playerId, party);
 
     if (threats.length > 0) {
       // An opponent can burst into this cell on their next turn. Cells with
@@ -135,5 +159,5 @@ export function evaluateBoard(board: Board, playerId: number): number {
       if (isCritical(board, position)) score += 2;
     }
   }
-  return score;
+  return isAllDoomed ? score - ALL_DOOMED : score;
 }

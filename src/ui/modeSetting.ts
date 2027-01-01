@@ -1,60 +1,76 @@
 import type { GameMode } from '../app/settings';
+import type { ZoneChoice } from '../game/types';
 import { createElement, query } from './dom';
 
 export interface ModeOptions {
   mode: GameMode;
   hidePowerUps: boolean;
+  zones: ZoneChoice;
 }
 
-const MODE_TEXT: Record<GameMode, string> = {
-  classic: 'Pure strategy, with no luck involved',
-  party: 'Power-ups, crates and plenty of luck',
+const ZONE_NAMES: Record<ZoneChoice, string> = {
+  mixed: 'Mixed zones',
+  closed: 'Closed zones',
+  clear: 'Clear zones',
+  freeze: 'Freeze zones',
+  none: 'No zones',
 };
 
-/** Chooses between Classic and Party, and in Party whether saved power-ups are secret. */
+/** Chooses between Classic and Party. In Party, also whether power-ups are secret, and the zones. */
 export class ModeSetting {
   readonly element = createElement(`
     <div class="mode-setting" role="group" aria-label="Mode">
       <div class="button-group">
         <button type="button">Classic</button>
         <button type="button">🎁 Party</button>
-        <select aria-label="Saved power-ups">
+      </div>
+      <p class="subtitle">Pure strategy, with no luck involved</p>
+      <div class="party-options">
+        <select class="secrecy" aria-label="Saved power-ups">
           <option value="shown">Show power-ups</option>
           <option value="hidden">Hide power-ups</option>
         </select>
+        <select class="zones" aria-label="Zones">
+          ${Object.entries(ZONE_NAMES)
+            .map(([value, name]) => `<option value="${value}">${name}</option>`)
+            .join('')}
+        </select>
       </div>
-      <p class="subtitle"></p>
     </div>
   `);
   private readonly buttons: Record<GameMode, HTMLElement>;
-  private readonly secrecy = query<HTMLSelectElement>(this.element, 'select');
-  private readonly text = query(this.element, '.subtitle');
+  private readonly secrecy = query<HTMLSelectElement>(this.element, '.secrecy');
+  private readonly zones = query<HTMLSelectElement>(this.element, '.zones');
 
   constructor(onChange: (options: ModeOptions) => void) {
     const [classic, party] = this.element.querySelectorAll('button');
     this.buttons = { classic, party };
     const change = (mode: GameMode) => {
-      const options = { mode, hidePowerUps: this.secrecy.value === 'hidden' };
+      const hidePowerUps = this.secrecy.value === 'hidden';
+      const options = { mode, hidePowerUps, zones: this.zones.value as ZoneChoice };
       this.update(options);
       onChange(options);
     };
     classic.addEventListener('click', () => change('classic'));
     party.addEventListener('click', () => change('party'));
     this.secrecy.addEventListener('change', () => change('party'));
+    this.zones.addEventListener('change', () => change('party'));
   }
 
-  update({ mode, hidePowerUps }: ModeOptions) {
+  update({ mode, hidePowerUps, zones }: ModeOptions) {
     for (const [id, button] of Object.entries(this.buttons)) {
       button.classList.toggle('active', id === mode);
       button.setAttribute('aria-pressed', String(id === mode));
     }
-    this.secrecy.hidden = mode !== 'party';
     this.secrecy.value = hidePowerUps ? 'hidden' : 'shown';
-    this.text.textContent = MODE_TEXT[mode];
+    this.zones.value = zones;
+    query(this.element, '.subtitle').hidden = mode === 'party';
+    query(this.element, '.party-options').hidden = mode !== 'party';
   }
 }
 
-export function describeMode({ mode, hidePowerUps }: ModeOptions): string {
+export function describeMode({ mode, hidePowerUps, zones }: ModeOptions): string {
   if (mode === 'classic') return 'Classic';
-  return hidePowerUps ? 'Party with hidden power-ups' : 'Party';
+  const names = ZONE_NAMES[zones].toLowerCase();
+  return hidePowerUps ? `Party with hidden power-ups and ${names}` : `Party with ${names}`;
 }

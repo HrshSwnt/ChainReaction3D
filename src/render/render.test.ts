@@ -9,13 +9,16 @@ import { chooseAction } from '../game/partyAI';
 import { BOARD_SHAPES } from '../game/shapes';
 import type { BoardShape } from '../game/shapes';
 import { seededRandom } from '../game/testing';
-import type { Board, GameState } from '../game/types';
+import { ZONE_KINDS } from '../game/types';
+import type { Board, GameState, PartyState, Zone } from '../game/types';
+import { isWallIn } from '../game/zones';
 import { THEMES } from '../theme';
 import { Animator } from './animator';
 import { BallLayer } from './ballLayer';
 import { BoardCamera } from './boardCamera';
 import { BOARD_WORLD_SIZE, BoardLayout } from './boardLayout';
 import { PartyLayer } from './partyLayer';
+import { ZoneLayer } from './zoneLayer';
 
 const FRAME = 1 / 60;
 
@@ -357,11 +360,11 @@ describe('BallLayer', () => {
   it.each(['square', 'corner'] as const)('does so in full %s Party games too', async (shape) => {
     const layer = new BallLayer();
     const items = new PartyLayer();
-    const seen = { powerUps: new Set<string>(), destroyed: 0, crates: 0 };
+    const seen = { powerUps: new Set<string>(), destroyed: 0, crates: 0, zones: new Set<string>() };
     for (let seed = 1; seed <= 8; seed++) {
       const random = seededRandom(seed);
-      let state = createGame(3, 3, 5, [], shape, seed);
-      layer.show(state.board);
+      let state = createGame(3, 3, 5, [], shape, seed, 'mixed');
+      layer.show(state.board, state.party);
       items.show(state.board, state.party);
       while (state.phase === 'playing') {
         const { move, effect, state: after } = playAction(state, chooseAction(state, random)!)!;
@@ -373,11 +376,13 @@ describe('BallLayer', () => {
         const waves = (move ?? effect)?.waves ?? [];
         seen.destroyed += waves.flatMap((wave) => wave.destroyed ?? []).length;
         state = after;
+        await runUntilDone(layer, layer.settle(state.board, state.party));
         expect(drawn(layer, state.board)).toEqual(getCells(state.board));
 
         items.change(state.party!);
         const { crates, shields } = state.party!;
         seen.crates += crates.length;
+        if (isWallIn(state.party!.zone, state.party!.round)) seen.zones.add(state.party!.zone.kind);
         expect(items.counts).toEqual({ crates: crates.length, shields: shields.length });
       }
       // Nothing is left behind once all effects have finished.
@@ -393,6 +398,29 @@ describe('BallLayer', () => {
     }
     expect(seen.powerUps.size).toBeGreaterThanOrEqual(4);
     expect(seen.crates).toBeGreaterThan(0);
+    expect([...seen.zones].sort()).toEqual(['clear', 'freeze']);
+  });
+
+  it('takes the colour out of frozen balls, and gives it back', async () => {
+    const layer = new BallLayer();
+    const board = parseBoard('a1 b1 a1', '.. .. ..', '.. .. ..');
+    const party = createGame(2, 0, 3, [], 'square', 1).party!;
+    const zone: Zone = { kind: 'freeze', x: 0, y: 0, width: 2, height: 1, closesAt: 1, opensAt: 4 };
+    layer.show(board, party);
+    /** How colourful each ball is, from 0 to 1. */
+    const look = async (round: number) => {
+      await runUntilDone(layer, layer.settle(board, { ...party, round, zone }));
+      layer.update(FRAME);
+      return layer.group.children.map((ball) => {
+        const { color } = (ball as Mesh).material as MeshStandardMaterial;
+        return color.getHSL({ h: 0, s: 0, l: 0 }).s;
+      });
+    };
+    const colourful = await look(0);
+    const [cyan, magenta, other] = await look(1);
+    expect(Math.max(cyan, magenta)).toBeLessThan(0.6);
+    expect(other).toBe(colourful[2]);
+    expect(await look(4)).toEqual(colourful);
   });
 
   it('blows up balls on a shield, and leaves the cell alone', async () => {
@@ -445,6 +473,82 @@ describe('BallLayer', () => {
     layer.show(createBoard(7));
     await done;
     expect(layer.group.children).toHaveLength(0);
+  });
+});
+
+describe('ZoneLayer', () => {
+  const zone: Zone = { kind: 'closed', x: 1, y: 1, width: 2, height: 3, closesAt: 7, opensAt: 10 };
+  const party = (round: number, changes: Partial<PartyState> = {}): PartyState => ({
+    ...{ ...createGame(2, 0, 5, [], 'square', 1).party!, round, zone },
+    ...changes,
+  });
+
+  function setup(shape: BoardShape = 'square', isFlat = false) {
+    const layer = new ZoneLayer();
+    layer.setLayout(new BoardLayout(createBoard(5, shape), isFlat));
+    return layer;
+  }
+
+  /** How many rectangles make up the border, the stripes and the fence. */
+  const countParts = (layer: ZoneLayer) =>
+    layer.group.children.map((part) => (part as Mesh).geometry.getAttribute('position').count / 6);
+  const getOpacities = (layer: ZoneLayer) =>
+    layer.group.children.map((part) => ((part as Mesh).material as MeshStandardMaterial).opacity);
+
+  it('only outlines a zone until it closes, and then fills it', () => {
+    const layer = setup();
+    layer.show(party(6));
+    expect(layer.status).toBe('announced');
+    expect(getOpacities(layer)[0]).toBeGreaterThan(0);
+    expect(getOpacities(layer).slice(1)).toEqual([0, 0]);
+
+    layer.change(party(7));
+    layer.update(1);
+    expect(layer.status).toBe('closed');
+    expect(Math.min(...getOpacities(layer))).toBeGreaterThan(0);
+  });
+
+  it('looks different for every kind, already when it is announced', () => {
+    const looks = ZONE_KINDS.map((kind) => {
+      const layer = setup();
+      layer.show(party(6, { zone: { ...zone, kind } }));
+      const { color } = (layer.group.children[0] as Mesh).material as MeshStandardMaterial;
+      return { color: color.getHexString(), parts: countParts(layer) };
+    });
+    expect(new Set(looks.map(({ color }) => color)).size).toBe(3);
+    // Stripes, a block with a lid on all six cells, and an open box.
+    expect(looks.map(({ parts }) => parts)).toEqual([[10, 24, 10], [10, 6, 16], [10, 6, 10]]);
+  });
+
+  it('fades away when it opens, and is gone at once on another board', () => {
+    const layer = setup();
+    layer.show(party(9));
+    layer.change(party(10, { zone: null }));
+    layer.update(0.1);
+    expect(layer.group.visible).toBe(true);
+    layer.update(1);
+    expect(layer.group.visible).toBe(false);
+
+    layer.show(party(9));
+    expect(layer.group.visible).toBe(true);
+    layer.show(null);
+    expect(layer.group.visible).toBe(false);
+  });
+
+  it('surrounds the zone, and has no fence on a plain grid', () => {
+    const layer = setup();
+    layer.show(party(7));
+    expect(countParts(layer)).toEqual([10, 24, 10]);
+    const flat = setup('square', true);
+    flat.show(party(7));
+    expect(countParts(flat)).toEqual([10, 24, 0]);
+  });
+
+  it('carries on around the edge of a bent board', () => {
+    const layer = setup('fold');
+    layer.show(party(7));
+    // The middle row can be seen from the top and the front, so it is marked on both.
+    expect(countParts(layer)).toEqual([12, 32, 0]);
   });
 });
 

@@ -71,11 +71,12 @@ function choosePick(
   random: () => number,
   limits: SearchLimits | null,
 ): PowerUp {
+  const playerId = state.currentPlayerId;
   const rated = offer.map((pick) => {
     const after = playAction(state, { pick })!.state;
     const picked = { ...after, party: { ...after.party!, hasUsedPowerUp: false } };
     const uses = shortlist(picked, pick, random);
-    const values = uses.map((use) => foresee(tryUse(picked, use, random), random, limits));
+    const values = uses.map((use) => foresee(tryUse(picked, use, random), playerId, random, limits));
     return { pick, value: Math.max(-Infinity, ...values) };
   });
   return rated[1].value > rated[0].value ? rated[1].pick : rated[0].pick;
@@ -88,13 +89,14 @@ function chooseUse(
   attention: number,
   limits: SearchLimits | null,
 ): PowerUpUse | null {
+  const playerId = state.currentPlayerId;
   let best: PowerUpUse | null = null;
   let bestValue: number | null = null;
   for (const powerUp of POWER_UPS) {
     if (!canUsePowerUp(state, powerUp)) continue;
     for (const use of notice(shortlist(state, powerUp, random), attention, random)) {
-      bestValue ??= foresee(state, random, limits);
-      const value = foresee(tryUse(state, use, random), random, limits);
+      bestValue ??= foresee(state, playerId, random, limits);
+      const value = foresee(tryUse(state, use, random), playerId, random, limits);
       if (value > bestValue) [best, bestValue] = [use, value];
     }
   }
@@ -102,11 +104,17 @@ function chooseUse(
 }
 
 /**
- * How good things look for the current player after their best ball and the reply to it. With
- * `limits`, that is the worst reply there is, rather than the likeliest.
+ * How good things look for a player after their best ball and the reply to it. With `limits`,
+ * that is the worst reply there is, rather than the likeliest.
  */
-function foresee(state: GameState, random: () => number, limits: SearchLimits | null): number {
-  const playerId = state.currentPlayerId;
+function foresee(
+  state: GameState,
+  playerId: number,
+  random: () => number,
+  limits: SearchLimits | null,
+): number {
+  // A power-up can leave them without a move, which ends the turn.
+  if (state.currentPlayerId !== playerId) return scoreFor(state, playerId);
   if (limits && state.phase === 'playing') return searchBall(state, limits, random)!.score;
   let after = state;
   for (let i = 0; i < 2 && after.phase === 'playing'; i++) {
@@ -137,7 +145,7 @@ function shortlist(state: GameState, use: PowerUp, random: () => number): PowerU
     if (option.use !== 'shield') {
       return scoreFor(tryUse(state, option, random), currentPlayerId) + random() * 0.5;
     }
-    const isInDanger = isThreatened(board, option.at, currentPlayerId);
+    const isInDanger = isThreatened(state, option.at, currentPlayerId);
     return getCell(board, option.at)!.count + (isInDanger ? 10 : 0) + random() * 0.5;
   }
 }

@@ -1,13 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { evaluateBoard } from './ai';
-import { allPositions, getCell, getCriticalMass } from './board';
+import { ALL_DOOMED, evaluateBoard } from './ai';
+import { allPositions, cloneBoard, getCell, getCriticalMass } from './board';
 import { createGame, getLegalMoves, isAlive, playAction, playMove } from './engine';
 import { parseBoard } from './notation';
 import { getTargets } from './powerUps';
 import { searchMove } from './search';
 import { BOARD_SHAPES } from './shapes';
 import { seededRandom } from './testing';
+import { ZONE_KINDS } from './types';
 import type { GameState, Position } from './types';
+import { clearArea, isDoomed } from './zones';
 
 const UNLIMITED = Infinity;
 
@@ -15,14 +17,17 @@ const UNLIMITED = Infinity;
 function rate(state: GameState, playerId: number): number {
   if (state.winnerId !== null) return state.winnerId === playerId ? 1000 : -1000;
   if (!isAlive(state, playerId)) return -1000;
-  if (state.currentPlayerId !== playerId) return evaluateBoard(state.board, playerId);
+  const { board, party } = state;
+  if (state.currentPlayerId !== playerId) return evaluateBoard(board, playerId, party);
+  const lasting = allPositions(board).filter((position) => !isDoomed(party, position));
+  const hasLasting = lasting.some((position) => getCell(board, position)!.owner === playerId);
   // Nobody can get at their cells before they move.
-  return allPositions(state.board).reduce((score, position) => {
-    const { owner, count } = getCell(state.board, position)!;
+  return lasting.reduce((score, position) => {
+    const { owner, count } = getCell(board, position)!;
     if (owner !== playerId) return score - count;
-    const mass = getCriticalMass(state.board, position);
+    const mass = getCriticalMass(board, position);
     return score + count + 4 - mass + (count === mass - 1 ? 2 : 0);
-  }, 0);
+  }, hasLasting ? 0 : -ALL_DOOMED);
 }
 
 /** What a player can be sure of some turns from now, found the slow way. */
@@ -92,6 +97,22 @@ describe('searchMove', () => {
         let state = playAction(saved, aim)!.state;
         if (!isOwn) state = playRandomly(state, 1, seededRandom(seed));
         if (state.phase === 'playing') expectBestMove(state);
+      }
+    }
+  });
+
+  it.each(ZONE_KINDS)('takes a %s zone into account when it closes or opens', (kind) => {
+    for (let seed = 1; seed <= 20; seed++) {
+      // Some of them with little left outside, where the most can go wrong.
+      const start = playRandomly(createGame(2, 2, 4, [], 'square', seed), 4 + seed, seededRandom(seed));
+      if (start.phase !== 'playing') continue;
+      // Without crates, whose luck the search does not know.
+      for (const [closesAt, opensAt] of [[1, 4], [2, 5], [0, 2]]) {
+        const zone = { kind, x: seed % 3, y: 0, width: 2, height: 3, closesAt, opensAt };
+        const board = cloneBoard(start.board);
+        if (kind === 'clear' && closesAt <= 1) clearArea(board, zone);
+        const state = { ...start, board, party: { ...start.party!, round: 1, crates: [], zone } };
+        if (state.players.every(({ id }) => isAlive(state, id))) expectBestMove(state);
       }
     }
   });
