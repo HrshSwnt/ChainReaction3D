@@ -17,6 +17,11 @@ export interface BoardView {
   showBoard(board: Board): void;
   /** Resolves when the move has finished animating, or was cancelled. */
   animateMove(result: MoveResult, onWave: (wave: Wave) => void): Promise<void>;
+  /**
+   * After a win, lets the reaction carry on for show from the board already on screen,
+   * forever if it never settles. Showing a board ends it.
+   */
+  continueReaction(board: Board, winnerId: number): void;
   setHoverCell(position: Position | null): void;
   setSelectedCell(position: Position | null): void;
 }
@@ -331,6 +336,7 @@ export class GameController {
     this.refreshHud();
     if (state.winnerId !== null) {
       this.audio.playWin();
+      this.view.continueReaction(state.board, state.winnerId);
       this.ui.showGameOver(displayName(state.players[state.winnerId]), session.online);
     }
   }

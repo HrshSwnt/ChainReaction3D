@@ -6,6 +6,7 @@
 src/
 ├── main.ts               # Creates the parts below and connects them
 ├── theme.ts              # Themes: colours for the page, board and players
+├── reducedMotion.ts      # Whether the device asks for less movement
 ├── game/                 # Rules. Pure functions, no DOM or Three.js
 │   ├── types.ts
 │   ├── board.ts          # Grid queries, critical mass, legal cells
@@ -160,6 +161,10 @@ A cell explodes when it holds as many balls as it has neighbours, on every board
 The second stopping condition matters: a won board can hold too many balls to ever settle,
 so its final position may show cells above their limit. During play, no cell at rest does.
 
+`BoardView.continueReaction` carries on from that position behind the result, until it settles or
+another board is shown. In simulated games most wins never settle. This is only for show: the
+game is over and its state does not change.
+
 ### Turns and Winning
 - A player with no balls is out, once they have had their first turn. Their turns are skipped.
 - A turn can also be skipped or handed over to the next player. After a hand-over, `moverId` is
@@ -233,7 +238,8 @@ They do not cover layout, appearance or real WebRTC connections, so check these 
 - [ ] The setup menu fits without scrolling on desktop and upright phones, with 6 players
 - [ ] The HUD does not cover the board, in wide, square and tall windows
 - [ ] Every theme, on the board and in the menus
-- [ ] The game behind the menus is not shown if the device asks for reduced motion
+- [ ] The chain reaction carries on behind the result
+- [ ] Neither that nor the game behind the menus is shown if the device asks for reduced motion
 - [ ] Sound effects
 - [ ] Touch input
 

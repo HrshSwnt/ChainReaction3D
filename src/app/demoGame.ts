@@ -20,7 +20,7 @@ export class DemoGame {
   private readonly gate = new Gate();
 
   constructor(
-    private readonly view: Pick<BoardView, 'showBoard' | 'animateMove'>,
+    private readonly view: Pick<BoardView, 'showBoard' | 'animateMove' | 'continueReaction'>,
     private readonly random: () => number = Math.random,
   ) {}
 
@@ -57,6 +57,7 @@ export class DemoGame {
         if (signal.aborted) return;
         state = result.state;
       }
+      this.view.continueReaction(state.board, state.winnerId!);
       await pause(DEMO_RESULT_MS);
     }
   }

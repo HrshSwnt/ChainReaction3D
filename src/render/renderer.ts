@@ -5,6 +5,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import type { BoardView } from '../app/controller';
 import type { Board, MoveResult, Position, Wave } from '../game/types';
+import { prefersReducedMotion } from '../reducedMotion';
 import { DEFAULT_THEME, THEMES } from '../theme';
 import type { Theme } from '../theme';
 import { BallLayer } from './ballLayer';
@@ -109,6 +110,10 @@ export class Renderer implements BoardView {
     this.running = result;
     await this.balls.animateMove(result, onWave);
     if (this.running === result) this.running = null;
+  }
+
+  continueReaction(board: Board, winnerId: number) {
+    if (!prefersReducedMotion()) void this.balls.continueReaction(board, winnerId);
   }
 
   setHoverCell(position: Position | null) {

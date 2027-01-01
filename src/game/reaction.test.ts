@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { getCriticalMass } from './board';
-import { placeAndReact } from './reaction';
+import { allPositions, getCriticalMass } from './board';
+import { continueReaction, placeAndReact } from './reaction';
 import { formatBoard, parseBoard } from './notation';
+import type { Board } from './types';
 
 describe('critical mass', () => {
   it.each([5, 7, 9, 11])('is 2 in corners, 3 on edges and 4 inside on a %i board', (size) => {
@@ -61,5 +62,40 @@ describe('placeAndReact', () => {
     const waves = placeAndReact(board, { x: 0, y: 0 }, 0);
     expect(waves).toHaveLength(1);
     expect(board.cells.flat().every((c) => c.owner === 0 || c.owner === null)).toBe(true);
+  });
+});
+
+describe('continueReaction', () => {
+  const totalBalls = (board: Board) =>
+    board.cells.flat().reduce((total, { count }) => total + count, 0);
+
+  it('has nothing to add to a board at rest', () => {
+    expect([...continueReaction(parseBoard('a1 a2 a1', 'a2 a3 a2', '.. .. ..'), 0)]).toEqual([]);
+  });
+
+  it('carries on until the board settles, without changing it', () => {
+    const rows = ['a2 a2 ..', '.. a1 ..', '.. .. ..'];
+    const board = parseBoard(...rows);
+    const waves = [...continueReaction(board, 0)];
+    expect(waves.map((wave) => wave.explosions.map(({ from }) => from))).toEqual([
+      [{ x: 0, y: 0 }],
+      [{ x: 1, y: 0 }],
+    ]);
+    expect(formatBoard(board)).toEqual(rows);
+  });
+
+  it('never ends when there are too many balls to settle', () => {
+    const board = parseBoard('a1 b2 a2', 'a2 a3 a2', 'a1 a2 a1');
+    placeAndReact(board, { x: 0, y: 0 }, 0);
+    // Even with every cell as full as it can be at rest, one ball is left over.
+    const room = allPositions(3).reduce((sum, p) => sum + getCriticalMass(3, p) - 1, 0);
+    expect(totalBalls(board)).toBeGreaterThan(room);
+
+    const reaction = continueReaction(board, 0);
+    for (let i = 0; i < 1000; i++) {
+      const { done, value } = reaction.next();
+      expect(done).toBe(false);
+      expect(value!.explosions.length).toBeGreaterThan(0);
+    }
   });
 });

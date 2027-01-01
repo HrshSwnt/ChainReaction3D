@@ -10,14 +10,16 @@ const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 function setup() {
   const boards: Board[] = [];
   const moves: MoveResult[] = [];
+  const continued: Board[] = [];
   const view = {
+    continueReaction: (board: Board) => void continued.push(board),
     showBoard: (board: Board) => void boards.push(board),
     animateMove: (result: MoveResult) => {
       moves.push(result);
       return new Promise<void>((resolve) => setTimeout(resolve, ANIMATION_MS));
     },
   };
-  return { demo: new DemoGame(view, seededRandom(1)), boards, moves };
+  return { demo: new DemoGame(view, seededRandom(1)), boards, moves, continued };
 }
 
 beforeEach(() => void vi.useFakeTimers());
@@ -32,12 +34,13 @@ describe('DemoGame', () => {
   });
 
   it('plays one game after another', async () => {
-    const { demo, boards, moves } = setup();
+    const { demo, boards, moves, continued } = setup();
     demo.start();
     for (let i = 0; i < 2000 && boards.length < 2; i++) await wait(DEMO_TURN_MS + ANIMATION_MS);
     expect(boards).toHaveLength(2);
     const winner = moves.findIndex(({ state }) => state.phase === 'gameover');
     expect(winner).toBeGreaterThan(0);
+    expect(continued).toEqual([moves[winner].state.board]);
     await wait(DEMO_RESULT_MS + 2 * DEMO_TURN_MS);
     expect(moves.at(-1)!.state.phase).toBe('playing');
   });

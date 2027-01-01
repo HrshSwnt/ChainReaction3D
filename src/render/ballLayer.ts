@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { allPositions, getCriticalMass } from '../game/board';
+import { continueReaction } from '../game/reaction';
 import type { Board, MoveResult, Position, Wave } from '../game/types';
 import { DEFAULT_THEME, THEMES } from '../theme';
 import type { Theme } from '../theme';
@@ -11,6 +12,8 @@ const WAVE_SECONDS = 0.32;
 /** Long chains speed up, but each wave stays slow enough to follow. */
 const MIN_WAVE_SECONDS = 0.14;
 const WAVE_SPEEDUP = 0.94;
+/** Slow, because it goes on behind the result and big flashes in quick succession are unpleasant. */
+const BACKGROUND_WAVE_SECONDS = 0.55;
 
 interface CellBalls {
   owner: number | null;
@@ -43,6 +46,12 @@ export class BallLayer {
 
   private readonly ballGeometry = new THREE.SphereGeometry(1, 32, 24);
   private readonly ringGeometry = new THREE.RingGeometry(0.8, 1, 48).rotateX(-Math.PI / 2);
+  /** Shared, because only one wave runs at a time. */
+  private readonly ringMaterial = new THREE.MeshBasicMaterial({
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
   private theme: Theme = THEMES[DEFAULT_THEME];
   private readonly materials = this.theme.players.map((color) => ({
     resting: createBallMaterial(color, 0.04),
@@ -52,6 +61,8 @@ export class BallLayer {
 
   setTheme(theme: Theme) {
     this.theme = theme;
+    // Adding light to a light board would not show.
+    this.ringMaterial.blending = theme.isLight ? THREE.NormalBlending : THREE.AdditiveBlending;
     this.materials.forEach((materials, playerId) => {
       for (const material of Object.values(materials)) {
         material.color.set(theme.players[playerId]);
@@ -95,13 +106,23 @@ export class BallLayer {
     }
   }
 
+  /** Carries on with the reaction that won the game, until it settles or a board is shown. */
+  async continueReaction(board: Board, winnerId: number): Promise<void> {
+    const generation = this.generation;
+    for (const wave of continueReaction(board, winnerId)) {
+      await this.animateWave(wave, winnerId, BACKGROUND_WAVE_SECONDS);
+      if (generation !== this.generation) return;
+    }
+  }
+
   /** Advances animations by `dt` seconds. */
   update(dt: number) {
     this.time += dt;
     this.animator.tick(dt);
     const follow = 1 - Math.exp(-dt * 14);
     for (const cell of this.cells) {
-      const fullness = cell.meshes.length / (cell.criticalMass - 1);
+      // Won boards can hold overfull cells, which should not spin any faster.
+      const fullness = Math.min(1, cell.meshes.length / (cell.criticalMass - 1));
       cell.angle += dt * (0.4 + fullness * fullness * 2.2);
       this.arrange(cell, follow);
     }
@@ -126,10 +147,11 @@ export class BallLayer {
     const generation = this.generation;
     const flights: Flight[] = [];
     const material = this.materials[playerId].flying;
+    const rings = wave.explosions.map(({ from }) => this.addRing(this.cellAt(from)));
+    this.ringMaterial.color.set(this.theme.players[playerId]);
 
     for (const { from, to } of wave.explosions) {
       const source = this.cellAt(from);
-      this.flash(source, playerId, duration);
       for (const target of to) {
         const mesh = source.meshes.pop()!;
         mesh.material = material;
@@ -141,6 +163,8 @@ export class BallLayer {
 
     await this.animator.run(duration, (t) => {
       const eased = easeInOutQuad(t);
+      this.ringMaterial.opacity = 0.8 * (1 - t);
+      for (const ring of rings) ring.scale.setScalar(this.layout.cellSize * (0.2 + 0.6 * eased));
       // The camera looks straight down, so height is shown by swelling the ball.
       const lift = Math.sin(t * Math.PI);
       for (const { mesh, target, from } of flights) {
@@ -152,32 +176,19 @@ export class BallLayer {
     });
     if (generation !== this.generation) return;
 
+    this.group.remove(...rings);
     for (const { mesh, target } of flights) {
       target.owner = playerId;
       target.meshes.push(mesh);
     }
   }
 
-  private flash(cell: CellBalls, playerId: number, duration: number) {
-    const material = new THREE.MeshBasicMaterial({
-      color: this.theme.players[playerId],
-      transparent: true,
-      depthWrite: false,
-      // Adding light to a light board would not show.
-      blending: this.theme.isLight ? THREE.NormalBlending : THREE.AdditiveBlending,
-    });
-    const ring = new THREE.Mesh(this.ringGeometry, material);
-    ring.position.set(cell.center.x, 0.02, cell.center.z);
+  /** A ring that spreads out from an exploding cell. */
+  private addRing({ center }: CellBalls): THREE.Mesh {
+    const ring = new THREE.Mesh(this.ringGeometry, this.ringMaterial);
+    ring.position.set(center.x, 0.02, center.z);
     this.group.add(ring);
-    void this.animator
-      .run(duration, (t) => {
-        ring.scale.setScalar(this.layout.cellSize * (0.2 + 0.6 * easeInOutQuad(t)));
-        material.opacity = 0.8 * (1 - t);
-      })
-      .then(() => {
-        this.group.remove(ring);
-        material.dispose();
-      });
+    return ring;
   }
 
   /** Moves resting balls toward their place in the cluster; `follow` of 1 snaps. */

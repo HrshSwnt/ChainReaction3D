@@ -1,4 +1,4 @@
-import { getCell, getCriticalMass, getNeighbors } from './board';
+import { allPositions, cloneBoard, getCell, getCriticalMass, getNeighbors } from './board';
 import type { Board, Explosion, Position, Wave } from './types';
 
 /**
@@ -18,16 +18,29 @@ export function placeAndReact(board: Board, position: Position, playerId: number
   cell.count++;
 
   const waves: Wave[] = [];
-  let unstable = [position].filter((p) => isUnstable(board, p));
-
-  while (unstable.length > 0) {
-    const { wave, touched } = explode(board, unstable, playerId);
+  for (const wave of react(board, [position], playerId)) {
     waves.push(wave);
     if (ownsEveryBall(board, playerId)) break;
+  }
+  return waves;
+}
+
+/**
+ * What would happen next on a won board, where the reaction was cut short. It may
+ * never end, so take one wave at a time. Only for show: `board` is not changed.
+ */
+export function continueReaction(board: Board, playerId: number): Generator<Wave, void> {
+  return react(cloneBoard(board), allPositions(board.size), playerId);
+}
+
+/** Explodes whichever of `positions` are full, then whatever that fills, and so on. */
+function* react(board: Board, positions: Position[], playerId: number): Generator<Wave, void> {
+  let unstable = positions.filter((p) => isUnstable(board, p));
+  while (unstable.length > 0) {
+    const { wave, touched } = explode(board, unstable, playerId);
+    yield wave;
     unstable = touched.filter((p) => isUnstable(board, p));
   }
-
-  return waves;
 }
 
 function explode(

@@ -20,6 +20,7 @@ function setup(random = () => 0.999) {
       result.waves.forEach(onWave);
       await new Promise((resolve) => setTimeout(resolve, ANIMATION_MS));
     }),
+    continueReaction: vi.fn<BoardView['continueReaction']>(),
     setHoverCell: vi.fn<BoardView['setHoverCell']>(),
     setSelectedCell: vi.fn<BoardView['setSelectedCell']>(),
   };
@@ -75,7 +76,7 @@ describe('AI turns', () => {
   });
 
   it('plays an all-AI game through to a winner', async () => {
-    const { ui, audio, start } = setup();
+    const { view, ui, audio, start, hud } = setup();
     start({ playerCount: 3, aiCount: 3, playerNames: ['Joe', 'Ada', 'Kai'] });
     await vi.runAllTimersAsync();
     expect(ui.showGameOver).toHaveBeenCalledExactlyOnceWith(
@@ -83,6 +84,8 @@ describe('AI turns', () => {
       false,
     );
     expect(audio.playWin).toHaveBeenCalledOnce();
+    const [{ board, winnerId }] = hud();
+    expect(view.continueReaction).toHaveBeenCalledExactlyOnceWith(board, winnerId);
   });
 
   it('ignores taps while the AI is thinking or a move is animating', async () => {

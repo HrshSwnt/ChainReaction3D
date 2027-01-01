@@ -52,6 +52,7 @@ class Device {
       {
         showBoard: noop,
         animateMove: () => new Promise((resolve) => setTimeout(resolve, this.animationMs)),
+        continueReaction: noop,
         setHoverCell: noop,
         setSelectedCell: noop,
       },

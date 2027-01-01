@@ -1,7 +1,7 @@
 import type { BufferGeometry, Mesh, MeshStandardMaterial } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { chooseMove } from '../game/ai';
-import { allPositions, createBoard } from '../game/board';
+import { allPositions, createBoard, getCriticalMass } from '../game/board';
 import { createGame, playMove } from '../game/engine';
 import { parseBoard } from '../game/notation';
 import { seededRandom } from '../game/testing';
@@ -145,5 +145,49 @@ describe('changing the theme', () => {
       return `#${material.color.getHexString()}`;
     });
     expect(new Set(colors)).toEqual(new Set([THEMES.paper.players[0]]));
+  });
+});
+
+describe('carrying on after a win', () => {
+  const countDrawn = (layer: BallLayer, board: Board) =>
+    drawn(layer, board).reduce((total, { count }) => total + count, 0);
+
+  it('keeps exploding with the same balls until another board is shown', async () => {
+    const board = parseBoard('a1 a3 a2', 'a2 a4 a2', 'a1 a3 a1');
+    const layer = new BallLayer();
+    layer.show(board);
+    const balls = new Set(layer.group.children);
+    const total = countDrawn(layer, board);
+    let done = false;
+    const running = layer.continueReaction(board, 0).then(() => (done = true));
+
+    const looks = new Set<string>();
+    for (let frame = 0; frame < 60 * 60; frame++) {
+      layer.update(FRAME);
+      await Promise.resolve();
+      await Promise.resolve();
+      looks.add(JSON.stringify(drawn(layer, board)));
+      // Besides the balls there is at most one ring for each cell.
+      expect(layer.group.children.length).toBeLessThanOrEqual(total + 9);
+    }
+    expect(done).toBe(false);
+    expect(looks.size).toBeGreaterThan(1);
+    expect([...balls].every((ball) => layer.group.children.includes(ball))).toBe(true);
+
+    layer.show(createBoard(5));
+    await running;
+    for (let frame = 0; frame < 120; frame++) layer.update(FRAME);
+    expect(layer.group.children).toHaveLength(0);
+  });
+
+  it('comes to rest if the board can settle', async () => {
+    const board = parseBoard('a2 a2 ..', '.. a1 ..', '.. .. ..');
+    const layer = new BallLayer();
+    layer.show(board);
+    await runUntilDone(layer, layer.continueReaction(board, 0));
+    for (const position of allPositions(3)) {
+      expect(layer.getCell(position).count).toBeLessThan(getCriticalMass(3, position));
+    }
+    expect(layer.group.children).toHaveLength(countDrawn(layer, board));
   });
 });

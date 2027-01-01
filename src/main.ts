@@ -10,6 +10,7 @@ import { generateNames } from './game/names';
 import { attachBoardInput } from './input/boardInput';
 import { PeerTransport } from './net/peerTransport';
 import { parseRoomCode } from './net/roomCode';
+import { prefersReducedMotion } from './reducedMotion';
 import { Renderer } from './render/renderer';
 import { DEFAULT_THEME, THEMES, isThemeId } from './theme';
 import type { ThemeId } from './theme';
@@ -26,7 +27,6 @@ app.append(canvasContainer);
 
 const renderer = new Renderer(canvasContainer);
 const demo = new DemoGame(renderer);
-const prefersStillness = matchMedia('(prefers-reduced-motion: reduce)');
 const ui = new DomUI(app, settings, {
   onStart: (chosen) => controller.startGame(chosen),
   onSettingsChange: (changed) => controller.applySettings(changed),
@@ -36,7 +36,7 @@ const ui = new DomUI(app, settings, {
   },
   onMenus: (open) => {
     renderer.setBackdrop(open);
-    if (open && !prefersStillness.matches) demo.start();
+    if (open && !prefersReducedMotion()) demo.start();
     else demo.stop();
   },
   onEmote: (emote) => controller.sendEmote(emote),

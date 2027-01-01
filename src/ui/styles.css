@@ -1063,8 +1063,8 @@ button:focus-visible,
   align-items: center;
   justify-content: center;
   z-index: 200;
-  background: color-mix(in srgb, var(--bg-primary) 75%, transparent);
-  backdrop-filter: blur(8px);
+  background: color-mix(in srgb, var(--bg-primary) 45%, transparent);
+  backdrop-filter: blur(3px);
 }
 
 .gameover-content {
