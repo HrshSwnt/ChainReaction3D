@@ -61,8 +61,8 @@ html, body {
   left: 0;
 }
 
-/* Setup Panel */
-.setup-panel {
+/* Menus */
+.menu-panel {
   position: absolute;
   top: 0;
   left: 0;
@@ -75,7 +75,7 @@ html, body {
   background: var(--bg-primary);
 }
 
-.setup-content {
+.menu-content {
   background: var(--bg-secondary);
   border: 1px solid var(--border);
   border-radius: 16px;
@@ -86,7 +86,7 @@ html, body {
   overflow-y: auto;
 }
 
-.setup-content h1 {
+.menu-content h1 {
   font-size: 2rem;
   margin-bottom: 8px;
   background: linear-gradient(135deg, var(--accent), #ff00ff);
@@ -250,14 +250,184 @@ button:focus-visible,
   transition: all 0.3s;
 }
 
-.primary-btn:hover {
+.primary-btn:hover:not(:disabled) {
   transform: translateY(-2px);
   box-shadow: 0 8px 20px rgba(0, 229, 255, 0.3);
 }
 
-.start-btn {
+.primary-btn:disabled,
+.secondary-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+.secondary-btn {
+  padding: 16px;
+  border: 1px solid var(--accent);
+  background: none;
+  color: var(--accent);
+  font-size: 1.1rem;
+  font-weight: 600;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.secondary-btn:hover:not(:disabled) {
+  background: rgba(0, 229, 255, 0.1);
+}
+
+.text-btn {
   width: 100%;
+  margin-top: 8px;
+  padding: 10px;
+  border: none;
+  background: none;
+  color: var(--text-secondary);
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+.text-btn:hover {
+  color: var(--text-primary);
+}
+
+.menu-actions {
+  display: grid;
+  grid-template-columns: 3fr 2fr;
+  gap: 12px;
   margin-top: 16px;
+}
+
+.menu-actions button {
+  padding-left: 8px;
+  padding-right: 8px;
+  white-space: nowrap;
+}
+
+/* Online menu */
+.online-entry,
+.online-room {
+  margin-top: 16px;
+}
+
+.field,
+.field .setting-label {
+  display: block;
+}
+
+.text-input {
+  width: 100%;
+  padding: 12px;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.text-input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.text-input:disabled {
+  opacity: 0.5;
+}
+
+.join-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.join-form .field {
+  flex: 1;
+  min-width: 0;
+}
+
+.join-form .primary-btn {
+  padding: 11px 24px;
+}
+
+.room-code-input:not(:placeholder-shown) {
+  letter-spacing: 3px;
+  text-transform: uppercase;
+}
+
+.divider {
+  margin: 0 0 20px;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.create-btn,
+.online-room .start-btn {
+  width: 100%;
+}
+
+.online-status {
+  min-height: 1.3em;
+  margin-top: 16px;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.online-status.error {
+  color: var(--danger);
+}
+
+.room-code-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20px;
+}
+
+.room-code {
+  color: var(--accent);
+  font-size: 2rem;
+  font-weight: 700;
+  letter-spacing: 6px;
+  user-select: all;
+}
+
+.room-players .name-row {
+  min-width: 0;
+  padding: 9px 10px;
+  cursor: default;
+}
+
+.room-players .name-suffix {
+  flex: none;
+  margin-left: auto;
+  font-size: 0.85rem;
+}
+
+.guest-options {
+  margin-bottom: 8px;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+/* Covers the board, but not the HUD, so it is still possible to leave. */
+.connection-notice {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.6);
+}
+
+.connection-notice p {
+  padding: 16px 24px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: 12px;
 }
 
 /* HUD Panel */
@@ -484,7 +654,7 @@ button:focus-visible,
 
   .setup-content h1,
   .subtitle,
-  .start-btn {
+  .menu-actions {
     grid-column: 1 / -1;
   }
 
@@ -493,17 +663,21 @@ button:focus-visible,
     grid-row: 3 / span 2;
   }
 
-  .name-list {
+  .names .name-list {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
 @media (max-width: 600px) {
-  .setup-content {
+  .menu-actions button {
+    font-size: 1rem;
+  }
+
+  .menu-content {
     padding: 20px 24px;
   }
 
-  .setup-content h1 {
+  .menu-content h1 {
     font-size: 1.5rem;
   }
 
@@ -534,7 +708,7 @@ button:focus-visible,
 
 /* Short screens, such as laptops with browser chrome and phones on their side. */
 @media (max-height: 700px), (max-width: 759px) and (max-height: 800px) {
-  .setup-content {
+  .menu-content {
     padding-top: 16px;
     padding-bottom: 16px;
   }
@@ -557,9 +731,13 @@ button:focus-visible,
     padding: 5px 0;
   }
 
-  .start-btn {
+  .menu-actions {
     margin-top: 10px;
-    padding: 12px;
+  }
+
+  .primary-btn,
+  .secondary-btn {
+    padding: 12px 8px;
   }
 }
 
@@ -583,7 +761,7 @@ button:focus-visible,
 }
 
 @media (max-width: 759px) and (max-height: 620px) {
-  .setup-content {
+  .menu-content {
     max-height: calc(100vh - 16px);
     padding-top: 12px;
     padding-bottom: 12px;
@@ -616,7 +794,8 @@ button:focus-visible,
     text-align: center;
   }
 
-  .start-btn {
-    padding: 10px;
+  .menu-actions button {
+    padding-top: 10px;
+    padding-bottom: 10px;
   }
 }

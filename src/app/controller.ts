@@ -1,7 +1,8 @@
-import { chooseMove } from '../game/ai';
-import { canUndo, createGame, getCurrentPlayer, isLegalMove, playMove, undo } from '../game/engine';
+import { createGame, isLegalMove, playMove, undo } from '../game/engine';
 import { displayName } from '../game/names';
 import type { Board, GameState, MoveResult, Position, Wave } from '../game/types';
+import { localSession } from './session';
+import type { GameSession } from './session';
 import type { GameSettings } from './settings';
 
 /** The 3D board. */
@@ -16,15 +17,19 @@ export interface BoardView {
 }
 
 export interface HudStatus {
-  aiThinking: boolean;
+  /** Whether the current player is an AI or someone on another device. */
+  waiting: boolean;
   canUndo: boolean;
+  online: boolean;
+  you: number | null;
+  away: ReadonlySet<number>;
 }
 
 /** The menus and heads-up display. */
 export interface GameUI {
   showSetup(): void;
   showGame(): void;
-  showGameOver(winnerName: string): void;
+  showGameOver(winnerName: string, online: boolean): void;
   updateHud(state: GameState, status: HudStatus): void;
 }
 
@@ -36,16 +41,16 @@ export interface GameAudio {
   playWin(): void;
 }
 
-export const AI_THINK_MS = 500;
-
 /** Runs a game: whose turn it is, when input is accepted, and what is shown. */
 export class GameController {
   private state: GameState | null = null;
-  /** True while a move is animating or an AI player is thinking. */
+  private session: GameSession = localSession;
+  /** True while a move is animating or someone else's move is awaited. */
   private busy = false;
+  private waiting = false;
   private pendingCell: Position | null = null;
-  /** Changes whenever a game starts or ends, so work from an old game can stop. */
-  private session = 0;
+  /** Aborted when a game starts or ends, so work from the old one can stop. */
+  private game = new AbortController();
 
   constructor(
     private readonly view: BoardView,
@@ -63,41 +68,54 @@ export class GameController {
     this.view.setAmoledMode(settings.amoledMode);
   }
 
+  /** Starts a game shared on this device. */
   startGame(settings: GameSettings) {
     this.applySettings(settings);
-    this.endSession();
-    this.state = createGame(
-      settings.playerCount,
-      settings.aiCount,
-      settings.boardSize,
-      settings.playerNames,
-    );
-    this.view.showBoard(this.state.board);
+    const { playerCount, aiCount, boardSize, playerNames } = settings;
+    this.play(createGame(playerCount, aiCount, boardSize, playerNames), localSession);
+  }
+
+  /** Shows a game, which may already be under way, and plays it from there. */
+  play(state: GameState, session: GameSession) {
+    this.stop();
+    this.state = state;
+    this.session = session;
+    this.view.showBoard(state.board);
     this.ui.showGame();
-    void this.takeTurns(this.state);
+    void this.takeTurns(state);
+  }
+
+  /** Ends the current game, if any, without changing what is on screen. */
+  stop() {
+    this.game.abort();
+    this.game = new AbortController();
+    this.state = null;
+    this.busy = false;
+    this.waiting = false;
+    this.select(null);
+    this.view.setHoverCell(null);
   }
 
   openSetup() {
-    this.endSession();
-    this.state = null;
+    this.stop();
     this.ui.showSetup();
   }
 
   undo() {
-    if (!this.state || this.busy || !canUndo(this.state)) return;
+    if (!this.state || this.busy || !this.session.canUndo(this.state)) return;
     this.state = undo(this.state);
     this.select(null);
     this.view.showBoard(this.state.board);
     this.ui.showGame();
-    this.updateHud(this.state);
+    this.refreshHud();
   }
 
   hoverCell(position: Position | null) {
-    this.view.setHoverCell(position && this.canHumanPlay(position) ? position : null);
+    this.view.setHoverCell(position && this.canTap(position) ? position : null);
   }
 
   tapCell(position: Position) {
-    if (!this.state || !this.canHumanPlay(position)) return;
+    if (!this.state || !this.canTap(position)) return;
 
     const confirmed = this.pendingCell?.x === position.x && this.pendingCell.y === position.y;
     if (this.settings.tapToConfirm && !confirmed) {
@@ -107,73 +125,73 @@ export class GameController {
     void this.takeTurns(this.state, position);
   }
 
-  private canHumanPlay(position: Position): boolean {
+  /** Call when something the session reports, such as who is away, has changed. */
+  refreshHud() {
+    if (!this.state) return;
+    const { online, you, away } = this.session;
+    this.ui.updateHud(this.state, {
+      waiting: this.waiting,
+      canUndo: !this.busy && this.session.canUndo(this.state),
+      online,
+      you,
+      away,
+    });
+  }
+
+  private canTap(position: Position): boolean {
     return (
       this.state !== null &&
       !this.busy &&
-      !getCurrentPlayer(this.state).isAI &&
+      this.session.isLocalTurn(this.state) &&
       isLegalMove(this.state, position)
     );
   }
 
-  /** Plays `humanMove` if given, then every AI turn up to the next human one. */
-  private async takeTurns(state: GameState, humanMove?: Position) {
-    const session = this.session;
-    const isStale = () => session !== this.session;
+  /** Plays `localMove` if given, then every turn up to the next local one. */
+  private async takeTurns(state: GameState, localMove?: Position) {
+    const { signal } = this.game;
+    const { session } = this;
 
     this.busy = true;
     this.select(null);
     this.view.setHoverCell(null);
 
-    let move = humanMove ?? null;
+    let move = localMove ?? null;
     while (state.phase === 'playing') {
       if (!move) {
-        if (!getCurrentPlayer(state).isAI) break;
-        this.updateHud(state, true);
-        await delay(AI_THINK_MS);
-        if (isStale()) return;
-        move = chooseMove(state);
+        if (session.isLocalTurn(state)) break;
+        this.waiting = true;
+        this.refreshHud();
+        move = await session.nextMove(state, signal);
+        if (signal.aborted) return;
+        this.waiting = false;
       }
 
-      const result = move && playMove(state, move);
-      if (!result) throw new Error(`No legal move for player ${state.currentPlayerId}`);
+      const result = playMove(state, move);
+      if (!result) throw new Error(`Illegal move by player ${state.currentPlayerId}`);
       move = null;
 
-      this.updateHud(state);
+      session.movePlayed(result);
+      this.refreshHud();
       this.audio.playPlace();
       await this.view.animateMove(result, (wave) => {
         this.audio.playExplosion();
         if (wave.captured) this.audio.playCapture();
       });
-      if (isStale()) return;
+      if (signal.aborted) return;
       this.state = state = result.state;
     }
 
     this.busy = false;
-    this.updateHud(state);
+    this.refreshHud();
     if (state.winnerId !== null) {
       this.audio.playWin();
-      this.ui.showGameOver(displayName(state.players[state.winnerId]));
+      this.ui.showGameOver(displayName(state.players[state.winnerId]), session.online);
     }
-  }
-
-  private endSession() {
-    this.session++;
-    this.busy = false;
-    this.select(null);
-    this.view.setHoverCell(null);
   }
 
   private select(position: Position | null) {
     this.pendingCell = position;
     this.view.setSelectedCell(position);
   }
-
-  private updateHud(state: GameState, aiThinking = false) {
-    this.ui.updateHud(state, { aiThinking, canUndo: !this.busy && canUndo(state) });
-  }
-}
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }

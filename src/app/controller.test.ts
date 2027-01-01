@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GameState } from '../game/types';
-import { AI_THINK_MS, GameController } from './controller';
+import { GameController } from './controller';
 import type { BoardView, GameAudio, GameUI, HudStatus } from './controller';
+import { AI_THINK_MS } from './session';
 import { DEFAULT_SETTINGS } from './settings';
 import type { GameSettings } from './settings';
 
@@ -50,12 +51,12 @@ describe('AI turns', () => {
     start({ playerCount: 2, aiCount: 1 });
     controller.tapCell({ x: 0, y: 0 });
     await settle();
-    expect(hud()[1]).toEqual({ aiThinking: true, canUndo: false });
+    expect(hud()[1]).toMatchObject({ waiting: true, canUndo: false });
 
     await oneAITurn();
     expect(view.animateMove.mock.calls.map(([result]) => result.move.playerId)).toEqual([0, 1]);
     expect(hud()[0].currentPlayerId).toBe(0);
-    expect(hud()[1]).toEqual({ aiThinking: false, canUndo: true });
+    expect(hud()[1]).toMatchObject({ waiting: false, canUndo: true });
   });
 
   it('plays several AI players in a row', async () => {
@@ -71,7 +72,10 @@ describe('AI turns', () => {
     const { ui, audio, start } = setup();
     start({ playerCount: 3, aiCount: 3, playerNames: ['Joe', 'Ada', 'Kai'] });
     await vi.runAllTimersAsync();
-    expect(ui.showGameOver).toHaveBeenCalledExactlyOnceWith(expect.stringMatching(/^(Joe|Ada|Kai) \(AI\)$/));
+    expect(ui.showGameOver).toHaveBeenCalledExactlyOnceWith(
+      expect.stringMatching(/^(Joe|Ada|Kai) \(AI\)$/),
+      false,
+    );
     expect(audio.playWin).toHaveBeenCalledOnce();
   });
 

@@ -1,0 +1,227 @@
+import type { RoomView } from '../app/online';
+import { AI_COUNTS, BOARD_SIZES } from '../app/settings';
+import { MAX_PLAYERS } from '../game/engine';
+import { MAX_NAME_LENGTH } from '../game/names';
+import type { RoomErrorReason } from '../net/connection';
+import { createRoomLink, parseRoomCode } from '../net/roomCode';
+import { PLAYER_COLORS } from '../theme';
+import { ChoiceGroup, formatBoardSize } from './choiceGroup';
+import { createElement, query } from './dom';
+
+const ERROR_TEXT: Record<RoomErrorReason, string> = {
+  'code-taken': 'Could not find a free room code. Please try again.',
+  'not-found': 'No room with that code. Check it with the host.',
+  unreachable: 'Could not connect. Check your internet connection and try again.',
+  full: 'That room is full.',
+  started: 'That game has already started. Try again when it finishes.',
+  version: 'You and the host have different versions of the game. Both reload the page.',
+  replaced: 'You joined this room from another tab.',
+  closed: 'The host closed the room.',
+  lost: 'Lost the connection to the host.',
+};
+
+export interface OnlinePanelHandlers {
+  onCreate(name: string): void;
+  onJoin(code: string, name: string): void;
+  onOptions(options: { boardSize: number; aiCount: number }): void;
+  onStart(): void;
+  /** Leaves the room, or stops connecting to one. */
+  onLeave(): void;
+  onBack(): void;
+}
+
+/** Menu for creating or joining a room, and the room itself. */
+export class OnlinePanel {
+  readonly element: HTMLElement;
+  private readonly entry: HTMLElement;
+  private readonly roomView: HTMLElement;
+  private readonly nameInput: HTMLInputElement;
+  private readonly codeInput: HTMLInputElement;
+  private readonly status: HTMLElement;
+  private readonly copyButton: HTMLButtonElement;
+  private readonly startButton: HTMLButtonElement;
+  private readonly boardSize: ChoiceGroup;
+  private readonly aiCount: ChoiceGroup;
+  private room: RoomView | null = null;
+  private connecting = false;
+
+  constructor(private readonly handlers: OnlinePanelHandlers) {
+    this.element = createElement(`
+      <div class="menu-panel">
+        <div class="menu-content">
+          <h1>Play Online</h1>
+          <div class="online-entry">
+            <label class="setting-group field">
+              <span class="setting-label">Your Name</span>
+              <input type="text" class="text-input online-name" maxlength="${MAX_NAME_LENGTH}"
+                autocomplete="off" spellcheck="false" />
+            </label>
+            <form class="setting-group join-form">
+              <label class="field">
+                <span class="setting-label">Join a Room</span>
+                <input type="text" class="text-input room-code-input" placeholder="Room code"
+                  autocomplete="off" autocapitalize="characters" spellcheck="false" />
+              </label>
+              <button type="submit" class="primary-btn">Join</button>
+            </form>
+            <div class="divider">or</div>
+            <button type="button" class="secondary-btn create-btn">Create a Room</button>
+            <p class="online-status" role="status"></p>
+            <button type="button" class="text-btn back-btn">Back</button>
+          </div>
+          <div class="online-room">
+            <div class="room-code-row">
+              <div>
+                <div class="setting-label">Room Code</div>
+                <div class="room-code"></div>
+              </div>
+              <button type="button" class="hud-btn copy-btn">Copy Link</button>
+            </div>
+            <div class="setting-group">
+              <div class="setting-label">Players</div>
+              <div class="name-list room-players" aria-live="polite"></div>
+            </div>
+            <div class="host-options"></div>
+            <p class="guest-options"></p>
+            <button type="button" class="primary-btn start-btn">Start Game</button>
+            <button type="button" class="text-btn leave-btn">Leave Room</button>
+          </div>
+        </div>
+      </div>
+    `);
+    this.entry = query(this.element, '.online-entry');
+    this.roomView = query(this.element, '.online-room');
+    this.nameInput = query<HTMLInputElement>(this.element, '.online-name');
+    this.codeInput = query<HTMLInputElement>(this.element, '.room-code-input');
+    this.status = query(this.element, '.online-status');
+    this.copyButton = query<HTMLButtonElement>(this.element, '.copy-btn');
+    this.startButton = query<HTMLButtonElement>(this.element, '.start-btn');
+
+    this.boardSize = new ChoiceGroup(
+      'Board Size',
+      BOARD_SIZES,
+      (boardSize) => this.changeOptions({ boardSize }),
+      formatBoardSize,
+    );
+    this.aiCount = new ChoiceGroup('AI Players', AI_COUNTS.slice(0, MAX_PLAYERS), (aiCount) =>
+      this.changeOptions({ aiCount }),
+    );
+    query(this.element, '.host-options').append(this.boardSize.element, this.aiCount.element);
+
+    query(this.element, '.join-form').addEventListener('submit', (event) => {
+      event.preventDefault();
+      this.join();
+    });
+    query(this.element, '.create-btn').addEventListener('click', () =>
+      handlers.onCreate(this.nameInput.value),
+    );
+    query(this.element, '.back-btn').addEventListener('click', () => {
+      if (this.connecting) handlers.onLeave();
+      else handlers.onBack();
+    });
+    query(this.element, '.leave-btn').addEventListener('click', () => handlers.onLeave());
+    this.copyButton.addEventListener('click', () => void this.copyLink());
+    this.startButton.addEventListener('click', () => handlers.onStart());
+    this.showEntry({ connecting: false, error: null });
+  }
+
+  /** Fills in what is already known, without overwriting anything typed. */
+  prefill({ name, code }: { name: string; code?: string }) {
+    if (!this.nameInput.value) this.nameInput.value = name;
+    if (code) this.codeInput.value = code;
+  }
+
+  showEntry({ connecting, error }: { connecting: boolean; error: RoomErrorReason | null }) {
+    this.room = null;
+    this.connecting = connecting;
+    this.entry.hidden = false;
+    this.roomView.hidden = true;
+    for (const control of this.entry.querySelectorAll<HTMLButtonElement | HTMLInputElement>(
+      'input, button:not(.back-btn)',
+    )) {
+      control.disabled = connecting;
+    }
+    query(this.entry, '.back-btn').textContent = connecting ? 'Cancel' : 'Back';
+    this.setStatus(connecting ? 'Connecting…' : error ? ERROR_TEXT[error] : '', error !== null);
+  }
+
+  showRoom(room: RoomView) {
+    this.room = room;
+    this.connecting = false;
+    this.entry.hidden = true;
+    this.roomView.hidden = false;
+    const { lobby, isHost, code, canStart } = room;
+
+    query(this.roomView, '.room-code').textContent = code;
+    query(this.roomView, '.room-players').replaceChildren(
+      ...lobby.players.map((name, seat) => createPlayerRow(name, seat, describe(seat, lobby.you))),
+      ...Array.from({ length: lobby.aiCount }, (_, i) =>
+        createPlayerRow('AI player', lobby.players.length + i, ''),
+      ),
+    );
+
+    query(this.roomView, '.host-options').hidden = !isHost;
+    query(this.roomView, '.guest-options').hidden = isHost;
+    this.startButton.hidden = !isHost;
+    this.boardSize.update(lobby.boardSize);
+    this.aiCount.update(lobby.aiCount, (count) => lobby.players.length + count <= MAX_PLAYERS);
+    this.startButton.disabled = !canStart;
+    this.startButton.textContent = canStart ? 'Start Game' : 'Waiting for Players…';
+    query(this.roomView, '.guest-options').textContent = lobby.inGame
+      ? 'A game is still being played.'
+      : `${formatBoardSize(lobby.boardSize)} board. Waiting for the host to start…`;
+  }
+
+  private join() {
+    const code = parseRoomCode(this.codeInput.value);
+    if (!code) {
+      this.setStatus('Enter the 5-character room code, or paste the link.', true);
+      return;
+    }
+    this.codeInput.value = code;
+    this.handlers.onJoin(code, this.nameInput.value);
+  }
+
+  private changeOptions(change: { boardSize?: number; aiCount?: number }) {
+    if (!this.room) return;
+    const { boardSize, aiCount } = this.room.lobby;
+    this.handlers.onOptions({ boardSize, aiCount, ...change });
+  }
+
+  private async copyLink() {
+    if (!this.room) return;
+    const link = createRoomLink(location.href, this.room.code);
+    try {
+      await navigator.clipboard.writeText(link);
+      this.copyButton.textContent = 'Copied!';
+    } catch {
+      // No clipboard access; the code on screen still works.
+      this.copyButton.textContent = 'Use the code';
+    }
+    setTimeout(() => (this.copyButton.textContent = 'Copy Link'), 2000);
+  }
+
+  private setStatus(text: string, isError: boolean) {
+    this.status.textContent = text;
+    this.status.classList.toggle('error', isError);
+  }
+}
+
+function describe(seat: number, you: number): string {
+  return [seat === 0 ? 'Host' : '', seat === you ? 'You' : ''].filter(Boolean).join(', ');
+}
+
+/** Names come from other people, so they are only ever inserted as text. */
+function createPlayerRow(name: string, seat: number, note: string): HTMLElement {
+  const row = createElement(`
+    <div class="name-row">
+      <span class="player-dot"></span>
+      <span class="player-name"></span>
+      <span class="name-suffix"></span>
+    </div>
+  `);
+  row.style.setProperty('--player-color', PLAYER_COLORS[seat].hex);
+  query(row, '.player-name').textContent = name;
+  query(row, '.name-suffix').textContent = note && `(${note})`;
+  return row;
+}

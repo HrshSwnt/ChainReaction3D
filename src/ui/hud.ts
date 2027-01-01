@@ -7,7 +7,8 @@ import { createElement, query } from './dom';
 
 interface HudHandlers {
   onUndo(): void;
-  onNewGame(): void;
+  /** Ends a game on this device, or leaves an online room. */
+  onQuit(): void;
 }
 
 /** In-game overlay: whose turn it is, who is still in, and the controls. */
@@ -17,9 +18,13 @@ export class Hud {
   private readonly currentName: HTMLElement;
   private readonly thinking: HTMLElement;
   private readonly undoButton: HTMLButtonElement;
+  private readonly quitButton: HTMLButtonElement;
   private readonly players: HTMLElement;
+  private online = false;
+  /** Runs out if leaving is not confirmed. */
+  private confirmTimer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(handlers: HudHandlers) {
+  constructor(private readonly handlers: HudHandlers) {
     this.element = createElement(`
       <div class="hud-panel">
         <div class="hud-top">
@@ -34,7 +39,7 @@ export class Hud {
           </div>
           <div class="hud-controls">
             <button type="button" class="hud-btn undo-btn" title="Undo your last move">↶ Undo</button>
-            <button type="button" class="hud-btn new-game-btn" title="New game">⟳ New</button>
+            <button type="button" class="hud-btn quit-btn"></button>
           </div>
         </div>
         <div class="hud-players"></div>
@@ -47,15 +52,22 @@ export class Hud {
     this.players = query(this.element, '.hud-players');
 
     this.undoButton.addEventListener('click', handlers.onUndo);
-    query(this.element, '.new-game-btn').addEventListener('click', handlers.onNewGame);
+    this.quitButton = query<HTMLButtonElement>(this.element, '.quit-btn');
+    this.quitButton.addEventListener('click', () => this.handleQuit());
   }
 
-  update(state: GameState, { aiThinking, canUndo }: HudStatus) {
+  update(state: GameState, { waiting, canUndo, online, you, away }: HudStatus) {
     const current = getCurrentPlayer(state);
     this.currentPlayer.style.setProperty('--player-color', PLAYER_COLORS[current.id].hex);
-    setPlayerLabel(this.currentName, current);
-    this.thinking.hidden = !aiThinking;
+    const suffix = (player: Player) => {
+      if (away.has(player.id)) return ' (Away)';
+      return player.id === you ? ' (You)' : nameSuffix(player);
+    };
+    setPlayerLabel(this.currentName, current.name, suffix(current));
+    this.thinking.hidden = !waiting;
+    this.undoButton.hidden = online;
     this.undoButton.disabled = !canUndo;
+    if (this.online !== online || !this.quitButton.textContent) this.resetQuit(online);
 
     this.players.replaceChildren(
       ...state.players.map((player) => {
@@ -65,7 +77,7 @@ export class Hud {
             <span class="player-label"></span>
           </div>
         `);
-        setPlayerLabel(query(item, '.player-label'), player);
+        setPlayerLabel(query(item, '.player-label'), player.name, suffix(player));
         item.style.setProperty('--player-color', PLAYER_COLORS[player.id].hex);
         item.classList.toggle('active', player.id === current.id);
         item.classList.toggle('eliminated', !isAlive(state, player.id));
@@ -73,16 +85,34 @@ export class Hud {
       }),
     );
   }
+
+  /** Leaving affects other people online, so there it takes a second tap. */
+  private handleQuit() {
+    if (!this.online || this.confirmTimer !== undefined) {
+      this.resetQuit(this.online);
+      this.handlers.onQuit();
+      return;
+    }
+    this.quitButton.textContent = 'Really leave?';
+    this.confirmTimer = setTimeout(() => this.resetQuit(this.online), 3000);
+  }
+
+  private resetQuit(online: boolean) {
+    clearTimeout(this.confirmTimer);
+    this.confirmTimer = undefined;
+    this.online = online;
+    this.quitButton.textContent = online ? 'Leave' : '⟳ New';
+  }
 }
 
 /**
- * Shows a name that shortens to fit, keeping "(AI)" in full. Names are typed by
+ * Shows a name that shortens to fit, keeping what follows it in full. Names are typed by
  * players, so they are only ever inserted as text.
  */
-function setPlayerLabel(label: HTMLElement, player: Player) {
-  const name = document.createElement('span');
-  name.className = 'player-name';
-  name.textContent = player.name;
-  label.replaceChildren(name, nameSuffix(player));
-  label.title = player.name;
+function setPlayerLabel(label: HTMLElement, name: string, suffix: string) {
+  const nameElement = document.createElement('span');
+  nameElement.className = 'player-name';
+  nameElement.textContent = name;
+  label.replaceChildren(nameElement, suffix);
+  label.title = name;
 }

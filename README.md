@@ -9,6 +9,7 @@ A sleek 3D Chain Reaction board game built with Three.js and Vite.
 - 🎮 **3D Rendering** - Beautiful 3D balls with bloom/glow effects using Three.js
 - 🎨 **Multiple Board Sizes** - 5×5, 7×7, 9×9, and 11×11 grids
 - 👥 **Flexible Players** - 2-6 players with configurable AI opponents
+- 🌐 **Online Multiplayer** - Share a room code or link and play from your own devices
 - ✏️ **Player Names** - Everyone gets a random name, which you can change before starting
 - 🌑 **AMOLED Mode** - Pure black background for OLED displays
 - ♿ **Accessibility** - Tap-to-confirm mode for users who need extra confirmation
@@ -45,11 +46,26 @@ npm run check
 
 Undo returns to your previous turn, taking back any AI moves made since.
 
+## Playing Online
+
+1. Choose **Play Online**, then **Create a Room**
+2. Send friends the room code or link, for up to 6 players including AI
+3. Pick the board size and any AI players, then start
+
+If someone loses their connection, the game tries to put them back in their seat. After
+20 seconds away, the AI plays for them until they return. The host's browser runs the game,
+so the room closes if the host leaves or reloads. There is no undo online.
+
+Browsers connect directly to each other using WebRTC. That means players in a room can see
+each other's IP addresses. PeerJS's free public server introduces the browsers, and its relay
+carries the game when a network blocks direct connections.
+
 ## Tech Stack
 
 - **Three.js** - 3D rendering with bloom post-processing
 - **TypeScript** - Type-safe game logic
 - **Vite** - Fast build tool and dev server
+- **PeerJS** - WebRTC connections for online play, loaded only when needed
 - **Vitest** - Tests for the rules, AI, turn handling and animations
 - **No UI framework** - Plain DOM and a single render loop
 
@@ -59,7 +75,6 @@ This project is configured for GitHub Pages deployment via GitHub Actions. Push 
 
 ## Future Enhancements
 
-- [ ] Peer-to-peer multiplayer via WebRTC
 - [ ] Turn timers
 - [ ] Hint system showing optimal moves
 - [ ] Limited placement zones with turn limits

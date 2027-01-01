@@ -4,21 +4,24 @@ import { createElement, query } from './dom';
 export class GameOverPanel {
   readonly element: HTMLElement;
   private readonly winnerText: HTMLElement;
+  private readonly button: HTMLButtonElement;
 
-  constructor(onPlayAgain: () => void) {
+  constructor(onContinue: () => void) {
     this.element = createElement(`
       <div class="gameover-panel">
         <div class="gameover-content">
           <h2 role="status"></h2>
-          <button type="button" class="primary-btn">Play Again</button>
+          <button type="button" class="primary-btn"></button>
         </div>
       </div>
     `);
     this.winnerText = query(this.element, 'h2');
-    query(this.element, 'button').addEventListener('click', onPlayAgain);
+    this.button = query<HTMLButtonElement>(this.element, 'button');
+    this.button.addEventListener('click', onContinue);
   }
 
-  setWinner(name: string) {
-    this.winnerText.textContent = `${name} Wins!`;
+  setResult(winnerName: string, online: boolean) {
+    this.winnerText.textContent = `${winnerName} Wins!`;
+    this.button.textContent = online ? 'Back to Room' : 'Play Again';
   }
 }

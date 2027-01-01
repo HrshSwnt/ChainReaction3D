@@ -1,0 +1,390 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { getValidMoves } from '../game/board';
+import { formatBoard, seededRandom } from '../game/testing';
+import type { GameState, Position } from '../game/types';
+import { MAX_MISSED, PING_MS } from '../net/connection';
+import type { RoomErrorReason } from '../net/connection';
+import { RECONNECT_FOR_MS } from '../net/guestRoom';
+import { RETURN_GRACE_MS } from '../net/hostRoom';
+import { PROTOCOL_VERSION } from '../net/protocol';
+import { MemoryTransport } from '../net/testing';
+import { GameController } from './controller';
+import type { HudStatus } from './controller';
+import { OnlinePlay } from './online';
+import type { RoomView } from './online';
+import { AI_THINK_MS } from './session';
+import { DEFAULT_SETTINGS } from './settings';
+
+const LONG_ENOUGH_TO_NOTICE = PING_MS * (MAX_MISSED + 2);
+
+let transport: MemoryTransport;
+let nextToken = 0;
+
+/** One person's device, with real game and network code but no screen. */
+class Device {
+  state: GameState | null = null;
+  status: HudStatus | null = null;
+  room: RoomView | null = null;
+  error: RoomErrorReason | null = null;
+  winner: string | null = null;
+  reconnecting = false;
+  screen: 'entry' | 'room' | 'game' | 'setup' = 'setup';
+  readonly controller: GameController;
+  readonly online: OnlinePlay;
+
+  constructor(
+    readonly name: string,
+    animationMs = 50,
+    readonly token = `token-${nextToken++}`,
+  ) {
+    const noop = () => {};
+    this.controller = new GameController(
+      {
+        showBoard: noop,
+        animateMove: () => new Promise((resolve) => setTimeout(resolve, animationMs)),
+        setHoverCell: noop,
+        setSelectedCell: noop,
+        setAmoledMode: noop,
+      },
+      {
+        showSetup: () => (this.screen = 'setup'),
+        showGame: () => {
+          this.screen = 'game';
+          this.winner = null;
+        },
+        showGameOver: (winner) => (this.winner = winner),
+        updateHud: (state, status) => {
+          this.state = state;
+          this.status = { ...status, away: new Set(status.away) };
+        },
+      },
+      { setEnabled: noop, playPlace: noop, playCapture: noop, playExplosion: noop, playWin: noop },
+      DEFAULT_SETTINGS,
+    );
+    this.online = new OnlinePlay(
+      transport,
+      this.controller,
+      {
+        showEntry: ({ error }) => {
+          this.screen = 'entry';
+          this.error = error;
+        },
+        showRoom: (room) => {
+          this.screen = 'room';
+          this.room = room;
+        },
+        setReconnecting: (reconnecting) => (this.reconnecting = reconnecting),
+      },
+      () => this.token,
+    );
+  }
+
+  get board() {
+    return formatBoard(this.state!.board);
+  }
+
+  get canMove() {
+    const { state, status } = this;
+    return (
+      this.screen === 'game' &&
+      state?.phase === 'playing' &&
+      state.currentPlayerId === status?.you &&
+      !status.waiting
+    );
+  }
+
+  tap(position: Position) {
+    this.controller.tapCell(position);
+  }
+}
+
+const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+
+async function openRoom(guestNames: string[], options = { boardSize: 5, aiCount: 0 }) {
+  const host = new Device('Hana');
+  void host.online.create(host.name, options);
+  await wait(100);
+  const guests = guestNames.map((name) => new Device(name));
+  for (const guest of guests) {
+    void guest.online.join(host.room!.code, guest.name);
+    await wait(200);
+  }
+  return { host, guests, code: host.room!.code, devices: [host, ...guests] };
+}
+
+/** Everyone taps at random when it is their turn, until the game ends or `until` is true. */
+async function playOn(devices: Device[], random: () => number, until = () => false) {
+  for (let step = 0; step < 5000; step++) {
+    if (until() || devices.every((device) => device.winner !== null)) return;
+    for (const device of devices) {
+      if (!device.canMove) continue;
+      const moves = getValidMoves(device.state!.board, device.status!.you!);
+      device.tap(moves[Math.floor(random() * moves.length)]);
+    }
+    await wait(50);
+  }
+  throw new Error('The game never finished');
+}
+
+const moveCount = (device: Device) => device.state!.moves.length;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  transport = new MemoryTransport();
+});
+afterEach(() => void vi.useRealTimers());
+
+describe('entering a room', () => {
+  it('shows everyone the same room, with themselves in it', async () => {
+    const { host, guests } = await openRoom(['Ada', 'Joe'], { boardSize: 7, aiCount: 1 });
+    for (const [you, device] of [host, ...guests].entries()) {
+      expect(device.room).toMatchObject({
+        isHost: you === 0,
+        lobby: { players: ['Hana', 'Ada', 'Joe'], you, boardSize: 7, aiCount: 1, inGame: false },
+      });
+    }
+  });
+
+  it('tells people with the same name apart', async () => {
+    const { host } = await openRoom(['Hana', 'Hana', '   ']);
+    expect(host.room!.lobby.players).toEqual(['Hana', 'Hana 2', 'Hana 3', 'Guest']);
+  });
+
+  it('passes on changes to the options, leaving room for everyone', async () => {
+    const { host, guests } = await openRoom(['Ada']);
+    host.online.setOptions({ boardSize: 9, aiCount: 6 });
+    await wait(50);
+    expect(guests[0].room!.lobby).toMatchObject({ boardSize: 9, aiCount: 4 });
+  });
+
+  it('needs at least two players to start', async () => {
+    const { host } = await openRoom([]);
+    expect(host.room!.canStart).toBe(false);
+    host.online.start();
+    expect(host.screen).toBe('room');
+    host.online.setOptions({ boardSize: 5, aiCount: 1 });
+    expect(host.room!.canStart).toBe(true);
+  });
+
+  it('explains when there is no such room, it is full, or the game has started', async () => {
+    const nobody = new Device('Zoe');
+    void nobody.online.join('AAAAA', 'Zoe');
+    await wait(100);
+    expect(nobody).toMatchObject({ screen: 'entry', error: 'not-found' });
+
+    const full = await openRoom(['A', 'B', 'C', 'D', 'E', 'F']);
+    expect(full.guests[5]).toMatchObject({ screen: 'entry', error: 'full' });
+
+    full.host.online.start();
+    void nobody.online.join(full.code, 'Zoe');
+    await wait(100);
+    expect(nobody).toMatchObject({ screen: 'entry', error: 'started' });
+  });
+
+  it('turns away a page running a different version', async () => {
+    const { code } = await openRoom([]);
+    const link = await transport.join(code);
+    const received: unknown[] = [];
+    link.onMessage = (message) => received.push(message);
+    link.send({ type: 'hello', version: PROTOCOL_VERSION + 1, name: 'Old', token: 't' });
+    await wait(100);
+    expect(received).toContainEqual({ type: 'rejected', reason: 'version' });
+  });
+
+  it('removes guests who leave, and ends the room when the host does', async () => {
+    const { host, guests } = await openRoom(['Ada', 'Joe']);
+    guests[0].online.leave();
+    await wait(100);
+    expect(host.room!.lobby.players).toEqual(['Hana', 'Joe']);
+    expect(guests[1].room!.lobby).toMatchObject({ players: ['Hana', 'Joe'], you: 1 });
+
+    host.online.leave();
+    await wait(100);
+    expect(guests[1]).toMatchObject({ screen: 'entry', error: 'closed' });
+  });
+});
+
+describe('playing online', () => {
+  it.each([1, 2, 3, 4])('keeps every board the same for whole games (seed %i)', async (seed) => {
+    const { host, devices } = await openRoom(['Ada', 'Joe'], { boardSize: 5, aiCount: seed % 2 });
+    host.online.start();
+    await playOn(devices, seededRandom(seed));
+    for (const device of devices) {
+      expect(device.board).toEqual(host.board);
+      expect(device.winner).toBe(host.winner);
+    }
+  });
+
+  it('waits for slow devices without losing moves', async () => {
+    const host = new Device('Hana', 10);
+    void host.online.create('Hana', { boardSize: 5, aiCount: 1 });
+    await wait(100);
+    const slow = new Device('Ada', 1500);
+    void slow.online.join(host.room!.code, 'Ada');
+    await wait(100);
+    host.online.start();
+    await playOn([host, slow], seededRandom(5));
+    expect(slow.board).toEqual(host.board);
+  });
+
+  it('only accepts taps from the player whose turn it is', async () => {
+    const { host, guests } = await openRoom(['Ada']);
+    host.online.start();
+    await wait(100);
+    guests[0].tap({ x: 0, y: 0 });
+    await wait(200);
+    expect(moveCount(host)).toBe(0);
+    host.tap({ x: 0, y: 0 });
+    await wait(200);
+    host.tap({ x: 1, y: 0 });
+    await wait(200);
+    expect(moveCount(host)).toBe(1);
+    expect(guests[0].canMove).toBe(true);
+  });
+
+  it('refuses illegal, mistimed and malformed messages from a guest', async () => {
+    const { host, guests } = await openRoom(['Ada']);
+    host.online.start();
+    host.tap({ x: 0, y: 0 });
+    await wait(200);
+    const [link] = transport.links;
+    const forged = [
+      { type: 'move', gameId: 1, index: 1, cell: 0 }, // The host's own cell
+      { type: 'move', gameId: 1, index: 1, cell: 999 },
+      { type: 'move', gameId: 1, index: 7, cell: 3 },
+      { type: 'move', gameId: 9, index: 1, cell: 3 },
+      { type: 'move', gameId: 1, index: 1, cell: '3' },
+      { type: 'move' },
+      { type: 'constructor' },
+      null,
+      'hello',
+      [[]],
+    ];
+    for (const message of forged) {
+      link.send(message);
+      await wait(100);
+    }
+    expect(moveCount(host)).toBe(1);
+
+    guests[0].tap({ x: 4, y: 4 });
+    await wait(200);
+    expect(moveCount(host)).toBe(2);
+    expect(guests[0].board).toEqual(host.board);
+  });
+
+  it('plays another game in the same room', async () => {
+    const { host, guests, devices } = await openRoom(['Ada']);
+    host.online.start();
+    await playOn(devices, seededRandom(8));
+    host.online.returnToRoom();
+    expect(host).toMatchObject({ screen: 'room' });
+    expect(host.room!.canStart).toBe(true);
+
+    // The guest is still looking at the result when the next game begins.
+    host.online.start();
+    await wait(100);
+    expect(guests[0]).toMatchObject({ screen: 'game', winner: null });
+    await playOn(devices, seededRandom(9));
+    expect(guests[0].board).toEqual(host.board);
+  });
+});
+
+describe('losing the connection', () => {
+  it('lets a guest back into their seat, with the board up to date', async () => {
+    const { host, guests, devices } = await openRoom(['Ada', 'Joe']);
+    const random = seededRandom(3);
+    host.online.start();
+    await playOn(devices, random, () => moveCount(host) >= 6);
+
+    transport.cut(transport.links[0]);
+    await wait(LONG_ENOUGH_TO_NOTICE);
+    expect(transport.links.length).toBeGreaterThan(2);
+    await wait(3000);
+    expect(guests[0].reconnecting).toBe(false);
+    expect(host.status!.away.size).toBe(0);
+    await wait(500);
+    expect(guests[0].board).toEqual(host.board);
+
+    await playOn(devices, random);
+    expect(guests[0].board).toEqual(host.board);
+  });
+
+  it('survives repeated drops for everyone during a game', async () => {
+    const { host, devices } = await openRoom(['Ada', 'Joe'], { boardSize: 5, aiCount: 1 });
+    const random = seededRandom(11);
+    host.online.start();
+    for (let drop = 1; drop <= 4; drop++) {
+      await playOn(devices, random, () => moveCount(host) >= drop * 5);
+      transport.cut(transport.links.at(-1 - (drop % 2))!);
+    }
+    await playOn(devices, random);
+    for (const device of devices) expect(device.board).toEqual(host.board);
+  });
+
+  it('has the AI play for someone who does not return', async () => {
+    const { host, guests } = await openRoom(['Ada', 'Joe']);
+    host.online.start();
+    await wait(100);
+    guests[0].online.leave();
+    await wait(100);
+    expect([...host.status!.away]).toEqual([1]);
+    expect([...guests[1].status!.away]).toEqual([1]);
+
+    await playOn([host, guests[1]], seededRandom(2));
+    expect(guests[1].winner).toBe(host.winner);
+    // With nobody left to hold a place for, the room forgets them.
+    expect(host.online.isHostingOthers).toBe(true);
+    host.online.returnToRoom();
+    expect(host.room!.lobby.players).toEqual(['Hana', 'Joe']);
+  });
+
+  it('waits a while before the AI takes over from a dropped player', async () => {
+    const { host, guests } = await openRoom(['Ada']);
+    host.online.start();
+    host.tap({ x: 0, y: 0 });
+    await wait(200);
+    // Joining again never works for this guest.
+    vi.spyOn(transport, 'join').mockRejectedValue(new Error('offline'));
+    transport.cut(transport.links[0]);
+    await wait(LONG_ENOUGH_TO_NOTICE);
+    expect(guests[0].reconnecting).toBe(true);
+    expect(moveCount(host)).toBe(1);
+    await wait(RETURN_GRACE_MS + AI_THINK_MS);
+    expect(moveCount(host)).toBe(2);
+  });
+
+  it('gives up when the host is gone for good', async () => {
+    const { host, guests, code } = await openRoom(['Ada']);
+    host.online.start();
+    await wait(100);
+    vi.spyOn(transport, 'join').mockRejectedValue(new Error(`${code} is gone`));
+    transport.cut(transport.links[0]);
+    await wait(LONG_ENOUGH_TO_NOTICE + RECONNECT_FOR_MS + 5000);
+    expect(guests[0]).toMatchObject({ screen: 'entry', error: 'lost', reconnecting: false });
+  });
+
+  it('moves a seat to the newest tab that claims it', async () => {
+    const { host, guests, code } = await openRoom(['Ada']);
+    host.online.start();
+    await wait(100);
+    const secondTab = new Device('Ada', 50, guests[0].token);
+    void secondTab.online.join(code, 'Ada');
+    await wait(1000);
+    expect(guests[0]).toMatchObject({ screen: 'entry', error: 'replaced' });
+    expect(secondTab).toMatchObject({ screen: 'game', status: { you: 1 } });
+    expect(host.status!.away.size).toBe(0);
+  });
+
+  it('returns a guest to the room if the game ended without them', async () => {
+    const { host, guests } = await openRoom(['Ada', 'Joe']);
+    const random = seededRandom(4);
+    host.online.start();
+    await playOn([host, ...guests], random, () => moveCount(host) >= 3);
+    const join = vi.spyOn(transport, 'join').mockRejectedValue(new Error('offline'));
+    transport.cut(transport.links[0]);
+    await playOn([host, guests[1]], random);
+    join.mockRestore();
+    await wait(5000);
+    expect(guests[0]).toMatchObject({ screen: 'room', error: null, reconnecting: false });
+  });
+});

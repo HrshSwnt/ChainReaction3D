@@ -2,10 +2,12 @@ import { AI_COUNTS, BOARD_SIZES, PLAYER_COUNTS } from '../app/settings';
 import type { GameSettings } from '../app/settings';
 import { MAX_NAME_LENGTH } from '../game/names';
 import { PLAYER_COLORS } from '../theme';
+import { ChoiceGroup, formatBoardSize } from './choiceGroup';
 import { createElement, query } from './dom';
 
 interface SetupPanelHandlers {
   onStart(settings: GameSettings): void;
+  onPlayOnline(settings: GameSettings): void;
   /** Called on every change, so preferences can be previewed immediately. */
   onChange(settings: GameSettings): void;
 }
@@ -17,8 +19,14 @@ type ToggleSetting = 'amoledMode' | 'tapToConfirm' | 'soundEnabled';
 export class SetupPanel {
   readonly element: HTMLElement;
   private readonly settings: GameSettings;
-  private readonly choices: { setting: NumberSetting; value: number; button: HTMLButtonElement }[] =
-    [];
+  private readonly boardSize = this.createChoice(
+    'Board Size',
+    'boardSize',
+    BOARD_SIZES,
+    formatBoardSize,
+  );
+  private readonly playerCount = this.createChoice('Total Players', 'playerCount', PLAYER_COUNTS);
+  private readonly aiCount = this.createChoice('AI Players', 'aiCount', AI_COUNTS);
   private readonly nameRows: { row: HTMLElement; suffix: HTMLElement }[];
 
   constructor(
@@ -27,8 +35,8 @@ export class SetupPanel {
   ) {
     this.settings = { ...initial, playerNames: [...initial.playerNames] };
     this.element = createElement(`
-      <div class="setup-panel">
-        <div class="setup-content">
+      <div class="menu-panel">
+        <div class="menu-content setup-content">
           <h1>Chain Reaction 3D</h1>
           <p class="subtitle">A sleek 3D board game</p>
           <div class="choices"></div>
@@ -37,15 +45,18 @@ export class SetupPanel {
             <div class="name-list"></div>
           </div>
           <div class="toggles"></div>
-          <button type="button" class="primary-btn start-btn">Start Game</button>
+          <div class="menu-actions">
+            <button type="button" class="primary-btn start-btn">Start Game</button>
+            <button type="button" class="secondary-btn online-btn">Play Online</button>
+          </div>
         </div>
       </div>
     `);
 
     query(this.element, '.choices').append(
-      this.createChoice('Board Size', 'boardSize', BOARD_SIZES, (size) => `${size}×${size}`),
-      this.createChoice('Total Players', 'playerCount', PLAYER_COUNTS),
-      this.createChoice('AI Players', 'aiCount', AI_COUNTS),
+      this.boardSize.element,
+      this.playerCount.element,
+      this.aiCount.element,
     );
     this.nameRows = initial.playerNames.map((name, seat) => this.createNameRow(name, seat));
     query(this.element, '.name-list').append(...this.nameRows.map(({ row }) => row));
@@ -55,7 +66,10 @@ export class SetupPanel {
       this.createToggle('Sound Effects', 'soundEnabled'),
     );
     query(this.element, '.start-btn').addEventListener('click', () =>
-      this.handlers.onStart({ ...this.settings }),
+      this.handlers.onStart(this.copySettings()),
+    );
+    query(this.element, '.online-btn').addEventListener('click', () =>
+      this.handlers.onPlayOnline(this.copySettings()),
     );
     this.render();
   }
@@ -63,29 +77,16 @@ export class SetupPanel {
   private createChoice(
     label: string,
     setting: NumberSetting,
-    values: number[],
-    format: (value: number) => string = String,
-  ): HTMLElement {
-    const group = createElement(`
-      <div class="setting-group" role="group" aria-label="${label}">
-        <div class="setting-label">${label}</div>
-        <div class="button-group"></div>
-      </div>
-    `);
-    for (const value of values) {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.textContent = format(value);
-      button.addEventListener('click', () => {
-        this.settings[setting] = value;
-        this.settings.aiCount = Math.min(this.settings.aiCount, this.settings.playerCount);
-        this.render();
-        this.handlers.onChange({ ...this.settings });
-      });
-      this.choices.push({ setting, value, button });
-      query(group, '.button-group').append(button);
-    }
-    return group;
+    values: readonly number[],
+    format?: (value: number) => string,
+  ): ChoiceGroup {
+    const onSelect = (value: number) => {
+      this.settings[setting] = value;
+      this.settings.aiCount = Math.min(this.settings.aiCount, this.settings.playerCount);
+      this.render();
+      this.handlers.onChange(this.copySettings());
+    };
+    return new ChoiceGroup(label, values, onSelect, format);
   }
 
   /** `generated` is the seat's random name, which also stands in for a blank field. */
@@ -120,19 +121,20 @@ export class SetupPanel {
     input.checked = this.settings[setting];
     input.addEventListener('change', () => {
       this.settings[setting] = input.checked;
-      this.handlers.onChange({ ...this.settings });
+      this.handlers.onChange(this.copySettings());
     });
     return row;
   }
 
+  private copySettings(): GameSettings {
+    return { ...this.settings, playerNames: [...this.settings.playerNames] };
+  }
+
   private render() {
-    for (const { setting, value, button } of this.choices) {
-      const selected = this.settings[setting] === value;
-      button.classList.toggle('active', selected);
-      button.setAttribute('aria-pressed', String(selected));
-      button.disabled = setting === 'aiCount' && value > this.settings.playerCount;
-    }
-    const { playerCount, aiCount } = this.settings;
+    const { boardSize, playerCount, aiCount } = this.settings;
+    this.boardSize.update(boardSize);
+    this.playerCount.update(playerCount);
+    this.aiCount.update(aiCount, (count) => count <= playerCount);
     this.nameRows.forEach(({ row, suffix }, seat) => {
       row.hidden = seat >= playerCount;
       suffix.hidden = seat < playerCount - aiCount;

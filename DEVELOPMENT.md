@@ -15,8 +15,18 @@ src/
 │   ├── names.ts          # Random names and the "(AI)" label
 │   └── testing.ts        # Board notation and seeded random for tests
 ├── app/
-│   ├── controller.ts     # Runs a game: turns, AI pacing, when input counts
+│   ├── controller.ts     # Runs a game: turns, when input counts, what is shown
+│   ├── session.ts        # Where moves come from: this device, the AI or the network
+│   ├── online.ts         # Entering rooms, starting games in them, leaving
 │   └── settings.ts       # Options and their defaults
+├── net/                  # Online play. No DOM
+│   ├── hostRoom.ts       # Host's side: seats, checking and passing on moves
+│   ├── guestRoom.ts      # Guest's side: following the host, reconnecting
+│   ├── protocol.ts       # Messages, and checks on incoming ones
+│   ├── connection.ts     # Connection interfaces and keep-alive pings
+│   ├── peerTransport.ts  # The real connections, using PeerJS
+│   ├── roomCode.ts       # Room codes and links
+│   └── testing.ts        # In-memory connections for tests
 ├── input/
 │   └── boardInput.ts     # Pointer events to cell taps and hovers
 ├── render/
@@ -27,6 +37,8 @@ src/
 ├── ui/
 │   ├── domUI.ts          # Which panel is visible
 │   ├── setupPanel.ts
+│   ├── onlinePanel.ts    # Online menu and room
+│   ├── choiceGroup.ts    # Row of buttons with one selected
 │   ├── hud.ts
 │   ├── gameOverPanel.ts
 │   ├── dom.ts            # Small DOM helpers
@@ -48,8 +60,29 @@ Tests sit next to the code they cover, as `*.test.ts`.
 The controller knows the board, UI and audio only through the `BoardView`, `GameUI` and
 `GameAudio` interfaces, so its tests use simple stand-ins.
 
-Starting or leaving a game increments a session number. Anything still waiting on an
-animation or AI delay compares it afterwards and stops if it has changed.
+Starting or leaving a game aborts the previous one's `AbortSignal`. Anything still waiting on
+an animation or someone's move checks it afterwards and stops.
+
+## Online Play
+
+The host's browser is the referee. Every guest connects to the host, not to each other.
+
+- Moves are deterministic, so only moves are sent and every device works out the same board.
+- A guest's own move shows at once and goes to the host, which checks it is legal and that
+  guest's turn before passing it on. If it does not fit, the host sends that guest the whole
+  game again.
+- AI moves are chosen by the host, because the AI breaks ties at random.
+- Both sides ping every 3 seconds. After about 15 seconds of silence a connection counts as
+  lost, and the guest keeps trying to return for a minute.
+- A guest's seat is tied to a secret kept in their browser tab, so reloading and joining the
+  same room again returns them to it. They are sent the moves so far and replay them.
+- `GameSession` hides all this from the controller, which only asks for the next move.
+
+Increase `PROTOCOL_VERSION` in `src/net/protocol.ts` when changing messages **or game rules**.
+Otherwise people with an older page open could end up with different boards.
+
+Finding each other relies on PeerJS's free public server. To use another, pass its options to
+`new Peer(...)` in `src/net/peerTransport.ts`.
 
 ## Running the Game
 
@@ -128,10 +161,11 @@ npm run check       # Type check, then test
 ```
 
 The tests cover the rules (including full random games on every board size), the AI, turn
-handling, and that the balls drawn after each move match the real board. Pull requests run
-them too.
+handling, online play between simulated devices (including dropped connections), and that the
+balls drawn after each move match the real board. Pull requests run them too.
 
-They do not cover layout or appearance, so check these by hand after visual changes:
+They do not cover layout, appearance or real WebRTC connections, so check these by hand:
+- [ ] Two devices on different networks can play an online game
 - [ ] The setup menu fits without scrolling on desktop and upright phones, with 6 players
 - [ ] The HUD does not cover the board, in wide, square and tall windows
 - [ ] AMOLED mode
@@ -148,7 +182,6 @@ They do not cover layout or appearance, so check these by hand after visual chan
 ## Future Improvements
 
 See README.md for the full list of planned features:
-- Multiplayer (WebRTC)
 - Turn timers
 - Hint system
 - Power-ups

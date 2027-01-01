@@ -1,10 +1,13 @@
 import './ui/styles.css';
 import { GameController } from './app/controller';
+import { OnlinePlay } from './app/online';
 import { DEFAULT_SETTINGS } from './app/settings';
 import { AudioManager } from './audio/manager';
 import { MAX_PLAYERS } from './game/engine';
 import { generateNames } from './game/names';
 import { attachBoardInput } from './input/boardInput';
+import { PeerTransport } from './net/peerTransport';
+import { parseRoomCode } from './net/roomCode';
 import { Renderer } from './render/renderer';
 import { DomUI } from './ui/domUI';
 
@@ -20,12 +23,63 @@ const ui = new DomUI(app, settings, {
   onStart: (chosen) => controller.startGame(chosen),
   onSettingsChange: (changed) => controller.applySettings(changed),
   onUndo: () => controller.undo(),
-  onNewGame: () => controller.openSetup(),
+  onQuit: () => {
+    if (online.isInRoom) leaveRoom();
+    else controller.openSetup();
+  },
+  onContinue: () => {
+    if (online.isInRoom) online.returnToRoom();
+    else controller.openSetup();
+  },
+  online: {
+    onCreate: (name) => {
+      void online.create(name, { boardSize: DEFAULT_SETTINGS.boardSize, aiCount: 0 });
+    },
+    onJoin: (code, name) => {
+      // Keep the code in the address, so that reloading the page can return to the game.
+      history.replaceState(null, '', `#room=${code}`);
+      void online.join(code, name);
+    },
+    onOptions: (options) => online.setOptions(options),
+    onStart: () => online.start(),
+    onLeave: () => leaveRoom(),
+    onBack: () => ui.showSetup(),
+  },
 });
 const controller = new GameController(renderer, ui, new AudioManager(), settings);
+const online = new OnlinePlay(new PeerTransport(), controller, ui, getTabToken);
 
 attachBoardInput(canvasContainer, {
   pickCell: (x, y) => renderer.pickCell(x, y),
   onTap: (position) => controller.tapCell(position),
   onHover: (position) => controller.hoverCell(position),
 });
+
+function leaveRoom() {
+  online.leave();
+  history.replaceState(null, '', location.pathname + location.search);
+  ui.showEntry({ connecting: false, error: null });
+}
+
+function openRoomFromLink() {
+  const code = location.hash.startsWith('#room=') && parseRoomCode(location.hash);
+  if (code && !online.isInRoom) ui.openOnline(settings.playerNames[0], code);
+}
+openRoomFromLink();
+window.addEventListener('hashchange', openRoomFromLink);
+
+// Reloading or closing the host's page ends the room for everybody.
+window.addEventListener('beforeunload', (event) => {
+  if (online.isHostingOthers) event.preventDefault();
+});
+
+/** A secret that survives reloading, but is not shared with other tabs. */
+function getTabToken(): string {
+  const key = 'chain-reaction-token';
+  let token = sessionStorage.getItem(key);
+  if (!token) {
+    token = Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(36)).join('');
+    sessionStorage.setItem(key, token);
+  }
+  return token;
+}

@@ -33,6 +33,8 @@ export class Renderer implements BoardView {
   private readonly hoverRing = createRing(0.35);
   private readonly selectedRing = createRing(0.9);
   private layout = new BoardLayout(1);
+  /** The move being animated, if any. */
+  private running: MoveResult | null = null;
 
   constructor(private readonly container: HTMLElement) {
     this.camera.position.set(0, 10, 0);
@@ -63,6 +65,11 @@ export class Renderer implements BoardView {
     );
     this.setAmoledMode(false);
 
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden || !this.running) return;
+      this.balls.show(this.running.state.board);
+      this.running = null;
+    });
     new ResizeObserver(() => this.resize()).observe(container);
     this.resize();
 
@@ -80,11 +87,20 @@ export class Renderer implements BoardView {
       this.layout = new BoardLayout(board.size);
       this.rebuildGrid();
     }
+    this.running = null;
     this.balls.show(board);
   }
 
-  animateMove(result: MoveResult, onWave: (wave: Wave) => void): Promise<void> {
-    return this.balls.animateMove(result, onWave);
+  async animateMove(result: MoveResult, onWave: (wave: Wave) => void): Promise<void> {
+    // Browsers pause rendering in hidden tabs. Skip ahead there, because in an
+    // online game other players may be waiting for this device to move on.
+    if (document.hidden) {
+      this.balls.show(result.state.board);
+      return;
+    }
+    this.running = result;
+    await this.balls.animateMove(result, onWave);
+    if (this.running === result) this.running = null;
   }
 
   setHoverCell(position: Position | null) {

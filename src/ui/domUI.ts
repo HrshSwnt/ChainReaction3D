@@ -1,48 +1,86 @@
 import type { GameUI, HudStatus } from '../app/controller';
+import type { OnlineUI, RoomView } from '../app/online';
 import type { GameSettings } from '../app/settings';
 import type { GameState } from '../game/types';
+import type { RoomErrorReason } from '../net/connection';
+import { createElement } from './dom';
 import { GameOverPanel } from './gameOverPanel';
 import { Hud } from './hud';
+import { OnlinePanel } from './onlinePanel';
+import type { OnlinePanelHandlers } from './onlinePanel';
 import { SetupPanel } from './setupPanel';
 
 interface UIHandlers {
   onStart(settings: GameSettings): void;
   onSettingsChange(settings: GameSettings): void;
   onUndo(): void;
-  onNewGame(): void;
+  /** The player chose to end the game early. */
+  onQuit(): void;
+  /** The player is done looking at the result. */
+  onContinue(): void;
+  online: OnlinePanelHandlers;
 }
 
 /** Owns the HTML panels and decides which of them are visible. */
-export class DomUI implements GameUI {
+export class DomUI implements GameUI, OnlineUI {
   private readonly setup: SetupPanel;
+  private readonly online: OnlinePanel;
   private readonly hud: Hud;
   private readonly gameOver: GameOverPanel;
+  private readonly notice = createElement(
+    '<div class="connection-notice" role="status"><p>Connection lost. Reconnecting…</p></div>',
+  );
 
   constructor(container: HTMLElement, settings: GameSettings, handlers: UIHandlers) {
+    this.online = new OnlinePanel(handlers.online);
     this.setup = new SetupPanel(settings, {
       onStart: handlers.onStart,
+      onPlayOnline: ({ playerNames }) => this.openOnline(playerNames[0]),
       onChange: (changed) => {
         applyPageTheme(changed);
         handlers.onSettingsChange(changed);
       },
     });
     this.hud = new Hud(handlers);
-    this.gameOver = new GameOverPanel(handlers.onNewGame);
-    container.append(this.setup.element, this.hud.element, this.gameOver.element);
+    this.gameOver = new GameOverPanel(handlers.onContinue);
+    container.append(
+      this.setup.element,
+      this.online.element,
+      this.notice,
+      this.hud.element,
+      this.gameOver.element,
+    );
     applyPageTheme(settings);
+    this.setReconnecting(false);
     this.showSetup();
+  }
+
+  /** Opens the online menu, with a room code if the page was opened from a link. */
+  openOnline(name: string, code?: string) {
+    this.online.prefill({ name, code });
+    this.showEntry({ connecting: false, error: null });
   }
 
   showSetup() {
     this.setVisible({ setup: true });
   }
 
+  showEntry(options: { connecting: boolean; error: RoomErrorReason | null }) {
+    this.online.showEntry(options);
+    this.setVisible({ online: true });
+  }
+
+  showRoom(room: RoomView) {
+    this.online.showRoom(room);
+    this.setVisible({ online: true });
+  }
+
   showGame() {
     this.setVisible({ hud: true });
   }
 
-  showGameOver(winnerName: string) {
-    this.gameOver.setWinner(winnerName);
+  showGameOver(winnerName: string, online: boolean) {
+    this.gameOver.setResult(winnerName, online);
     this.setVisible({ hud: true, gameOver: true });
   }
 
@@ -50,8 +88,13 @@ export class DomUI implements GameUI {
     this.hud.update(state, status);
   }
 
-  private setVisible({ setup = false, hud = false, gameOver = false }) {
+  setReconnecting(reconnecting: boolean) {
+    this.notice.hidden = !reconnecting;
+  }
+
+  private setVisible({ setup = false, online = false, hud = false, gameOver = false }) {
     this.setup.element.hidden = !setup;
+    this.online.element.hidden = !online;
     this.hud.element.hidden = !hud;
     this.gameOver.element.hidden = !gameOver;
   }
