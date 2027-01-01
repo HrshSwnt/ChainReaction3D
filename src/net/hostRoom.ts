@@ -3,6 +3,8 @@ import { AI_THINK_MS, thinkAndChoose } from '../app/session';
 import type { GameSession } from '../app/session';
 import { TurnClock } from '../app/turnClock';
 import { chooseMove } from '../game/ai';
+import { EMOTE_COOLDOWN_MS } from '../game/emotes';
+import type { Emote } from '../game/emotes';
 import { MAX_PLAYERS, MIN_PLAYERS, getMover, playAction } from '../game/engine';
 import { MAX_NAME_LENGTH, generateNames } from '../game/names';
 import { chooseTimeUpAction } from '../game/timeUp';
@@ -40,6 +42,9 @@ export const LATE_MOVE_MS = 5000;
 /** How long a new connection has to introduce itself. */
 const HELLO_TIMEOUT_MS = 10_000;
 
+/** Less than the real cooldown, because messages can bunch up on the way. */
+const MIN_EMOTE_GAP_MS = EMOTE_COOLDOWN_MS * 0.7;
+
 const HOST_SEAT = 0;
 
 interface Guest {
@@ -51,6 +56,7 @@ interface Guest {
   aiTakesOverAt: number;
   /** The last action they sent, held until the game gets to it. */
   sent: { index: number; action: WireAction } | null;
+  lastEmoteAt: number;
 }
 
 interface RunningGame {
@@ -76,6 +82,7 @@ interface HostRoomEvents {
   onLobby(lobby: Lobby): void;
   /** Who is away, or whether the game is paused, has changed. */
   onStatus(): void;
+  onEmote(playerId: number, emote: Emote): void;
 }
 
 /**
@@ -86,6 +93,8 @@ export class HostRoom {
   private guests: Guest[] = [];
   private options: RoomOptions;
   private game: RunningGame | null = null;
+  /** Stays after the game ends, so that people can still talk over the result. */
+  private latestGame: RunningGame | null = null;
   private lastGameId = 0;
   private closed = false;
 
@@ -152,6 +161,7 @@ export class HostRoom {
       gate: new Gate(),
     };
     this.game = game;
+    this.latestGame = game;
     this.guests.forEach((guest) => {
       guest.sent = null;
       this.sendGame(guest, game);
@@ -177,6 +187,7 @@ export class HostRoom {
     return {
       online: true,
       you: HOST_SEAT,
+      runsAI: true,
       away: game.away,
       timeUp,
       get pause() {
@@ -200,6 +211,7 @@ export class HostRoom {
       },
       canUndo: () => false,
       actionPlayed: (action, _before, after) => this.recordAction(game, action, after),
+      sendEmote: (playerId, emote) => this.passOnEmote(game, playerId, emote),
     };
   }
 
@@ -272,6 +284,25 @@ export class HostRoom {
     this.announceLobby();
   }
 
+  private handleEmote(guest: Guest, gameId: number, emote: Emote) {
+    const game = this.latestGame;
+    if (gameId !== game?.snapshot.gameId) return;
+    if (Date.now() - guest.lastEmoteAt < MIN_EMOTE_GAP_MS) return;
+    guest.lastEmoteAt = Date.now();
+    const seat = game.seats.indexOf(guest);
+    this.passOnEmote(game, seat, emote);
+    this.events.onEmote(seat, emote);
+  }
+
+  /** Tells everyone else what the player in `seat` said. */
+  private passOnEmote(game: RunningGame, seat: number, emote: Emote) {
+    const { gameId } = game.snapshot;
+    game.seats.forEach((guest, i) => {
+      if (i === seat) return;
+      guest?.connection?.send({ type: 'emote', gameId, player: seat, emote } satisfies HostMessage);
+    });
+  }
+
   private endGame() {
     if (this.game?.pause) clearTimeout(this.game.pause.timer);
     this.game = null;
@@ -319,6 +350,7 @@ export class HostRoom {
         connection,
         aiTakesOverAt: 0,
         sent: null,
+        lastEmoteAt: 0,
       };
       this.guests.push(guest);
       this.options = this.fitOptions(this.options);
@@ -342,6 +374,8 @@ export class HostRoom {
       // Nobody should have to wait for someone who has gone for good.
       const { game } = this;
       if (game?.pause && game.seats[game.pause.by] === guest) this.setPaused(game, HOST_SEAT, false);
+    } else if (message?.type === 'emote') {
+      this.handleEmote(guest, message.gameId, message.emote);
     } else if (message?.type === 'pause' && message.gameId === this.game?.snapshot.gameId) {
       this.setPaused(this.game, this.game.seats.indexOf(guest), message.paused);
     } else if (message?.type === 'action' && message.gameId === this.game?.snapshot.gameId) {

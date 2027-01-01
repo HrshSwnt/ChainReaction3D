@@ -1,5 +1,6 @@
 import type { GameSession, Pause } from '../app/session';
 import { playAction } from '../game/engine';
+import type { Emote } from '../game/emotes';
 import type { Action, GameState } from '../game/types';
 import { RoomError, keepAlive } from './connection';
 import type { Connection, RoomErrorReason, Transport } from './connection';
@@ -17,6 +18,7 @@ interface GuestRoomEvents {
   onGame(state: GameState, session: GameSession): void;
   /** Who is away, or whether the game is paused, has changed. */
   onStatus(): void;
+  onEmote(playerId: number, emote: Emote): void;
   onReconnecting(): void;
   /** Back in the room. `gameOver` means the game finished in the meantime. */
   onReconnected(gameOver: boolean): void;
@@ -152,6 +154,10 @@ export class GuestRoom {
         Object.assign(this.game, readPause(message, this.game.snapshot.you));
         this.events.onStatus();
         break;
+      case 'emote':
+        if (message.gameId !== this.game?.snapshot.gameId) break;
+        this.events.onEmote(message.player, message.emote);
+        break;
       case 'rejected':
         this.end(message.reason);
         break;
@@ -183,6 +189,7 @@ export class GuestRoom {
     return {
       online: true,
       you,
+      runsAI: false,
       away: game.away,
       timeUp,
       get pause() {
@@ -210,6 +217,9 @@ export class GuestRoom {
         // Shown here at once; the host sends the game again if it disagrees.
         game.actions.set(index, action);
         this.connection?.send({ type: 'action', gameId, index, action } satisfies GuestMessage);
+      },
+      sendEmote: (_playerId, emote) => {
+        this.connection?.send({ type: 'emote', gameId, emote } satisfies GuestMessage);
       },
     };
   }

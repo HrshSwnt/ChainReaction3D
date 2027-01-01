@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getValidMoves } from '../game/board';
+import { EMOTE_COOLDOWN_MS } from '../game/emotes';
+import type { Emote } from '../game/emotes';
 import { formatBoard } from '../game/notation';
 import { seededRandom } from '../game/testing';
 import type { GameState, Position } from '../game/types';
@@ -10,7 +12,7 @@ import { LATE_MOVE_MS, RETURN_GRACE_MS } from '../net/hostRoom';
 import { MAX_PAUSE_MS, PAUSES_PER_PLAYER, PROTOCOL_VERSION } from '../net/protocol';
 import type { RoomOptions } from '../net/protocol';
 import { MemoryTransport } from '../net/testing';
-import { GameController } from './controller';
+import { AI_EMOTE_DELAY_MS, GameController } from './controller';
 import type { HudStatus } from './controller';
 import { OnlinePlay } from './online';
 import type { RoomView } from './online';
@@ -33,6 +35,7 @@ class Device {
   error: RoomErrorReason | null = null;
   winner: string | null = null;
   reconnecting = false;
+  readonly emotes: [playerId: number, emote: Emote][] = [];
   screen: 'entry' | 'room' | 'game' | 'setup' = 'setup';
   readonly controller: GameController;
   readonly online: OnlinePlay;
@@ -41,6 +44,7 @@ class Device {
     readonly name: string,
     public animationMs = 50,
     readonly token = `token-${nextToken++}`,
+    random = () => 0.999,
   ) {
     const noop = () => {};
     this.controller = new GameController(
@@ -62,9 +66,11 @@ class Device {
           this.state = state;
           this.status = { ...status, away: new Set(status.away) };
         },
+        showEmote: (playerId, emote) => void this.emotes.push([playerId, emote]),
       },
-      { setEnabled: noop, playPlace: noop, playCapture: noop, playExplosion: noop, playWin: noop },
+      { setEnabled: noop, playPlace: noop, playCapture: noop, playExplosion: noop, playWin: noop, playEmote: noop },
       DEFAULT_SETTINGS,
+      random,
     );
     this.online = new OnlinePlay(
       transport,
@@ -506,6 +512,77 @@ describe('what happens when time runs out online', () => {
       expect(device.state!.actions).toEqual(host.state!.actions);
       expect(device.winner).toBe(host.winner);
     }
+  });
+});
+
+describe('emotes online', () => {
+  it('shows what each person says to everyone, once', async () => {
+    const { host, guests, devices } = await openRoom(['Ada', 'Joe']);
+    host.online.start();
+    await wait(100);
+    guests[0].controller.sendEmote('laugh');
+    await wait(100);
+    host.controller.sendEmote('nice');
+    await wait(100);
+    for (const device of devices) expect(device.emotes).toEqual([[1, 'laugh'], [0, 'nice']]);
+  });
+
+  it('does not pass on a flood of them', async () => {
+    const { host, guests } = await openRoom(['Ada', 'Joe']);
+    host.online.start();
+    await wait(100);
+    const gameId = 1;
+    for (let i = 0; i < 20; i++) {
+      transport.links[0].send({ type: 'emote', gameId, emote: 'laugh' });
+      await wait(50);
+    }
+    expect(host.emotes).toHaveLength(1);
+    expect(guests[1].emotes).toHaveLength(1);
+    await wait(EMOTE_COOLDOWN_MS);
+    guests[0].controller.sendEmote('cry');
+    await wait(100);
+    expect(guests[1].emotes.at(-1)).toEqual([1, 'cry']);
+  });
+
+  it('works over the result, and not for those back in the room', async () => {
+    const { host, guests, devices } = await openRoom(['Ada', 'Joe']);
+    host.online.start();
+    await wait(100);
+    await playOn(devices, seededRandom(3));
+    guests[1].online.returnToRoom();
+    guests[0].controller.sendEmote('played');
+    await wait(100);
+    expect(host.emotes).toEqual([[1, 'played']]);
+    expect(guests[0].emotes).toEqual([[1, 'played']]);
+    expect(guests[1].emotes).toEqual([]);
+
+    // One that was still on its way when the next game began.
+    host.online.returnToRoom();
+    host.online.start();
+    await wait(100);
+    transport.links[1].peer.send({ type: 'emote', gameId: 1, player: 0, emote: 'cry' });
+    await wait(100);
+    expect(guests[1].emotes).toEqual([]);
+  });
+
+  it('has AI players speak through the host, so that everyone sees the same', async () => {
+    const host = new Device('Hana', 50, 'host', () => 0);
+    void host.online.create('Hana', { ...UNTIMED, aiCount: 1 });
+    await wait(100);
+    const guest = new Device('Ada', 50, 'guest', () => 0);
+    void guest.online.join(host.room!.code, 'Ada');
+    await wait(200);
+    host.controller.setOthersMuted(true);
+    host.online.start();
+    await wait(AI_EMOTE_DELAY_MS + 100);
+    // Muting only affects the device that does it.
+    expect(host.emotes).toEqual([]);
+    expect(guest.emotes).toEqual([[2, 'luck']]);
+
+    await wait(10_000);
+    guest.controller.sendEmote('luck');
+    await wait(AI_EMOTE_DELAY_MS + 200);
+    expect(guest.emotes.slice(1)).toEqual([[1, 'luck'], [2, 'luck']]);
   });
 });
 

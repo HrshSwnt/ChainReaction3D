@@ -15,6 +15,7 @@ A sleek 3D Chain Reaction board game built with Three.js and Vite.
 - ✏️ **Player Names** - Everyone gets a random name, which you can change before starting
 - ⏱️ **Turn Timer** - 15 to 90 seconds a turn or no limit, with a choice of what happens when time runs out
 - ⏸️ **Pausing** - Take a break, on one device or online
+- 😂 **Messages and Emotes** - Cheer or tease the others, and watch the AI players answer back
 - 🌑 **AMOLED Mode** - Pure black background for OLED displays
 - ♿ **Accessibility** - Tap-to-confirm mode for users who need extra confirmation
 - ↶ **Undo** - Take back moves if you play accidentally
@@ -68,6 +69,10 @@ In games on one device, the timer pauses while the page is out of sight.
 **Pause** stops the timer and the AI players, and hides the board so that nobody gets extra time
 to plan. Undo is not available until the game resumes.
 
+**Say** (the 😊 button) sends an emoji or a short message, which pops up beside your name. You can
+send one every 3 seconds, also once the game is over. AI players reply, and comment on the game
+themselves. **Mute others** hides everyone's messages except your own.
+
 ## Playing Online
 
 1. Choose **Play Online**, then **Create a Room**
@@ -102,7 +107,6 @@ This project is configured for GitHub Pages deployment via GitHub Actions. Push 
 
 ### Up next
 
-- [ ] Quick messages and emotes from a fixed set, which AI players use too
 - [ ] Changing hosts without ending the game. The host can hand over the room or choose a co-host. If the host leaves, the co-host takes over, or else whoever joined first
 - [ ] Names for AI players in the online room before the game starts, shown like "Joe (AI)", without clashing with anyone who joins
 - [ ] A set of light and dark themes that can be switched at any time, even during a game

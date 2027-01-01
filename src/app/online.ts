@@ -61,6 +61,7 @@ export class OnlinePlay {
     const room = new HostRoom(cleanName(name, 'Host'), options, {
       onLobby: () => this.refreshRoom(),
       onStatus: () => this.controller.sessionChanged(),
+      onEmote: (playerId, emote) => this.controller.receiveEmote(playerId, emote),
     });
     try {
       const { code, listener } = await this.openRoom(room);
@@ -99,6 +100,7 @@ export class OnlinePlay {
         this.controller.play(state, session);
       }),
       onStatus: ifCurrent(() => this.controller.sessionChanged()),
+      onEmote: ifCurrent((playerId, emote) => this.controller.receiveEmote(playerId, emote)),
       onReconnecting: ifCurrent(() => this.ui.setReconnecting(true)),
       onReconnected: ifCurrent((gameOver) => {
         this.ui.setReconnecting(false);

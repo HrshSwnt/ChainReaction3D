@@ -1,15 +1,17 @@
 import type { HudStatus } from '../app/controller';
-import { getCurrentPlayer, getMover, isAlive } from '../game/engine';
-import { nameSuffix } from '../game/names';
+import type { Emote } from '../game/emotes';
+import { getCurrentPlayer, getMover } from '../game/engine';
 import type { GameState, Player } from '../game/types';
 import { PLAYER_COLORS } from '../theme';
 import { Countdown } from './countdown';
 import { createElement, query } from './dom';
+import { PlayerList, playerSuffix, setPlayerLabel } from './playerList';
 
 /** When the countdown changes colour. */
 const HURRY_MS = 10_000;
 
 interface HudHandlers {
+  onOpenEmotes(): void;
   onPause(): void;
   onUndo(): void;
   /** Ends a game on this device, or leaves an online room. */
@@ -31,7 +33,8 @@ export class Hud {
   private readonly pauseButton: HTMLButtonElement;
   private readonly undoButton: HTMLButtonElement;
   private readonly quitButton: HTMLButtonElement;
-  private readonly players: HTMLElement;
+  private readonly emoteButton: HTMLButtonElement;
+  private readonly players = new PlayerList();
   private online = false;
   /** Runs out if leaving is not confirmed. */
   private confirmTimer: ReturnType<typeof setTimeout> | undefined;
@@ -54,6 +57,9 @@ export class Hud {
             <span class="countdown" role="timer" aria-label="Seconds left"></span>
           </div>
           <div class="hud-controls">
+            <button type="button" class="hud-btn emote-open-btn" aria-label="Send a message">
+              😊 <span class="btn-label">Say</span>
+            </button>
             <button type="button" class="hud-btn pause-btn" aria-label="Pause">
               <svg viewBox="0 0 10 12" aria-hidden="true"><path d="M1 0h3v12H1zM6 0h3v12H6z" /></svg>
               <span class="btn-label">Pause</span>
@@ -64,7 +70,6 @@ export class Hud {
             <button type="button" class="hud-btn quit-btn"></button>
           </div>
         </div>
-        <div class="hud-players"></div>
       </div>
     `);
     this.currentPlayer = query(this.element, '.current-player');
@@ -74,7 +79,9 @@ export class Hud {
     this.timeLeft = query(this.element, '.countdown');
     this.pauseButton = query<HTMLButtonElement>(this.element, '.pause-btn');
     this.undoButton = query<HTMLButtonElement>(this.element, '.undo-btn');
-    this.players = query(this.element, '.hud-players');
+    this.element.append(this.players.element);
+    this.emoteButton = query<HTMLButtonElement>(this.element, '.emote-open-btn');
+    this.emoteButton.addEventListener('click', handlers.onOpenEmotes);
 
     this.pauseButton.addEventListener('click', handlers.onPause);
     this.undoButton.addEventListener('click', handlers.onUndo);
@@ -83,15 +90,10 @@ export class Hud {
   }
 
   update(state: GameState, status: HudStatus) {
-    const { waiting, canUndo, online, you, away, turnEndsAt, pause, canPause, pausesLeft } = status;
-    const current = getCurrentPlayer(state);
+    const { waiting, canUndo, online, away, turnEndsAt, pause, canPause, pausesLeft } = status;
     const mover = getMover(state);
     this.currentPlayer.style.setProperty('--player-color', PLAYER_COLORS[mover.id].hex);
-    const suffix = (player: Player) => {
-      if (away.has(player.id)) return ' (Away)';
-      return player.id === you ? ' (You)' : nameSuffix(player);
-    };
-    setPlayerLabel(this.currentName, mover.name, suffix(mover));
+    setPlayerLabel(this.currentName, mover.name, playerSuffix(mover, status));
     this.showNote(state);
     // Someone who has gone is played by the AI, so their time does not matter.
     const countTo = away.has(mover.id) ? null : turnEndsAt;
@@ -100,25 +102,17 @@ export class Hud {
     this.thinking.hidden = !waiting || countTo !== null || pause !== null;
     this.pauseButton.disabled = !canPause;
     this.pauseButton.title = online ? `Pause the game (${pausesLeft} left)` : 'Pause the game';
+    this.emoteButton.hidden = !status.hasEmotes;
+    this.emoteButton.disabled = !status.canEmote;
     this.undoButton.hidden = online;
     this.undoButton.disabled = !canUndo;
     if (this.online !== online || !this.quitButton.textContent) this.resetQuit(online);
 
-    this.players.replaceChildren(
-      ...state.players.map((player) => {
-        const item = createElement(`
-          <div class="player-item">
-            <span class="player-dot"></span>
-            <span class="player-label"></span>
-          </div>
-        `);
-        setPlayerLabel(query(item, '.player-label'), player.name, suffix(player));
-        item.style.setProperty('--player-color', PLAYER_COLORS[player.id].hex);
-        item.classList.toggle('active', player.id === current.id);
-        item.classList.toggle('eliminated', !isAlive(state, player.id));
-        return item;
-      }),
-    );
+    this.players.update(state, status);
+  }
+
+  showEmote(playerId: number, emote: Emote) {
+    this.players.showEmote(playerId, emote);
   }
 
   /** Explains a turn that did not simply pass to the next player. */
@@ -146,6 +140,7 @@ export class Hud {
       return;
     }
     this.quitButton.textContent = 'Really leave?';
+    this.quitButton.ariaLabel = 'Really leave?';
     this.confirmTimer = setTimeout(() => this.resetQuit(this.online), 3000);
   }
 
@@ -153,18 +148,7 @@ export class Hud {
     clearTimeout(this.confirmTimer);
     this.confirmTimer = undefined;
     this.online = online;
-    this.quitButton.textContent = online ? 'Leave' : '⟳ New';
+    this.quitButton.innerHTML = online ? 'Leave' : '⟳ <span class="btn-label">New</span>';
+    this.quitButton.ariaLabel = online ? 'Leave' : 'New game';
   }
-}
-
-/**
- * Shows a name that shortens to fit, keeping what follows it in full. Names are typed by
- * players, so they are only ever inserted as text.
- */
-function setPlayerLabel(label: HTMLElement, name: string, suffix: string) {
-  const nameElement = document.createElement('span');
-  nameElement.className = 'player-name';
-  nameElement.textContent = name;
-  label.replaceChildren(nameElement, suffix);
-  label.title = name;
 }

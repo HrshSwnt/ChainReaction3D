@@ -1,4 +1,6 @@
 import { BOARD_SIZES, TURN_LENGTHS } from '../app/settings';
+import { EMOTE_IDS } from '../game/emotes';
+import type { Emote } from '../game/emotes';
 import { MAX_PLAYERS, MIN_PLAYERS, createGame, playAction } from '../game/engine';
 import { MAX_NAME_LENGTH } from '../game/names';
 import { TIME_UP_RULES } from '../game/timeUp';
@@ -6,7 +8,7 @@ import type { TimeUpRule } from '../game/timeUp';
 import type { Action, GameState } from '../game/types';
 
 /** Increase when a change would stop older pages from playing with newer ones. */
-export const PROTOCOL_VERSION = 4;
+export const PROTOCOL_VERSION = 5;
 
 /** An online game resumes by itself after this long, so nobody can hold it up forever. */
 export const MAX_PAUSE_MS = 120_000;
@@ -60,6 +62,7 @@ export type GuestMessage =
   | { type: 'hello'; version: number; name: string; token: string }
   | { type: 'action'; gameId: number; index: number; action: WireAction }
   | { type: 'pause'; gameId: number; paused: boolean }
+  | { type: 'emote'; gameId: number; emote: Emote }
   | { type: 'leave' };
 
 export type HostMessage =
@@ -68,6 +71,7 @@ export type HostMessage =
   | { type: 'action'; gameId: number; index: number; action: WireAction }
   | { type: 'away'; players: number[] }
   | ({ type: 'pause'; gameId: number } & PauseStatus)
+  | { type: 'emote'; gameId: number; player: number; emote: Emote }
   | { type: 'rejected'; reason: RejectReason }
   | { type: 'closed' };
 
@@ -117,6 +121,11 @@ export function parseGuestMessage(data: unknown): GuestMessage | null {
       const isValid = isCount(gameId) && typeof paused === 'boolean';
       return isValid ? { type: 'pause', gameId, paused } : null;
     }
+    case 'emote': {
+      const { gameId, emote } = data;
+      const isValid = isCount(gameId) && isOneOf(EMOTE_IDS, emote);
+      return isValid ? { type: 'emote', gameId, emote } : null;
+    }
     case 'leave':
       return { type: 'leave' };
     default:
@@ -144,6 +153,11 @@ export function parseHostMessage(data: unknown): HostMessage | null {
       return status && isCount(data.gameId)
         ? { type: 'pause', gameId: data.gameId, ...status }
         : null;
+    }
+    case 'emote': {
+      const { gameId, player, emote } = data;
+      const isValid = isCount(gameId) && isCount(player) && isOneOf(EMOTE_IDS, emote);
+      return isValid ? { type: 'emote', gameId, player, emote } : null;
     }
     case 'rejected': {
       const reason = (['full', 'started', 'version', 'replaced'] as const).find(

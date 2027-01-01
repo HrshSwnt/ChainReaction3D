@@ -2,9 +2,11 @@ import type { GameUI, HudStatus } from '../app/controller';
 import type { OnlineUI, RoomView } from '../app/online';
 import type { GameSettings } from '../app/settings';
 import type { LessonView, TutorialUI } from '../app/tutorial';
+import type { Emote } from '../game/emotes';
 import type { GameState } from '../game/types';
 import type { RoomErrorReason } from '../net/connection';
 import { createElement } from './dom';
+import { EmotePicker } from './emotePicker';
 import { GameOverPanel } from './gameOverPanel';
 import { HelpDialog } from './helpDialog';
 import { Hud } from './hud';
@@ -18,6 +20,8 @@ import type { TutorialPanelHandlers } from './tutorialPanel';
 interface UIHandlers {
   onStart(settings: GameSettings): void;
   onSettingsChange(settings: GameSettings): void;
+  onEmote(emote: Emote): void;
+  onMute(muted: boolean): void;
   onPause(): void;
   onResume(): void;
   onUndo(): void;
@@ -39,6 +43,7 @@ export class DomUI implements GameUI, OnlineUI, TutorialUI {
   private readonly gameOver: GameOverPanel;
   private readonly tutorial: TutorialPanel;
   private readonly help: HelpDialog;
+  private readonly emotes: EmotePicker;
   private readonly notice = createElement(
     '<div class="connection-notice" role="status"><p>Connection lost. Reconnecting…</p></div>',
   );
@@ -59,7 +64,8 @@ export class DomUI implements GameUI, OnlineUI, TutorialUI {
         handlers.onSettingsChange(changed);
       },
     });
-    this.hud = new Hud(handlers);
+    this.emotes = new EmotePicker(handlers);
+    this.hud = new Hud({ ...handlers, onOpenEmotes: () => this.emotes.open() });
     this.pause = new PausePanel(handlers.onResume);
     this.gameOver = new GameOverPanel(handlers.onContinue);
     this.tutorial = new TutorialPanel(handlers.tutorial);
@@ -72,6 +78,7 @@ export class DomUI implements GameUI, OnlineUI, TutorialUI {
       this.gameOver.element,
       this.tutorial.element,
       this.help.element,
+      this.emotes.element,
     );
     applyPageTheme(settings);
     this.setReconnecting(false);
@@ -117,6 +124,10 @@ export class DomUI implements GameUI, OnlineUI, TutorialUI {
     this.pause.update(state, status);
   }
 
+  showEmote(playerId: number, emote: Emote) {
+    this.hud.showEmote(playerId, emote);
+  }
+
   setReconnecting(reconnecting: boolean) {
     this.notice.hidden = !reconnecting;
   }
@@ -133,7 +144,12 @@ export class DomUI implements GameUI, OnlineUI, TutorialUI {
     this.setup.element.hidden = !setup;
     this.online.element.hidden = !online;
     this.hud.element.hidden = !hud;
-    if (!hud) this.pause.hide();
+    // Lets people talk over the result.
+    this.hud.element.classList.toggle('over-result', gameOver);
+    if (!hud) {
+      this.pause.hide();
+      this.emotes.close();
+    }
     this.gameOver.element.hidden = !gameOver;
     this.tutorial.element.hidden = !tutorial;
     // The board leaves room for the tutorial instead of the HUD.

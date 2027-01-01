@@ -1,3 +1,7 @@
+import { greet, reactTo, replyTo } from '../game/aiEmotes';
+import type { AIEmote } from '../game/aiEmotes';
+import { EMOTE_COOLDOWN_MS } from '../game/emotes';
+import type { Emote } from '../game/emotes';
 import { createGame, getMover, isLegalMove, playAction, undo } from '../game/engine';
 import { displayName } from '../game/names';
 import { chooseTimeUpAction } from '../game/timeUp';
@@ -31,6 +35,9 @@ export interface HudStatus {
   pause: Pause | null;
   canPause: boolean;
   pausesLeft: number;
+  /** Whether anyone here can send emotes at all, and whether they can right now. */
+  hasEmotes: boolean;
+  canEmote: boolean;
 }
 
 /** The menus and heads-up display. */
@@ -39,6 +46,7 @@ export interface GameUI {
   showGame(): void;
   showGameOver(winnerName: string, online: boolean): void;
   updateHud(state: GameState, status: HudStatus): void;
+  showEmote(playerId: number, emote: Emote): void;
 }
 
 export interface GameAudio {
@@ -47,7 +55,12 @@ export interface GameAudio {
   playCapture(): void;
   playExplosion(): void;
   playWin(): void;
+  playEmote(): void;
 }
+
+/** AI players take a moment to respond, and keep quiet for a while afterwards. */
+export const AI_EMOTE_DELAY_MS = 900;
+export const AI_EMOTE_GAP_MS = 6000;
 
 /** Runs a game: whose turn it is, when input is accepted, and what is shown. */
 export class GameController {
@@ -59,6 +72,10 @@ export class GameController {
   private pendingCell: Position | null = null;
   private readonly clock = new TurnClock(() => this.handleTimeUp());
   private hidden = false;
+  /** When each of these may next happen. */
+  private emoteReadyAt = 0;
+  private aiEmoteReadyAt = 0;
+  private areOthersMuted = false;
   /** Aborted when a game starts or ends, so work from the old one can stop. */
   private game = new AbortController();
 
@@ -67,6 +84,7 @@ export class GameController {
     private readonly ui: GameUI,
     private readonly audio: GameAudio,
     private settings: GameSettings,
+    private readonly random: () => number = Math.random,
   ) {
     this.applySettings(settings);
   }
@@ -94,6 +112,7 @@ export class GameController {
     this.updatePaused();
     this.view.showBoard(state.board);
     this.ui.showGame();
+    this.sendAIEmote(greet(state, this.random));
     void this.takeTurns(state);
   }
 
@@ -128,6 +147,31 @@ export class GameController {
     if (!this.state) return;
     this.session.setPaused(paused);
     this.sessionChanged();
+  }
+
+  /** Says something on behalf of the person using this device. */
+  sendEmote(emote: Emote) {
+    const playerId = this.state && this.getSpeaker(this.state);
+    if (playerId === null || Date.now() < this.emoteReadyAt) return;
+    this.emoteReadyAt = Date.now() + EMOTE_COOLDOWN_MS;
+    const { signal } = this.game;
+    setTimeout(() => signal.aborted || this.refreshHud(), EMOTE_COOLDOWN_MS);
+    this.session.sendEmote(playerId, emote);
+    this.showEmote(playerId, emote);
+    this.refreshHud();
+    this.answerEmote(playerId, emote);
+  }
+
+  /** Call when someone on another device, or an AI player there, said something. */
+  receiveEmote(playerId: number, emote: Emote) {
+    if (!this.state || !this.state.players[playerId]) return;
+    if (!this.areOthersMuted) this.showEmote(playerId, emote);
+    if (!this.state.players[playerId].isAI) this.answerEmote(playerId, emote);
+  }
+
+  /** Hides what everyone except the person using this device says. */
+  setOthersMuted(muted: boolean) {
+    this.areOthersMuted = muted;
   }
 
   /** Call when the page goes out of sight or comes back. */
@@ -173,11 +217,42 @@ export class GameController {
       pause,
       canPause: isPlaying && !pause && pausesLeft > 0,
       pausesLeft,
+      hasEmotes: this.getSpeaker(this.state) !== null,
+      canEmote: Date.now() >= this.emoteReadyAt,
     });
   }
 
   private canUndo(state: GameState): boolean {
     return !this.busy && !this.session.pause && this.session.canUndo(state);
+  }
+
+  /** Who an emote sent from this device is from. On a shared device, whoever is up or was last. */
+  private getSpeaker(state: GameState): number | null {
+    if (this.session.you !== null) return this.session.you;
+    const recent = [state.moverId, ...state.moves.map((move) => move.playerId).reverse()];
+    const isPerson = (id: number) => !state.players[id].isAI;
+    return recent.find(isPerson) ?? state.players.find(({ id }) => isPerson(id))?.id ?? null;
+  }
+
+  private showEmote(playerId: number, emote: Emote) {
+    this.audio.playEmote();
+    this.ui.showEmote(playerId, emote);
+  }
+
+  private answerEmote(senderId: number, emote: Emote) {
+    this.sendAIEmote(replyTo(this.state!, senderId, emote, this.random));
+  }
+
+  private sendAIEmote(reaction: AIEmote | null) {
+    if (!reaction || !this.session.runsAI || Date.now() < this.aiEmoteReadyAt) return;
+    this.aiEmoteReadyAt = Date.now() + AI_EMOTE_GAP_MS;
+    const { playerId, emote } = reaction;
+    const { signal } = this.game;
+    setTimeout(() => {
+      if (signal.aborted) return;
+      this.session.sendEmote(playerId, emote);
+      if (!this.areOthersMuted) this.showEmote(playerId, emote);
+    }, AI_EMOTE_DELAY_MS);
   }
 
   private startClock(state: GameState) {
@@ -232,6 +307,7 @@ export class GameController {
 
       this.clock.stop();
       session.actionPlayed(action, state, result.state);
+      const reaction = reactTo(action, state, result.state, this.random);
       action = null;
       if (result.move) {
         this.refreshHud();
@@ -243,6 +319,9 @@ export class GameController {
         if (signal.aborted) return;
       }
       this.state = state = result.state;
+      // The last word is always allowed.
+      if (state.phase === 'gameover') this.aiEmoteReadyAt = 0;
+      this.sendAIEmote(reaction);
     }
 
     this.busy = false;

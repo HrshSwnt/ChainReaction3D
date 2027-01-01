@@ -1,5 +1,6 @@
 import { chooseMove } from '../game/ai';
 import { canUndo, getMover } from '../game/engine';
+import type { Emote } from '../game/emotes';
 import type { TimeUpRule } from '../game/timeUp';
 import type { Action, GameState, Position } from '../game/types';
 import { Gate } from './gate';
@@ -20,6 +21,8 @@ export interface GameSession {
   readonly you: number | null;
   /** Players who have lost their connection. */
   readonly away: ReadonlySet<number>;
+  /** Whether AI players live on this device, rather than on the host's. */
+  readonly runsAI: boolean;
   readonly timeUp: TimeUpRule;
   /** Null while the game is running. */
   readonly pause: Pause | null;
@@ -42,6 +45,8 @@ export interface GameSession {
   canUndo(state: GameState): boolean;
   /** Called for every action as soon as it is taken, before it is animated. */
   actionPlayed(action: Action, before: GameState, after: GameState): void;
+  /** Tells the other devices what the person here, or an AI player, said. */
+  sendEmote(playerId: number, emote: Emote): void;
 }
 
 export const AI_THINK_MS = 500;
@@ -62,6 +67,7 @@ export function createLocalSession(turnSeconds: number, timeUp: TimeUpRule): Gam
     online: false,
     you: null,
     away: new Set(),
+    runsAI: true,
     timeUp,
     get pause() {
       return pause;
@@ -80,5 +86,6 @@ export function createLocalSession(turnSeconds: number, timeUp: TimeUpRule): Gam
     },
     canUndo,
     actionPlayed: () => {},
+    sendEmote: () => {},
   };
 }

@@ -31,7 +31,7 @@ export class Tutorial {
       'showBoard' | 'animateMove' | 'setHoverCell' | 'setSelectedCell'
     >,
     private readonly ui: TutorialUI,
-    private readonly audio: Omit<GameAudio, 'setEnabled'>,
+    private readonly audio: Omit<GameAudio, 'setEnabled' | 'playEmote'>,
   ) {}
 
   get isActive(): boolean {

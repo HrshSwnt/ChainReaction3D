@@ -13,6 +13,8 @@ src/
 │   ├── engine.ts         # Turns, elimination, winning, undo
 │   ├── ai.ts             # Move choice
 │   ├── timeUp.ts         # What happens when time runs out
+│   ├── emotes.ts         # The messages and emoji that can be sent
+│   ├── aiEmotes.ts       # What AI players say, and when
 │   ├── names.ts          # Random names and the "(AI)" label
 │   ├── notation.ts       # Boards written as text, for lessons and tests
 │   └── testing.ts        # Seeded random for tests
@@ -49,6 +51,8 @@ src/
 │   ├── helpDialog.ts     # What each option does
 │   ├── timerSetting.ts   # Turn length and time-out choices
 │   ├── hud.ts
+│   ├── playerList.ts     # Players in the HUD, and their speech bubbles
+│   ├── emotePicker.ts    # Choosing something to say
 │   ├── pausePanel.ts     # Covers the board during a pause
 │   ├── countdown.ts      # Keeps a time left on screen up to date
 │   ├── gameOverPanel.ts
@@ -97,6 +101,8 @@ The host's browser is the referee. Every guest connects to the host, not to each
 - The host decides about pauses too. Guests ask, and the host tells everyone how long is left and
   how many pauses they still have. A move that was already on its way when the game was paused
   still counts.
+- Emotes go through the host as well, which speaks for the AI players and drops emotes that
+  come too fast. Only ids from `emotes.ts` are accepted, so nobody can send text of their own.
 - Both sides ping every 3 seconds. After about 15 seconds of silence a connection counts as
   lost, and the guest keeps trying to return for a minute.
 - A guest's seat is tied to a secret kept in their browser tab, so reloading and joining the
@@ -166,6 +172,10 @@ with `textContent`, never through an HTML string.
 
 When an AI moves for someone who ran out of time, it also counts how bad the board is for them
 and looks ahead to its own turn, which comes next.
+
+### Adding Emotes
+Add them to `EMOTES` in `src/game/emotes.ts`, and to `REPLIES` in `aiEmotes.ts` for how AI players
+answer. Increase `PROTOCOL_VERSION`, because older pages would ignore the new ones.
 
 ### Changing the Tutorial
 Edit `src/app/lessons.ts`. Each lesson is a board, a text and the cell to tap, and uses the real

@@ -1,15 +1,19 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { EMOTE_COOLDOWN_MS } from '../game/emotes';
+import { createGame } from '../game/engine';
+import { parseBoard } from '../game/notation';
 import type { GameState } from '../game/types';
-import { GameController } from './controller';
+import { AI_EMOTE_DELAY_MS, AI_EMOTE_GAP_MS, GameController } from './controller';
 import type { BoardView, GameAudio, GameUI, HudStatus } from './controller';
-import { AI_THINK_MS } from './session';
+import { AI_THINK_MS, createLocalSession } from './session';
 import { DEFAULT_SETTINGS } from './settings';
 import type { GameSettings } from './settings';
 
 const ANIMATION_MS = 100;
 const TURN_MS = 30_000;
 
-function setup() {
+/** By default AI players keep quiet, so that tests only see what they ask for. */
+function setup(random = () => 0.999) {
   const view = {
     showBoard: vi.fn<BoardView['showBoard']>(),
     animateMove: vi.fn<BoardView['animateMove']>(async (result, onWave) => {
@@ -25,6 +29,7 @@ function setup() {
     showGame: vi.fn<GameUI['showGame']>(),
     showGameOver: vi.fn<GameUI['showGameOver']>(),
     updateHud: vi.fn<GameUI['updateHud']>(),
+    showEmote: vi.fn<GameUI['showEmote']>(),
   };
   const audio = {
     setEnabled: vi.fn<GameAudio['setEnabled']>(),
@@ -32,8 +37,9 @@ function setup() {
     playCapture: vi.fn<GameAudio['playCapture']>(),
     playExplosion: vi.fn<GameAudio['playExplosion']>(),
     playWin: vi.fn<GameAudio['playWin']>(),
+    playEmote: vi.fn<GameAudio['playEmote']>(),
   };
-  const controller = new GameController(view, ui, audio, DEFAULT_SETTINGS);
+  const controller = new GameController(view, ui, audio, DEFAULT_SETTINGS, random);
   const start = (settings: Partial<GameSettings>) =>
     controller.startGame({ ...DEFAULT_SETTINGS, boardSize: 5, turnSeconds: 0, ...settings });
   const hud = (): [GameState, HudStatus] => ui.updateHud.mock.lastCall!;
@@ -304,6 +310,97 @@ describe('pausing', () => {
     expect(ui.showGameOver).toHaveBeenCalledOnce();
     controller.setPaused(true);
     expect(hud()[1]).toMatchObject({ pause: null, canPause: false });
+  });
+});
+
+describe('emotes', () => {
+  it('shows one at a time, with a wait in between', async () => {
+    const { controller, ui, audio, start, hud } = setup();
+    start({ playerCount: 2 });
+    expect(hud()[1]).toMatchObject({ hasEmotes: true, canEmote: true });
+    controller.sendEmote('laugh');
+    controller.sendEmote('cry');
+    expect(ui.showEmote).toHaveBeenCalledExactlyOnceWith(0, 'laugh');
+    expect(audio.playEmote).toHaveBeenCalledOnce();
+    expect(hud()[1].canEmote).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(EMOTE_COOLDOWN_MS);
+    expect(hud()[1].canEmote).toBe(true);
+    controller.sendEmote('cry');
+    expect(ui.showEmote).toHaveBeenCalledTimes(2);
+  });
+
+  it('speaks for whoever is up on a shared device, and never for an AI', async () => {
+    const { controller, ui, start, hud } = setup();
+    start({ playerCount: 3, aiCount: 1 });
+    for (const position of [{ x: 0, y: 0 }, { x: 4, y: 4 }]) {
+      controller.tapCell(position);
+      await settle();
+    }
+    expect(hud()[0].currentPlayerId).toBe(2);
+    controller.sendEmote('nice');
+    expect(ui.showEmote).toHaveBeenLastCalledWith(1, 'nice');
+
+    start({ playerCount: 2, aiCount: 2 });
+    expect(hud()[1].hasEmotes).toBe(false);
+    await vi.advanceTimersByTimeAsync(EMOTE_COOLDOWN_MS);
+    controller.sendEmote('nice');
+    expect(ui.showEmote).toHaveBeenCalledOnce();
+  });
+
+  it('has AI players answer after a moment, without going on and on', async () => {
+    const { controller, ui, start } = setup(() => 0);
+    await vi.advanceTimersByTimeAsync(AI_EMOTE_GAP_MS);
+    start({ playerCount: 2, aiCount: 1 });
+    // The greeting.
+    await vi.advanceTimersByTimeAsync(AI_EMOTE_DELAY_MS);
+    expect(ui.showEmote).toHaveBeenCalledExactlyOnceWith(1, 'luck');
+    controller.sendEmote('laugh');
+    await vi.advanceTimersByTimeAsync(AI_EMOTE_GAP_MS);
+    expect(ui.showEmote.mock.calls.map(([id]) => id)).toEqual([1, 0]);
+
+    controller.sendEmote('laugh');
+    await vi.advanceTimersByTimeAsync(AI_EMOTE_DELAY_MS - 1);
+    expect(ui.showEmote).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(ui.showEmote).toHaveBeenLastCalledWith(1, 'angry');
+  });
+
+  it('hides everyone else when muted', async () => {
+    const { controller, ui, audio, start } = setup(() => 0);
+    controller.setOthersMuted(true);
+    start({ playerCount: 2, aiCount: 1 });
+    await vi.advanceTimersByTimeAsync(AI_EMOTE_GAP_MS);
+    controller.sendEmote('laugh');
+    controller.receiveEmote(1, 'cry');
+    await vi.advanceTimersByTimeAsync(AI_EMOTE_GAP_MS);
+    expect(ui.showEmote.mock.calls).toEqual([[0, 'laugh']]);
+    expect(audio.playEmote).toHaveBeenCalledOnce();
+  });
+
+  it('always lets an AI player have the last word', async () => {
+    const { controller, ui } = setup(() => 0);
+    const state: GameState = {
+      ...createGame(2, 1, 3),
+      board: parseBoard('a1 b1 ..', '.. .. ..', '.. .. ..'),
+      moves: [0, 1].map((playerId) => ({ x: 0, y: 0, playerId })),
+    };
+    controller.play(state, createLocalSession(0, 'ai'));
+    await vi.advanceTimersByTimeAsync(AI_EMOTE_DELAY_MS);
+    expect(ui.showEmote).toHaveBeenCalledOnce();
+    controller.tapCell({ x: 0, y: 0 });
+    await vi.advanceTimersByTimeAsync(ANIMATION_MS + AI_EMOTE_DELAY_MS);
+    expect(ui.showGameOver).toHaveBeenCalledOnce();
+    expect(ui.showEmote).toHaveBeenLastCalledWith(1, 'cry');
+  });
+
+  it('drops an answer if the game is left first', async () => {
+    const { controller, ui, start } = setup(() => 0);
+    start({ playerCount: 2, aiCount: 1 });
+    controller.openSetup();
+    start({ playerCount: 2 });
+    await vi.advanceTimersByTimeAsync(AI_EMOTE_GAP_MS);
+    expect(ui.showEmote).not.toHaveBeenCalled();
   });
 });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseHostMessage, restoreGame } from './protocol';
+import { parseGuestMessage, parseHostMessage, restoreGame } from './protocol';
 import { createRoomCode, createRoomLink, parseRoomCode } from './roomCode';
 
 const game = {
@@ -65,6 +65,16 @@ describe('messages from a host', () => {
     { turnMsLeft: undefined },
   ])('ignores a game with %j', (change) => {
     expect(parseHostMessage({ type: 'game', game: { ...game, ...change } })).toBeNull();
+  });
+
+  it('accepts only known emotes', () => {
+    const emote = { type: 'emote', gameId: 1, player: 0, emote: 'laugh' };
+    expect(parseHostMessage(emote)).toEqual(emote);
+    expect(parseGuestMessage(emote)).toEqual({ type: 'emote', gameId: 1, emote: 'laugh' });
+    for (const unknown of ['<b>hi</b>', 'toString', 3, null]) {
+      expect(parseHostMessage({ ...emote, emote: unknown })).toBeNull();
+      expect(parseGuestMessage({ ...emote, emote: unknown })).toBeNull();
+    }
   });
 
   it('does not replay a game that breaks the rules', () => {

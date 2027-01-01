@@ -709,9 +709,110 @@ button:focus-visible,
   border-color: var(--player-color);
 }
 
-.player-item.eliminated {
+.player-item.eliminated > :not(.emote-spot) {
   opacity: 0.4;
   text-decoration: line-through;
+}
+
+/* Emotes */
+.player-item {
+  position: relative;
+}
+
+.emote-spot {
+  position: absolute;
+  top: 50%;
+  left: calc(100% + 10px);
+  z-index: 1;
+  transform: translateY(-50%);
+}
+
+.emote-bubble {
+  display: block;
+  padding: 6px 12px;
+  background: var(--text-primary);
+  border: 2px solid var(--player-color);
+  border-radius: 14px;
+  color: var(--bg-primary);
+  font-size: 0.9rem;
+  font-weight: 600;
+  white-space: nowrap;
+  animation: emote-pop 0.25s ease-out;
+}
+
+.emote-bubble.emoji {
+  padding: 2px 8px;
+  font-size: 1.7rem;
+  line-height: 1.2;
+}
+
+@keyframes emote-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+
+  70% {
+    transform: scale(1.12);
+  }
+}
+
+.emote-picker {
+  width: min(100% - 24px, 320px);
+  margin: 12px 12px auto auto;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  color: var(--text-primary);
+}
+
+.emote-picker::backdrop {
+  background: rgba(0, 0, 0, 0.3);
+}
+
+.emote-content {
+  padding: 16px;
+}
+
+.emote-list {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.emote-btn {
+  grid-column: span 3;
+  padding: 9px 4px;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--text-primary);
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.emote-btn.emoji {
+  grid-column: span 1;
+  padding: 6px 0;
+  font-size: 1.4rem;
+}
+
+.emote-btn:hover {
+  border-color: var(--accent);
+}
+
+/* Over the result, only the players and emotes are of use. */
+.hud-panel.over-result {
+  z-index: 210;
+}
+
+.over-result .current-player {
+  visibility: hidden;
+}
+
+.over-result .hud-btn:not(.emote-open-btn) {
+  display: none;
 }
 
 .player-dot {
@@ -887,11 +988,28 @@ button:focus-visible,
     grid-template-columns: repeat(6, minmax(0, auto));
     justify-content: start;
   }
+
+  .emote-spot {
+    top: calc(100% + 4px);
+    left: 0;
+    transform: none;
+  }
+
+  .player-item:nth-child(6) .emote-spot {
+    right: 0;
+    left: auto;
+  }
 }
 
 @media (max-aspect-ratio: 7/5) and (max-width: 800px) {
   .hud-players {
     grid-template-columns: repeat(3, minmax(0, auto));
+  }
+
+  /* Inwards from the edge of the screen. */
+  .player-item:nth-child(3n) .emote-spot {
+    right: 0;
+    left: auto;
   }
 }
 

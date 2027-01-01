@@ -38,6 +38,11 @@ export class AudioManager implements GameAudio {
     this.playTone(784, 0.3, 'sine', 0.3);
   }
 
+  playEmote() {
+    this.playTone(880, 0.08);
+    this.playTone(1175, 0.1, 'sine', 0.07);
+  }
+
   private unlock() {
     this.context ??= new AudioContext();
     void this.context.resume();
