@@ -86,10 +86,13 @@ export class GameUI {
         <div class="setting-group">
           <label>AI Players</label>
           <div class="button-group" id="ai-count-group">
-            <button class="ai-btn" data-ai="0">0</button>
+            <button class="ai-btn active" data-ai="0">0</button>
             <button class="ai-btn" data-ai="1">1</button>
             <button class="ai-btn" data-ai="2">2</button>
             <button class="ai-btn" data-ai="3">3</button>
+            <button class="ai-btn" data-ai="4">4</button>
+            <button class="ai-btn" data-ai="5">5</button>
+            <button class="ai-btn" data-ai="6">6</button>
           </div>
         </div>
 
@@ -138,11 +141,11 @@ export class GameUI {
         countButtons.forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         const count = parseInt(btn.dataset.count || '2');
-        // Limit AI count
+        // Limit AI count to playerCount (allow all-AI games)
         aiButtons.forEach(aiBtn => {
           const ai = parseInt(aiBtn.dataset.ai || '0');
-          aiBtn.disabled = ai >= count - 1;
-          if (ai >= count - 1 && aiBtn.classList.contains('active')) {
+          aiBtn.disabled = ai > count;
+          if (ai > count && aiBtn.classList.contains('active')) {
             aiBtn.classList.remove('active');
             (aiButtons[0] as HTMLButtonElement).classList.add('active');
           }
@@ -231,11 +234,15 @@ export class GameUI {
     this.gameOverPanel.style.display = 'none';
   }
 
-  showGameOver(winnerId: number) {
-    const winnerName = this.state?.players[winnerId]?.name || 'Unknown';
+  showGameOver(winnerId: number | null) {
     const winnerText = this.gameOverPanel.querySelector('#winner-text');
     if (winnerText) {
-      winnerText.textContent = `${winnerName} Wins!`;
+      if (winnerId === null) {
+        winnerText.textContent = "It's a Draw!";
+      } else {
+        const winnerName = this.state?.players[winnerId]?.name || 'Unknown';
+        winnerText.textContent = `${winnerName} Wins!`;
+      }
     }
     this.gameOverPanel.style.display = 'flex';
   }

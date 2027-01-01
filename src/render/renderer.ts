@@ -179,9 +179,9 @@ export class Renderer {
 
     const geometry = new THREE.BufferGeometry().setFromPoints(points);
     const material = new THREE.LineBasicMaterial({
-      color: this.amoledMode ? 0x222222 : 0x333344,
+      color: this.amoledMode ? 0x444444 : 0x333344,
       transparent: true,
-      opacity: 0.5,
+      opacity: this.amoledMode ? 0.7 : 0.5,
     });
     this.gridLines = new THREE.LineSegments(geometry, material);
     this.boardGroup.add(this.gridLines);

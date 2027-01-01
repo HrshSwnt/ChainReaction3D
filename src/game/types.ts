@@ -28,6 +28,7 @@ export interface GameState {
   phase: GamePhase;
   moveHistory: MoveRecord[];
   winner: number | null;
+  playersWhoHavePlayed: Set<number>;
 }
 
 export interface MoveRecord {

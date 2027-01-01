@@ -2,6 +2,7 @@ import type { GameState, MoveRecord } from './types';
 import { cloneBoard, createBoard, placeBall, getValidMoves, getCellCounts, getActivePlayers, checkWinner, getThreshold, getCell } from './board';
 
 export function createGame(playerCount: number, aiCount: number, boardSize: number): GameState {
+  // AI players are the LAST players in the list
   const players = Array.from({ length: playerCount }, (_, i) => ({
     id: i,
     color: (['cyan', 'magenta', 'yellow', 'green', 'orange', 'blue'] as const)[i],
@@ -16,6 +17,7 @@ export function createGame(playerCount: number, aiCount: number, boardSize: numb
     phase: 'playing',
     moveHistory: [],
     winner: null,
+    playersWhoHavePlayed: new Set(),
   };
 }
 
@@ -29,6 +31,7 @@ export function makeMove(state: GameState, x: number, y: number): { newState: Ga
     ...state,
     board: cloneBoard(state.board),
     moveHistory: [...state.moveHistory],
+    playersWhoHavePlayed: new Set(state.playersWhoHavePlayed),
   };
 
   const cell = getCell(newState.board, x, y);
@@ -71,12 +74,13 @@ export function makeMove(state: GameState, x: number, y: number): { newState: Ga
     capturedCells: captured,
   };
   newState.moveHistory.push(move);
+  newState.playersWhoHavePlayed.add(player.id);
 
   // Check winner
-  const winner = checkWinner(newState.board, newState.players.length);
+  const winner = checkWinner(newState.board, newState.playersWhoHavePlayed);
   if (winner !== null) {
     newState.phase = 'gameover';
-    newState.winner = winner;
+    newState.winner = winner === -1 ? null : winner; // -1 = draw, set winner to null
     return { newState, captured, exploded };
   }
 
@@ -94,9 +98,11 @@ export function undoMove(state: GameState): GameState {
 
   // Rebuild board from scratch up to the move before last
   let board = createBoard(state.board.size);
+  const playedSet = new Set<number>();
   for (let i = 0; i < newHistory.length; i++) {
     const move = newHistory[i];
     placeBoard(board, move.x, move.y, move.playerId);
+    playedSet.add(move.playerId);
   }
 
   return {
@@ -106,6 +112,7 @@ export function undoMove(state: GameState): GameState {
     currentPlayerIndex: lastMove.playerId,
     phase: 'playing',
     winner: null,
+    playersWhoHavePlayed: playedSet,
   };
 }
 

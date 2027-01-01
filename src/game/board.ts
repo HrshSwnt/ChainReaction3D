@@ -205,11 +205,29 @@ export function getActivePlayers(board: BoardState): Set<number> {
   return active;
 }
 
-export function checkWinner(board: BoardState, totalPlayers: number): number | null {
+export function checkWinner(board: BoardState, playersWhoHavePlayed: Set<number>): number | null {
+  // Only check for winner if at least 2 players have placed balls
+  if (playersWhoHavePlayed.size < 2) return null;
+
   const active = getActivePlayers(board);
-  if (active.size <= 1) {
-    return active.size === 1 ? Array.from(active)[0] : null; // null = draw (0 active)
+
+  // Game ends when exactly 1 player has balls AND at least one other player
+  // has been eliminated (had balls but lost them all)
+  if (active.size === 1) {
+    const winner = Array.from(active)[0];
+    // Check if any player who has played is NOT active (eliminated)
+    for (const played of playersWhoHavePlayed) {
+      if (played !== winner && !active.has(played)) {
+        return winner;
+      }
+    }
   }
+
+  // Draw: all players who have played are eliminated (no balls on board)
+  if (active.size === 0 && playersWhoHavePlayed.size > 0) {
+    return -1; // -1 signals a draw
+  }
+
   return null;
 }
 

@@ -168,8 +168,10 @@ class ChainReactionGame {
     this.isAnimating = false;
 
     // Check game over
-    if (this.state.phase === 'gameover' && this.state.winner !== null) {
-      this.audio.playWin();
+    if (this.state.phase === 'gameover') {
+      if (this.state.winner !== null) {
+        this.audio.playWin();
+      }
       this.ui.showGameOver(this.state.winner);
       return;
     }
