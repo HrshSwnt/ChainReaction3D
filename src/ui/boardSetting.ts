@@ -28,7 +28,7 @@ export class BoardSetting {
   readonly element: HTMLElement;
   private readonly size: ChoiceGroup;
   private readonly shapeRow = createElement(`
-    <span class="board-shape">
+    <span class="label-choice">
       <svg aria-hidden="true"><path /></svg>
       <select aria-label="Board Shape"></select>
     </span>

@@ -13,7 +13,8 @@ A sleek 3D Chain Reaction board game built with Three.js and Vite.
 - 🎨 **Multiple Board Sizes** - 5×5, 7×7, 9×9, and 11×11 grids
 - 🧩 **Board Shapes** - Square, L-shape, ring, cross, diamond and bridge, at every size
 - 📦 **Bent Boards** - Fold the board over the edge of a box, or wrap it around a corner with three sides
-- 👥 **Flexible Players** - 2-6 players with configurable AI opponents
+- 👥 **Flexible Players** - 2-6 players, with any number of AI opponents
+- 🧠 **AI Difficulty** - Five levels, from very easy to very hard
 - 🌐 **Online Multiplayer** - Share a room code or link and play from your own devices
 - ✏️ **Player Names** - Everyone gets a random name, which you can change before starting
 - ⏱️ **Turn Timer** - 15 to 90 seconds a turn or no limit, with a choice of what happens when time runs out
@@ -72,6 +73,16 @@ out of time, one of these happens:
 AI players show no mercy when they are the next player. They pick a move that hurts whoever ran
 out of time and sets up their own turn.
 
+The list beside **AI Players** sets how well all of them play:
+
+- **Very easy** - mostly places balls at random
+- **Easy** - overlooks most of its good moves
+- **Medium** - finds the best move for right now
+- **Hard** - also thinks about what the others could do next
+- **Very hard** - looks as many turns ahead as it can
+
+The AI always plays at medium when it moves for a person, such as when their time runs out.
+
 In games on one device, the timer pauses while the page is out of sight.
 
 **Pause** stops the timer and the AI players, and hides the board so that nobody gets extra time
@@ -109,7 +120,7 @@ and then **Learn Party**.
 
 1. Choose **Play Online**, then **Create a Room**
 2. Send friends the room code or link, for up to 6 players including AI
-3. Pick the mode, board, any AI players and the turn timer, then start
+3. Pick the mode, board, any AI players and their difficulty, and the turn timer, then start
 
 No two players share a name. A second Joe to join becomes "Joe 2", and an AI player called Joe
 gets a new name if a person called Joe joins.

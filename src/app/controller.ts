@@ -152,8 +152,8 @@ export class GameController {
     const { playerCount, aiCount, boardSize, boardShape, playerNames } = settings;
     const seed = settings.mode === 'party' ? Math.floor(this.random() * 2 ** 32) : null;
     const state = createGame(playerCount, aiCount, boardSize, playerNames, boardShape, seed);
-    const { turnSeconds, timeUp, hidePowerUps } = settings;
-    this.play(state, createLocalSession(turnSeconds, timeUp, hidePowerUps));
+    const { turnSeconds, timeUp, hidePowerUps, difficulty } = settings;
+    this.play(state, createLocalSession(turnSeconds, timeUp, hidePowerUps, difficulty));
   }
 
   /** Shows a game, which may already be under way, and plays it from there. */

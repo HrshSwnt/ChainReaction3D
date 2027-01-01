@@ -215,19 +215,21 @@ html, body {
   cursor: not-allowed;
 }
 
-.setting-label:has(.board-shape) {
+.setting-label:has(.label-choice) {
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
 
-.board-shape {
+.label-choice {
   display: flex;
   align-items: center;
   gap: 8px;
+  /* Takes up some of the space around the label, rather than making the line taller. */
+  margin: -4px 0;
 }
 
-.board-shape svg {
+.label-choice svg {
   width: 20px;
   height: 20px;
   fill: var(--accent);
@@ -250,7 +252,7 @@ html, body {
   margin-right: auto;
 }
 
-.board-shape select,
+.label-choice select,
 .timer-setting select {
   min-width: 0;
   padding: 5px 6px;
@@ -264,6 +266,7 @@ html, body {
   cursor: pointer;
 }
 
+.label-choice select:disabled,
 .timer-setting select:disabled {
   opacity: 0.4;
   cursor: not-allowed;
@@ -317,7 +320,7 @@ html, body {
 button:focus-visible,
 .toggle input:focus-visible,
 .mode-setting select:focus-visible,
-.board-shape select:focus-visible,
+.label-choice select:focus-visible,
 .timer-setting select:focus-visible {
   outline: 2px solid var(--text-primary);
   outline-offset: 2px;
@@ -1606,7 +1609,7 @@ button:focus-visible,
 }
 
 /* Short screens, such as laptops with browser chrome and phones on their side. */
-@media (max-height: 830px), (max-width: 759px) and (max-height: 980px) {
+@media (max-height: 850px), (max-width: 759px) and (max-height: 1040px) {
   .menu-content {
     padding-top: 16px;
     padding-bottom: 16px;
@@ -1738,7 +1741,11 @@ button:focus-visible,
     font-size: 0.75rem;
   }
 
-  .board-shape select,
+  .label-choice {
+    margin: -2px 0;
+  }
+
+  .label-choice select,
   .timer-setting select {
     padding: 3px 4px;
     font-size: 0.8rem;

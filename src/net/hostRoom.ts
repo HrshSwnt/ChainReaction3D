@@ -302,7 +302,7 @@ export class HostRoom {
       isLocalTurn: (state) => state.moverId === hostSeat,
       nextAction: async (state, signal) => {
         if (!getMover(state).isAI) return this.waitForGuest(game, state, signal);
-        const action = await thinkAndChoose(state);
+        const action = await thinkAndChoose(state, snapshot.difficulty);
         await game.gate.pass();
         return action;
       },

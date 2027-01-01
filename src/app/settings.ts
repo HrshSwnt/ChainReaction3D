@@ -1,3 +1,4 @@
+import type { Difficulty } from '../game/difficulty';
 import type { BoardShape } from '../game/shapes';
 import type { TimeUpRule } from '../game/timeUp';
 
@@ -13,6 +14,8 @@ export interface GameSettings {
   boardShape: BoardShape;
   playerCount: number;
   aiCount: number;
+  /** How well every AI player plays. */
+  difficulty: Difficulty;
   /** One per seat, including seats beyond `playerCount` that are not in use. */
   playerNames: string[];
   tapToConfirm: boolean;
@@ -36,6 +39,7 @@ export const DEFAULT_SETTINGS: Readonly<GameSettings> = {
   boardShape: 'square',
   playerCount: 3,
   aiCount: 0,
+  difficulty: 'medium',
   playerNames: [],
   tapToConfirm: false,
   turnSeconds: 30,

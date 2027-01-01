@@ -1,59 +1,113 @@
-import { chooseMove, isThreatened, scoreFor } from './ai';
+import { PARTY_VALUES, chooseMove, evaluateParty, isThreatened, scoreFor } from './ai';
 import { allPositions, getCell } from './board';
-import { canUsePowerUp, playAction, playMove } from './engine';
+import { SKILLS, notice } from './difficulty';
+import type { Difficulty } from './difficulty';
+import { canUsePowerUp, getLegalMoves, playAction, playMove } from './engine';
 import { MAX_SAVED } from './party';
 import { isValidUse } from './powerUps';
+import { searchMove } from './search';
+import type { SearchLimits } from './search';
 import { POWER_UPS } from './types';
-import type { Action, GameState, PowerUp, PowerUpUse } from './types';
+import type { Action, GameState, Position, PowerUp, PowerUpUse } from './types';
 
 /** How many ways to aim each power-up are looked at closely. */
 const SHORTLIST = 3;
+/** How closely AI players that look ahead check what each way of using a power-up leads to. */
+const USE_SEARCH: SearchLimits = { turns: 3, effort: 40_000 };
+/** They know how to make more of a power-up, so they wait for a better moment. */
+const AHEAD_VALUES = { ...PARTY_VALUES, savedPowerUp: 25 };
 
 /**
  * What an AI player does next with its turn. In a Party game that can be picking or using
  * a power-up, after which it is still its turn.
  */
-export function chooseAction(state: GameState, random: () => number = Math.random): Action | null {
+export function chooseAction(
+  state: GameState,
+  random: () => number = Math.random,
+  difficulty: Difficulty = 'medium',
+): Action | null {
   const { party, currentPlayerId } = state;
-  if (!party || state.moverId !== currentPlayerId) return chooseMove(state, random);
+  if (!party || state.moverId !== currentPlayerId) return chooseBall(state, random, difficulty);
 
+  const { attention, search } = SKILLS[difficulty];
+  const limits = search && USE_SEARCH;
   const offer = party.offers[currentPlayerId];
   if (offer && party.saved[currentPlayerId].length < MAX_SAVED) {
-    return { pick: choosePick(state, offer, random) };
+    const [noticed = offer[0], other] = notice([...offer], attention, random);
+    return { pick: other ? choosePick(state, offer, random, limits) : noticed };
   }
-  return chooseUse(state, random) ?? chooseMove(state, random);
+  return chooseUse(state, random, attention, limits) ?? chooseBall(state, random, difficulty);
+}
+
+function chooseBall(
+  state: GameState,
+  random: () => number,
+  difficulty: Difficulty,
+): Position | null {
+  const { attention, search } = SKILLS[difficulty];
+  // The search is about winning. Moving for someone else is about making them lose.
+  if (search && state.moverId === state.currentPlayerId) {
+    return searchBall(state, search, random)?.position ?? null;
+  }
+  if (attention === 1) return chooseMove(state, random);
+  const moves = getLegalMoves(state);
+  const noticed = notice(moves, attention, random);
+  const anyMove = moves[Math.floor(random() * moves.length)];
+  return chooseMove(state, random, state.moverId, noticed.length ? noticed : [anyMove]);
+}
+
+function searchBall(state: GameState, limits: SearchLimits, random: () => number) {
+  const getBonus = (position: Position) =>
+    state.party
+      ? evaluateParty(playMove(state, position)!.state, state.currentPlayerId, AHEAD_VALUES)
+      : 0;
+  return searchMove(state, limits, random, getBonus);
 }
 
 /** Takes whichever power-up would help more now, even if it is too late to use it this turn. */
-function choosePick(state: GameState, offer: readonly PowerUp[], random: () => number): PowerUp {
+function choosePick(
+  state: GameState,
+  offer: readonly PowerUp[],
+  random: () => number,
+  limits: SearchLimits | null,
+): PowerUp {
   const rated = offer.map((pick) => {
     const after = playAction(state, { pick })!.state;
     const picked = { ...after, party: { ...after.party!, hasUsedPowerUp: false } };
     const uses = shortlist(picked, pick, random);
-    const values = uses.map((use) => foresee(tryUse(picked, use, random), random));
+    const values = uses.map((use) => foresee(tryUse(picked, use, random), random, limits));
     return { pick, value: Math.max(-Infinity, ...values) };
   });
   return rated[1].value > rated[0].value ? rated[1].pick : rated[0].pick;
 }
 
 /** The best power-up to use now, or null if it is better to save them. */
-function chooseUse(state: GameState, random: () => number): PowerUpUse | null {
+function chooseUse(
+  state: GameState,
+  random: () => number,
+  attention: number,
+  limits: SearchLimits | null,
+): PowerUpUse | null {
   let best: PowerUpUse | null = null;
   let bestValue: number | null = null;
   for (const powerUp of POWER_UPS) {
     if (!canUsePowerUp(state, powerUp)) continue;
-    for (const use of shortlist(state, powerUp, random)) {
-      bestValue ??= foresee(state, random);
-      const value = foresee(tryUse(state, use, random), random);
+    for (const use of notice(shortlist(state, powerUp, random), attention, random)) {
+      bestValue ??= foresee(state, random, limits);
+      const value = foresee(tryUse(state, use, random), random, limits);
       if (value > bestValue) [best, bestValue] = [use, value];
     }
   }
   return best;
 }
 
-/** How good things look for the current player after their best ball and the reply to it. */
-function foresee(state: GameState, random: () => number): number {
+/**
+ * How good things look for the current player after their best ball and the reply to it. With
+ * `limits`, that is the worst reply there is, rather than the likeliest.
+ */
+function foresee(state: GameState, random: () => number, limits: SearchLimits | null): number {
   const playerId = state.currentPlayerId;
+  if (limits && state.phase === 'playing') return searchBall(state, limits, random)!.score;
   let after = state;
   for (let i = 0; i < 2 && after.phase === 'playing'; i++) {
     after = playMove(after, chooseMove(after, random)!)!.state;

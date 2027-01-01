@@ -406,6 +406,19 @@ describe('emotes', () => {
     expect(ui.showEmote).toHaveBeenLastCalledWith(1, 'cry');
   });
 
+  it.each([
+    ['veryEasy', { x: 2, y: 2 }],
+    ['medium', { x: 0, y: 0 }],
+  ] as const)('has AI players play as well as the %s setting says', async (difficulty, move) => {
+    // Nothing is noticed, so a very easy player ends up with the last cell.
+    vi.spyOn(Math, 'random').mockReturnValue(0.999);
+    const { start, hud } = setup();
+    start({ playerCount: 2, aiCount: 2, boardSize: 3, difficulty });
+    await oneAITurn();
+    vi.restoreAllMocks();
+    expect(hud()[0].moves).toEqual([{ ...move, playerId: 0 }]);
+  });
+
   it('drops an answer if the game is left first', async () => {
     const { controller, ui, start } = setup(() => 0);
     start({ playerCount: 2, aiCount: 1 });

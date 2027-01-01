@@ -14,6 +14,7 @@ const game = {
   boardSize: 5,
   boardShape: 'l' as const,
   aiCount: 1,
+  difficulty: 'hard' as const,
   turnSeconds: 30,
   timeUp: 'next' as const,
   names: ['A', 'B', 'C'],
@@ -66,6 +67,8 @@ describe('messages from a host', () => {
     { you: 2 }, // An AI seat
     { aiCount: -1 },
     { aiCount: 9 },
+    { difficulty: 'impossible' },
+    { difficulty: undefined },
     { actions: [0.5] },
     { actions: ['win'] },
     { actions: 'none' },
@@ -115,7 +118,7 @@ describe('messages from a host', () => {
   it('accepts a lobby only if every AI player has a name', () => {
     const lobby = {
       ...{ mode: 'party', hidePowerUps: true },
-      ...{ boardSize: 5, boardShape: 'ring', aiCount: 1, turnSeconds: 0, timeUp: 'ai' },
+      ...{ boardSize: 5, boardShape: 'ring', aiCount: 1, difficulty: 'easy', turnSeconds: 0, timeUp: 'ai' },
       ...{ inGame: false, coHost: null },
       ...{ players: ['Hana'], you: 0, aiNames: ['Joe'] },
     };

@@ -40,7 +40,17 @@ const OPTIONS: readonly Explanation[] = [
   },
   { name: 'Board Size', text: 'Bigger boards make for longer games. Shapes with gaps have more corners and edges, where cells explode sooner. Fold and Corner wrap the board over a box, and balls fly around its edges.' },
   { name: 'Total Players', text: 'How many take part, including AI players.', isLocal: true },
-  { name: 'AI Players', text: 'How many of the players the computer controls.' },
+  {
+    name: 'AI Players',
+    text: 'How many of the players the computer controls, and how well they play:',
+    choices: [
+      ['Very easy', 'mostly places balls at random.'],
+      ['Easy', 'overlooks most of its good moves.'],
+      ['Medium', 'finds the best move for right now.'],
+      ['Hard', 'also thinks about what the others could do next.'],
+      ['Very hard', 'looks as many turns ahead as it can.'],
+    ],
+  },
   { name: 'Names', text: 'Tap a name to change it.', isLocal: true },
   {
     name: 'Turn Timer',

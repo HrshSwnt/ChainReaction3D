@@ -7,8 +7,8 @@ import { pickOptions } from '../net/protocol';
 import type { RoomOptions } from '../net/protocol';
 import { createRoomLink, parseRoomCode } from '../net/roomCode';
 import { playerColor } from '../theme';
+import { AISetting, describeAIs } from './aiSetting';
 import { BoardSetting, describeBoard } from './boardSetting';
-import { ChoiceGroup } from './choiceGroup';
 import { createElement, query } from './dom';
 import { ModeSetting, describeMode } from './modeSetting';
 import { PlayerDialog } from './playerDialog';
@@ -52,7 +52,9 @@ export class OnlinePanel {
   private readonly startButton: HTMLButtonElement;
   private readonly mode = new ModeSetting((options) => this.changeOptions(options));
   private readonly board = new BoardSetting((options) => this.changeOptions(options));
-  private readonly aiCount: ChoiceGroup;
+  private readonly ai = new AISetting(AI_COUNTS.slice(0, MAX_PLAYERS), (options) =>
+    this.changeOptions(options),
+  );
   private readonly timer = new TimerSetting((options) => this.changeOptions(options));
   private readonly playerDialog: PlayerDialog;
   private room: RoomView | null = null;
@@ -122,13 +124,10 @@ export class OnlinePanel {
     this.copyButton = query<HTMLButtonElement>(this.element, '.copy-btn');
     this.startButton = query<HTMLButtonElement>(this.element, '.start-btn');
 
-    this.aiCount = new ChoiceGroup('AI Players', AI_COUNTS.slice(0, MAX_PLAYERS), (aiCount) =>
-      this.changeOptions({ aiCount }),
-    );
     query(this.element, '.host-options').append(
       this.mode.element,
       this.board.element,
-      this.aiCount.element,
+      this.ai.element,
       this.timer.element,
     );
 
@@ -219,13 +218,13 @@ export class OnlinePanel {
     this.startButton.hidden = !isHost;
     this.mode.update(lobby);
     this.board.update(lobby);
-    this.aiCount.update(lobby.aiCount, (count) => lobby.players.length + count <= MAX_PLAYERS);
+    this.ai.update(lobby, MAX_PLAYERS - lobby.players.length);
     this.timer.update(lobby);
     this.startButton.disabled = !canStart;
     this.startButton.textContent = canStart ? 'Start Game' : 'Waiting for Players…';
     query(this.roomView, '.guest-options').textContent = lobby.inGame
       ? 'A game is still being played.'
-      : `${describeMode(lobby)}, ${describeBoard(lobby)}, ${describeTimer(lobby)}. Waiting for the host to start…`;
+      : `${describeMode(lobby)}, ${describeBoard(lobby)}, ${describeAIs(lobby)}, ${describeTimer(lobby)}. Waiting for the host to start…`;
   }
 
   private join() {

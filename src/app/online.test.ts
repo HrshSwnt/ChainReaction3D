@@ -25,7 +25,7 @@ import { DEFAULT_SETTINGS } from './settings';
 const TURN_MS = 30_000;
 const UNTIMED: RoomOptions = {
   ...{ mode: 'classic', hidePowerUps: false, boardSize: 5, boardShape: 'square' },
-  ...{ aiCount: 0, turnSeconds: 0, timeUp: 'ai' },
+  ...{ aiCount: 0, difficulty: 'medium', turnSeconds: 0, timeUp: 'ai' },
 };
 const TIMED: RoomOptions = { ...UNTIMED, turnSeconds: 30 };
 const LONG_ENOUGH_TO_NOTICE = PING_MS * (MAX_MISSED + 2);
@@ -262,6 +262,30 @@ describe('entering a room', () => {
     host.online.setOptions({ ...UNTIMED, boardSize: 9, aiCount: 6 });
     await wait(50);
     expect(guests[0].room!.lobby).toMatchObject({ boardSize: 9, aiCount: 4 });
+  });
+
+  it.each([
+    ['veryEasy', { x: 4, y: 4 }],
+    ['medium', { x: 0, y: 0 }],
+  ] as const)('has AI players play at %s, also with a new host', async (difficulty, move) => {
+    for (const isHandedOver of [false, true]) {
+      const { host, guests } = await openRoom(['Ada'], { ...UNTIMED, aiCount: 1, difficulty });
+      expect(guests[0].room!.lobby.difficulty).toBe(difficulty);
+      host.online.start();
+      await wait(100);
+      host.tap({ x: 1, y: 1 });
+      await wait(200);
+      if (isHandedOver) {
+        host.online.leave();
+        await wait(6000);
+      }
+      // Nothing is noticed, so a very easy player ends up with the last cell.
+      vi.spyOn(Math, 'random').mockReturnValue(0.999);
+      guests[0].tap({ x: 2, y: 2 });
+      await wait(AI_THINK_MS + 200);
+      vi.restoreAllMocks();
+      expect(guests[0].state!.moves[2]).toEqual({ ...move, playerId: 2 });
+    }
   });
 
   it('needs at least two players to start', async () => {

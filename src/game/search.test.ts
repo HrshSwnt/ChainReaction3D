@@ -1,0 +1,123 @@
+import { describe, expect, it } from 'vitest';
+import { evaluateBoard } from './ai';
+import { allPositions, getCell, getCriticalMass } from './board';
+import { createGame, getLegalMoves, isAlive, playAction, playMove } from './engine';
+import { parseBoard } from './notation';
+import { getTargets } from './powerUps';
+import { searchMove } from './search';
+import { BOARD_SHAPES } from './shapes';
+import { seededRandom } from './testing';
+import type { GameState, Position } from './types';
+
+const UNLIMITED = Infinity;
+
+/** What a board is worth to a player, as the search should see it. */
+function rate(state: GameState, playerId: number): number {
+  if (state.winnerId !== null) return state.winnerId === playerId ? 1000 : -1000;
+  if (!isAlive(state, playerId)) return -1000;
+  if (state.currentPlayerId !== playerId) return evaluateBoard(state.board, playerId);
+  // Nobody can get at their cells before they move.
+  return allPositions(state.board).reduce((score, position) => {
+    const { owner, count } = getCell(state.board, position)!;
+    if (owner !== playerId) return score - count;
+    const mass = getCriticalMass(state.board, position);
+    return score + count + 4 - mass + (count === mass - 1 ? 2 : 0);
+  }, 0);
+}
+
+/** What a player can be sure of some turns from now, found the slow way. */
+function foresee(state: GameState, playerId: number, turns: number): number {
+  const isOver = state.winnerId !== null || !isAlive(state, playerId);
+  if (isOver || turns === 0) return rate(state, playerId);
+  const values = getLegalMoves(state).map((move) =>
+    foresee(playMove(state, move)!.state, playerId, turns - 1),
+  );
+  if (values.length === 0) return rate(state, playerId);
+  return state.currentPlayerId === playerId ? Math.max(...values) : Math.min(...values);
+}
+
+function playRandomly(state: GameState, moveCount: number, random: () => number): GameState {
+  for (let i = 0; i < moveCount && state.phase === 'playing'; i++) {
+    const moves = getLegalMoves(state);
+    state = playMove(state, moves[Math.floor(random() * moves.length)])!.state;
+  }
+  return state;
+}
+
+/** Checks that no other move has a better worst case. */
+function expectBestMove(state: GameState) {
+  const playerId = state.currentPlayerId;
+  const turns = state.players.length;
+  const { position, score } = searchMove(state, { turns, effort: UNLIMITED }, () => 0)!;
+  const value = (move: Position) => foresee(playMove(state, move)!.state, playerId, turns - 1);
+  expect(value(position)).toBe(Math.max(...getLegalMoves(state).map(value)));
+  // Wins and losses are worth far more in the search, and sooner or later ones differ.
+  if (Math.abs(score) < 1000) expect(score).toBe(value(position));
+  else expect(Math.sign(score) * 1000).toBe(value(position));
+}
+
+describe('searchMove', () => {
+  it.each(BOARD_SHAPES)('finds the move with the best worst case on a %s board', (shape) => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const random = seededRandom(seed);
+      const game = createGame(2, 2, 5, [], shape);
+      const state = playRandomly(game, 4 + seed * 2, random);
+      if (state.phase === 'playing') expectBestMove(state);
+    }
+  });
+
+  it('does so against two others as well', () => {
+    for (let seed = 1; seed <= 12; seed++) {
+      const state = playRandomly(createGame(3, 3, 4), 3 + seed * 2, seededRandom(seed));
+      const areAllIn = state.players.every(({ id }) => isAlive(state, id));
+      if (state.phase === 'playing' && areAllIn) expectBestMove(state);
+    }
+  });
+
+  it.each(['shield', 'grounded'] as const)('takes %s into account', (use) => {
+    for (let seed = 1; seed <= 20; seed++) {
+      // One's own, and then one that somebody else used.
+      for (const isOwn of [true, false]) {
+        const game = createGame(2, 2, 4, [], 'square', seed);
+        const start = playRandomly(game, 8 + seed, seededRandom(seed));
+        // Without crates, whose luck the search does not know.
+        const saved: GameState = {
+          ...start,
+          party: { ...start.party!, round: 1, crates: [], saved: [[use], [use]] },
+        };
+        const at = getTargets(saved, use)[seed % 3];
+        if (start.phase !== 'playing' || !at) continue;
+        const otherId = 1 - start.currentPlayerId;
+        const aim = use === 'grounded' ? { use, playerId: otherId } : { use, at };
+        let state = playAction(saved, aim)!.state;
+        if (!isOwn) state = playRandomly(state, 1, seededRandom(seed));
+        if (state.phase === 'playing') expectBestMove(state);
+      }
+    }
+  });
+
+  it('wins at once if it can', () => {
+    const state: GameState = {
+      ...createGame(2, 2, 3),
+      board: parseBoard('a1 b1 ..', '.. .. ..', '.. .. a1'),
+      moves: [0, 1].map((playerId) => ({ x: 0, y: 0, playerId })),
+    };
+    const move = searchMove(state, { turns: 4, effort: UNLIMITED }, seededRandom(1));
+    expect(move?.position).toEqual({ x: 0, y: 0 });
+  });
+
+  it('still has a move when it runs out of effort', () => {
+    const state = playRandomly(createGame(4, 4, 7), 30, seededRandom(1));
+    for (const effort of [0, 1, 60, 500, 5000]) {
+      const { position } = searchMove(state, { turns: 6, effort }, seededRandom(1))!;
+      expect(playMove(state, position)).not.toBeNull();
+    }
+  });
+
+  it('leaves the game as it is', () => {
+    const state = playRandomly(createGame(2, 2, 5, [], 'ring', 3), 20, seededRandom(1));
+    const before = structuredClone(state);
+    searchMove(state, { turns: 4, effort: 10_000 }, seededRandom(1));
+    expect(state).toEqual(before);
+  });
+});

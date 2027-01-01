@@ -1,4 +1,5 @@
 import { canUndo, getMover } from '../game/engine';
+import type { Difficulty } from '../game/difficulty';
 import type { Emote } from '../game/emotes';
 import { chooseAction } from '../game/partyAI';
 import type { TimeUpRule } from '../game/timeUp';
@@ -56,9 +57,9 @@ export interface GameSession {
 export const AI_THINK_MS = 500;
 
 /** Waits long enough for people to follow, then decides what the AI player does next. */
-export async function thinkAndChoose(state: GameState): Promise<Action> {
+export async function thinkAndChoose(state: GameState, difficulty: Difficulty): Promise<Action> {
   await new Promise((resolve) => setTimeout(resolve, AI_THINK_MS));
-  const action = chooseAction(state);
+  const action = chooseAction(state, Math.random, difficulty);
   if (!action) throw new Error(`No legal move for player ${state.currentPlayerId}`);
   return action;
 }
@@ -68,6 +69,7 @@ export function createLocalSession(
   turnSeconds: number,
   timeUp: TimeUpRule,
   hidesPowerUps = false,
+  difficulty: Difficulty = 'medium',
 ): GameSession {
   const gate = new Gate();
   let pause: Pause | null = null;
@@ -90,7 +92,7 @@ export function createLocalSession(
     setShowingPowerUp: () => {},
     isLocalTurn: (state) => !getMover(state).isAI,
     nextAction: async (state) => {
-      const action = await thinkAndChoose(state);
+      const action = await thinkAndChoose(state, difficulty);
       await gate.pass();
       return action;
     },

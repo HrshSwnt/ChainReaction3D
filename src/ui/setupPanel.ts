@@ -2,6 +2,7 @@ import { AI_COUNTS, PLAYER_COUNTS } from '../app/settings';
 import type { GameSettings } from '../app/settings';
 import { MAX_NAME_LENGTH } from '../game/names';
 import { playerColor } from '../theme';
+import { AISetting } from './aiSetting';
 import { BoardSetting } from './boardSetting';
 import { ChoiceGroup } from './choiceGroup';
 import { createElement, query } from './dom';
@@ -19,15 +20,16 @@ interface SetupPanelHandlers {
   onChange(settings: GameSettings): void;
 }
 
-type NumberSetting = 'playerCount' | 'aiCount';
 type ToggleSetting = 'tapToConfirm' | 'soundEnabled';
 
 /** The pre-game menu. */
 export class SetupPanel {
   readonly element: HTMLElement;
   private readonly settings: GameSettings;
-  private readonly playerCount = this.createChoice('Total Players', 'playerCount', PLAYER_COUNTS);
-  private readonly aiCount = this.createChoice('AI Players', 'aiCount', AI_COUNTS);
+  private readonly playerCount = new ChoiceGroup('Total Players', PLAYER_COUNTS, (playerCount) =>
+    this.changePlayers({ playerCount }),
+  );
+  private readonly ai = new AISetting(AI_COUNTS, (options) => this.changePlayers(options));
   private readonly themeSetting = createElement(`
     <div class="toggle theme-setting">
       <span>Theme</span>
@@ -72,7 +74,7 @@ export class SetupPanel {
     query(this.element, '.choices').append(
       board.element,
       this.playerCount.element,
-      this.aiCount.element,
+      this.ai.element,
     );
     this.nameRows = initial.playerNames.map((name, seat) => this.createNameRow(name, seat));
     query(this.element, '.name-list').append(...this.nameRows.map(({ row }) => row));
@@ -110,18 +112,11 @@ export class SetupPanel {
     this.handlers.onChange(this.copySettings());
   }
 
-  private createChoice(
-    label: string,
-    setting: NumberSetting,
-    values: readonly number[],
-  ): ChoiceGroup {
-    const onSelect = (value: number) => {
-      this.settings[setting] = value;
-      this.settings.aiCount = Math.min(this.settings.aiCount, this.settings.playerCount);
-      this.render();
-      this.handlers.onChange(this.copySettings());
-    };
-    return new ChoiceGroup(label, values, onSelect);
+  private changePlayers(options: Partial<GameSettings>) {
+    Object.assign(this.settings, options);
+    this.settings.aiCount = Math.min(this.settings.aiCount, this.settings.playerCount);
+    this.render();
+    this.handlers.onChange(this.copySettings());
   }
 
   /** `generated` is the seat's random name, which also stands in for a blank field. */
@@ -162,7 +157,7 @@ export class SetupPanel {
   private render() {
     const { playerCount, aiCount } = this.settings;
     this.playerCount.update(playerCount);
-    this.aiCount.update(aiCount, (count) => count <= playerCount);
+    this.ai.update(this.settings, playerCount);
     this.nameRows.forEach(({ row, suffix }, seat) => {
       row.hidden = seat >= playerCount;
       suffix.hidden = seat < playerCount - aiCount;

@@ -14,9 +14,11 @@ src/
 │   ├── engine.ts         # Turns, elimination, winning, undo
 │   ├── party.ts          # Party mode: power bars and crates
 │   ├── powerUps.ts       # Party mode: what each power-up does
-│   ├── partyAI.ts        # Party mode: when the AI uses power-ups, and on what
+│   ├── partyAI.ts        # What the AI does with its turn, including power-ups
 │   ├── random.ts         # Repeatable luck
-│   ├── ai.ts             # Move choice
+│   ├── ai.ts             # The best move for right now, and what boards are worth
+│   ├── search.ts         # The best move when looking ahead
+│   ├── difficulty.ts     # How well each level of AI plays
 │   ├── timeUp.ts         # What happens when time runs out
 │   ├── emotes.ts         # The messages and emoji that can be sent
 │   ├── aiEmotes.ts       # What AI players say, and when
@@ -60,6 +62,7 @@ src/
 │   ├── onlinePanel.ts    # Online menu and room
 │   ├── modeSetting.ts    # Classic or Party
 │   ├── boardSetting.ts   # Board size and shape choices
+│   ├── aiSetting.ts      # Number of AI players and their difficulty
 │   ├── choiceGroup.ts    # Row of buttons with one selected
 │   ├── toggle.ts         # On/off switch
 │   ├── helpDialog.ts     # What each option does
@@ -230,6 +233,10 @@ The AI tries each power-up, its best ball and the next player's reply, and uses 
 best off. `PARTY_VALUES` in `src/game/ai.ts` says what it would rather save. It tries things out
 with made-up luck, because using the game's own would tell it the future.
 
+Hard and very hard look at the worst reply instead, and count a saved power-up for more, so they
+wait for better moments (`USE_SEARCH` and `AHEAD_VALUES` in `partyAI.ts`). No level looks at which
+power-ups the others have saved, because a game can keep those secret.
+
 `classic.test.ts` replays games recorded from the version tagged `classic-v1.0.0`, including what
 the AI chose. If it fails, the code is wrong, not the recording.
 
@@ -252,8 +259,28 @@ Add to the list in `src/game/names.ts`. Players can type anything, so always ins
 with `textContent`, never through an HTML string.
 
 ### Adjusting AI Difficulty
+The levels are in `SKILLS` in `src/game/difficulty.ts`:
+
+- `attention` is the chance of noticing each possible move. The weaker levels pick the best of the
+  ones they notice, so they slip up the way people do.
+- `search` is how many turns to look ahead, and how much effort to spend on it. Effort is counted in
+  balls and explosions rather than time, so a level is as strong on a slow phone as on a fast
+  computer. Very hard takes up to 60 ms on a laptop, or about twice that in Party games
+  on the biggest board. Nothing on screen moves in the meantime.
+
 `chooseMove()` in `src/game/ai.ts` plays out each legal move and scores the result with
-`evaluateBoard()`. Change the weights there, or search further ahead for a stronger AI.
+`evaluateBoard()`. Medium does only that, and has to stay as it is because the recorded games in
+`classic.test.ts` depend on it.
+
+`searchMove()` in `src/game/search.ts` also tries out the replies, and assumes that everyone else
+is out to get it. It has its own compact copy of the rules, which is far faster than the engine.
+`search.test.ts` compares the two, so a change to how balls or shields work has to be made in both.
+It knows nothing about the luck in Party mode, or about power-ups that could still be used.
+
+`difficulty.test.ts` has the levels play each other. Each should win most games against the one
+below. With more players the steps are smaller, because everyone gets in the way of everyone. They
+are smaller in Party games too, because of the luck. Looking 4 turns ahead there would make hard
+as good as very hard.
 
 When an AI moves for someone who ran out of time, it also counts how bad the board is for them
 and looks ahead to its own turn, which comes next.

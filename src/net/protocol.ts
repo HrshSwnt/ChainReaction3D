@@ -1,5 +1,7 @@
 import { BOARD_SIZES, GAME_MODES, TURN_LENGTHS } from '../app/settings';
 import type { GameMode } from '../app/settings';
+import { DIFFICULTIES } from '../game/difficulty';
+import type { Difficulty } from '../game/difficulty';
 import { EMOTE_IDS } from '../game/emotes';
 import type { Emote } from '../game/emotes';
 import { MAX_PLAYERS, MIN_PLAYERS, createGame, isPartyAction, playAction } from '../game/engine';
@@ -12,7 +14,7 @@ import { POWER_UPS } from '../game/types';
 import type { Action, GameState, PartyAction, Position, PowerUp, PowerUpUse } from '../game/types';
 
 /** Increase when a change would stop older pages from playing with newer ones. */
-export const PROTOCOL_VERSION = 10;
+export const PROTOCOL_VERSION = 11;
 
 /** An online game resumes by itself after this long, so nobody can hold it up forever. */
 export const MAX_PAUSE_MS = 120_000;
@@ -41,6 +43,7 @@ export interface RoomOptions {
   boardSize: number;
   boardShape: BoardShape;
   aiCount: number;
+  difficulty: Difficulty;
   turnSeconds: number;
   timeUp: TimeUpRule;
 }
@@ -162,10 +165,12 @@ export function pickOptions({
   boardSize,
   boardShape,
   aiCount,
+  difficulty,
   turnSeconds,
   timeUp,
 }: RoomOptions): RoomOptions {
-  return { mode, hidePowerUps, boardSize, boardShape, aiCount, turnSeconds, timeUp };
+  const board = { boardSize, boardShape };
+  return { mode, hidePowerUps, ...board, aiCount, difficulty, turnSeconds, timeUp };
 }
 
 /** Trims a name to what the game allows, or returns `fallback` if nothing is left. */
@@ -279,12 +284,14 @@ function parseAction(data: Record<string, unknown>) {
 }
 
 function parseOptions(data: Record<string, unknown>): RoomOptions | null {
-  const { mode, hidePowerUps, boardSize, boardShape, aiCount, turnSeconds, timeUp } = data;
+  const { mode, hidePowerUps, boardSize, boardShape, aiCount, difficulty, turnSeconds, timeUp } =
+    data;
   if (!isOneOf(GAME_MODES, mode) || typeof hidePowerUps !== 'boolean') return null;
   if (!isOneOf(BOARD_SIZES, boardSize) || !isOneOf(BOARD_SHAPES, boardShape)) return null;
-  if (!isCount(aiCount)) return null;
+  if (!isCount(aiCount) || !isOneOf(DIFFICULTIES, difficulty)) return null;
   if (!isOneOf(TURN_LENGTHS, turnSeconds) || !isOneOf(TIME_UP_RULES, timeUp)) return null;
-  return { mode, hidePowerUps, boardSize, boardShape, aiCount, turnSeconds, timeUp };
+  const board = { boardSize, boardShape };
+  return { mode, hidePowerUps, ...board, aiCount, difficulty, turnSeconds, timeUp };
 }
 
 function parseLobby(data: unknown): Lobby | null {

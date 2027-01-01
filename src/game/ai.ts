@@ -22,18 +22,20 @@ const SHORTLIST = 10;
  *
  * `playerId` is whoever the move should be good for. That is normally whoever decides
  * it, so an AI moving for another player does them as much harm as it can.
+ * `positions` are the legal moves to choose from.
  */
 export function chooseMove(
   state: GameState,
   random: () => number = Math.random,
   playerId: number = state.moverId,
+  positions: readonly Position[] = getLegalMoves(state),
 ): Position | null {
   const victimId = state.currentPlayerId;
   const isHarmful = playerId !== victimId;
   const rate = (after: GameState) =>
     isHarmful ? scoreHarm(after, playerId, victimId) : scoreFor(after, playerId);
 
-  const options = getLegalMoves(state).map((position) => {
+  const options = positions.map((position) => {
     const after = playMove(state, position)!.state;
     return { position, after, score: rate(after) + random() * 0.5 };
   });
@@ -59,7 +61,11 @@ export function scoreFor(state: GameState, playerId: number): number {
     : -WIN;
 }
 
-function evaluateParty({ board, party }: GameState, playerId: number): number {
+export function evaluateParty(
+  { board, party }: GameState,
+  playerId: number,
+  values = PARTY_VALUES,
+): number {
   if (!party) return 0;
   // A full bar is as good as a saved power-up if there is room for it.
   const isFull = party.offers[playerId] !== null;
@@ -68,9 +74,9 @@ function evaluateParty({ board, party }: GameState, playerId: number): number {
     (crate) => crate.isLocked && getCell(board, crate)!.owner === playerId,
   );
   return (
-    powerUps * PARTY_VALUES.savedPowerUp +
-    crates.length * PARTY_VALUES.lockedCrate +
-    (isFull ? 0 : party.points[playerId] * PARTY_VALUES.barPoint)
+    powerUps * values.savedPowerUp +
+    crates.length * values.lockedCrate +
+    (isFull ? 0 : party.points[playerId] * values.barPoint)
   );
 }
 
