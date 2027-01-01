@@ -12,7 +12,7 @@ const SERVER_RETRY_MS = 3000;
  * them to each other; after that, moves do not pass through it.
  */
 export class PeerTransport implements Transport {
-  async host(code: string, onConnection: (connection: Connection) => void) {
+  async host(code: string, onConnection: (connection: Connection) => void, onLost: () => void) {
     const peer = await openPeer(ID_PREFIX + code);
     peer.on('connection', (link) => link.on('open', () => onConnection(wrap(link))));
     // Losing the server does not affect people already connected, but nobody
@@ -21,6 +21,11 @@ export class PeerTransport implements Transport {
       setTimeout(() => {
         if (!peer.destroyed && peer.disconnected) peer.reconnect();
       }, SERVER_RETRY_MS);
+    });
+    peer.on('error', ({ type }) => {
+      if (type !== 'unavailable-id' || peer.destroyed) return;
+      peer.destroy();
+      onLost();
     });
     return { close: () => peer.destroy() };
   }

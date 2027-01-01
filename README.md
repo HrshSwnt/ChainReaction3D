@@ -80,8 +80,13 @@ themselves. **Mute others** hides everyone's messages except your own.
 3. Pick the board size, any AI players and the turn timer, then start
 
 If someone loses their connection, the game tries to put them back in their seat. After
-20 seconds away, the AI plays for them until they return. The host's browser runs the game,
-so the room closes if the host leaves or reloads. There is no undo online.
+20 seconds away, the AI plays for them until they return. There is no undo online.
+
+The host's browser runs the game, but the room does not depend on it. If the host leaves, someone
+else becomes the host and the game carries on. That is the co-host ⭐, or else whoever joined first.
+The host 👑 can tap a player in the room to make them the co-host, or to hand over to them at once.
+This takes about 5 seconds, or up to a couple of minutes if the host's connection drops without
+warning. Anyone who reloads the page can join again to get their seat back.
 
 Anyone can pause the game, up to 3 times each per game. Whoever paused it or the host can resume
 it, and it resumes by itself after 2 minutes.
@@ -107,7 +112,6 @@ This project is configured for GitHub Pages deployment via GitHub Actions. Push 
 
 ### Up next
 
-- [ ] Changing hosts without ending the game. The host can hand over the room or choose a co-host. If the host leaves, the co-host takes over, or else whoever joined first
 - [ ] Names for AI players in the online room before the game starts, shown like "Joe (AI)", without clashing with anyone who joins
 - [ ] A set of light and dark themes that can be switched at any time, even during a game
 - [ ] Main menu with a simulated game playing behind it, blurred and in the distance

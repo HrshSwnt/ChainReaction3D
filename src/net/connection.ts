@@ -9,8 +9,16 @@ export interface Connection {
 
 /** How players find and reach each other. */
 export interface Transport {
-  /** Starts accepting players. Rejects with a RoomError, 'code-taken' if the code is in use. */
-  host(code: string, onConnection: (connection: Connection) => void): Promise<{ close(): void }>;
+  /**
+   * Starts accepting players. Rejects with a RoomError, 'code-taken' if the code is in
+   * use. Only one device can hold a code at a time. `onLost` is called if this one was
+   * out of reach for so long that another has taken it.
+   */
+  host(
+    code: string,
+    onConnection: (connection: Connection) => void,
+    onLost: () => void,
+  ): Promise<{ close(): void }>;
   /** Connects to a host. Rejects with a RoomError, 'not-found' if there is none. */
   join(code: string): Promise<Connection>;
 }
@@ -23,7 +31,6 @@ export type RoomErrorReason =
   | 'started'
   | 'version'
   | 'replaced'
-  | 'closed'
   | 'lost';
 
 export class RoomError extends Error {

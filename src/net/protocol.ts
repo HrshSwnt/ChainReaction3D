@@ -8,7 +8,7 @@ import type { TimeUpRule } from '../game/timeUp';
 import type { Action, GameState } from '../game/types';
 
 /** Increase when a change would stop older pages from playing with newer ones. */
-export const PROTOCOL_VERSION = 5;
+export const PROTOCOL_VERSION = 6;
 
 /** An online game resumes by itself after this long, so nobody can hold it up forever. */
 export const MAX_PAUSE_MS = 120_000;
@@ -32,6 +32,25 @@ export interface Lobby extends RoomOptions {
   you: number;
   /** Whether a game is under way. */
   inGame: boolean;
+  /** Index in `players` of whoever the host chose to take over, if anyone. */
+  coHost: number | null;
+}
+
+export interface Member {
+  name: string;
+  /** A secret that proves who someone is when they come back. */
+  token: string;
+}
+
+/** What the next host needs, besides what every guest knows, to take over the room. */
+export interface Succession {
+  /** Everyone with a place in the room, in order of joining but with the host first. */
+  members: Member[];
+  /** Index in `members` of the person in each seat, or null if no game is running. */
+  seats: number[] | null;
+  /** By seat. */
+  pausesUsed: number[];
+  lastGameId: number;
 }
 
 export interface PauseStatus {
@@ -73,7 +92,10 @@ export type HostMessage =
   | ({ type: 'pause'; gameId: number } & PauseStatus)
   | { type: 'emote'; gameId: number; player: number; emote: Emote }
   | { type: 'rejected'; reason: RejectReason }
-  | { type: 'closed' };
+  /** Sent only to whoever is next in line to be the host, or null if that changed. */
+  | { type: 'succession'; succession: Succession | null }
+  /** The host is stepping down, and may be leaving altogether. */
+  | { type: 'handOff'; isLeaving: boolean };
 
 export const toWire = (action: Action, boardSize: number): WireAction =>
   typeof action === 'object' ? action.y * boardSize + action.x : action;
@@ -111,7 +133,7 @@ export function parseGuestMessage(data: unknown): GuestMessage | null {
   switch (data.type) {
     case 'hello': {
       const { version, name, token } = data;
-      const isValid = isCount(version) && isString(name, 100) && isString(token, 100) && token;
+      const isValid = isCount(version) && isString(name, 100) && isToken(token);
       return isValid ? { type: 'hello', version, name, token } : null;
     }
     case 'action':
@@ -165,8 +187,15 @@ export function parseHostMessage(data: unknown): HostMessage | null {
       );
       return reason ? { type: 'rejected', reason } : null;
     }
-    case 'closed':
-      return { type: 'closed' };
+    case 'succession': {
+      if (data.succession === null) return { type: 'succession', succession: null };
+      const succession = parseSuccession(data.succession);
+      return succession && { type: 'succession', succession };
+    }
+    case 'handOff':
+      return typeof data.isLeaving === 'boolean'
+        ? { type: 'handOff', isLeaving: data.isLeaving }
+        : null;
     default:
       return null;
   }
@@ -187,12 +216,30 @@ function parseOptions(data: Record<string, unknown>): RoomOptions | null {
 
 function parseLobby(data: unknown): Lobby | null {
   if (!isRecord(data)) return null;
-  const { players, you, inGame } = data;
+  const { players, you, inGame, coHost } = data;
   const options = parseOptions(data);
   if (!options || typeof inGame !== 'boolean') return null;
   if (!isNameList(players) || !isCount(you) || you >= players.length) return null;
   if (players.length + options.aiCount > MAX_PLAYERS) return null;
-  return { ...options, players, you, inGame };
+  if (coHost !== null && !(isCount(coHost) && coHost < players.length)) return null;
+  return { ...options, players, you, inGame, coHost };
+}
+
+function parseSuccession(data: unknown): Succession | null {
+  if (!isRecord(data)) return null;
+  const { members, seats, pausesUsed, lastGameId } = data;
+  const isMember = (value: unknown): value is Member =>
+    isRecord(value) && isString(value.name, MAX_NAME_LENGTH) && isToken(value.token);
+  if (!Array.isArray(members) || members.length > MAX_PLAYERS) return null;
+  if (!members.every(isMember) || !isCount(lastGameId)) return null;
+  if (!Array.isArray(pausesUsed) || !pausesUsed.every(isCount)) return null;
+  if (seats !== null && !(isSeatList(seats) && seats.every((i) => i < members.length))) return null;
+  return {
+    members: members.map(({ name, token }) => ({ name, token })),
+    seats,
+    pausesUsed,
+    lastGameId,
+  };
 }
 
 function parsePauseStatus(data: Record<string, unknown>): PauseStatus | null {
@@ -226,6 +273,10 @@ function isCount(value: unknown): value is number {
 
 function isString(value: unknown, maxLength: number): value is string {
   return typeof value === 'string' && value.length <= maxLength;
+}
+
+function isToken(value: unknown): value is string {
+  return isString(value, 100) && value !== '';
 }
 
 function isOneOf<T>(known: readonly T[], value: unknown): value is T {

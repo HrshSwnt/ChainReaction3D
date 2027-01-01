@@ -112,7 +112,8 @@ export class GameController {
     this.updatePaused();
     this.view.showBoard(state.board);
     this.ui.showGame();
-    this.sendAIEmote(greet(state, this.random));
+    // A new host picks up the game in the middle.
+    if (state.actions.length === 0) this.sendAIEmote(greet(state, this.random));
     void this.takeTurns(state);
   }
 
@@ -126,6 +127,10 @@ export class GameController {
     this.waiting = false;
     this.select(null);
     this.view.setHoverCell(null);
+  }
+
+  get isGameOver(): boolean {
+    return this.state?.phase === 'gameover';
   }
 
   openSetup() {

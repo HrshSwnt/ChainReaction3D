@@ -67,6 +67,35 @@ describe('messages from a host', () => {
     expect(parseHostMessage({ type: 'game', game: { ...game, ...change } })).toBeNull();
   });
 
+  it('accepts only a complete succession', () => {
+    const succession = {
+      members: [
+        { name: 'Hana', token: 'a' },
+        { name: 'Ada', token: 'b' },
+      ],
+      seats: [0, 1],
+      pausesUsed: [0, 2, 0],
+      lastGameId: 4,
+    };
+    const parse = (change: object) =>
+      parseHostMessage({ type: 'succession', succession: { ...succession, ...change } });
+    expect(parse({})).toEqual({ type: 'succession', succession });
+    expect(parse({ seats: null })).not.toBeNull();
+    expect(parseHostMessage({ type: 'succession', succession: null })).not.toBeNull();
+    for (const change of [
+      { members: [{ name: 'Hana' }] },
+      { members: [{ name: 'Hana', token: '' }] },
+      { members: 'Hana' },
+      { seats: [0, 2] },
+      { pausesUsed: [-1] },
+      { lastGameId: '4' },
+    ]) {
+      expect(parse(change)).toBeNull();
+    }
+    expect(parseHostMessage({ type: 'succession' })).toBeNull();
+    expect(parseHostMessage({ type: 'handOff' })).toBeNull();
+  });
+
   it('accepts only known emotes', () => {
     const emote = { type: 'emote', gameId: 1, player: 0, emote: 'laugh' };
     expect(parseHostMessage(emote)).toEqual(emote);

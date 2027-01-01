@@ -31,25 +31,47 @@ class MemoryConnection implements Connection {
 
 /** Connects players within one test, with a delay so that ordering problems show up. */
 export class MemoryTransport implements Transport {
-  private readonly hosts = new Map<string, (connection: Connection) => void>();
+  private readonly hosts = new Map<
+    string,
+    { accept: (connection: Connection) => void; lose: () => void }
+  >();
   /** The guest's end of every connection made, in order. */
   readonly links: MemoryConnection[] = [];
 
-  async host(code: string, onConnection: (connection: Connection) => void) {
+  async host(code: string, accept: (connection: Connection) => void, lose: () => void) {
     if (this.hosts.has(code)) throw new RoomError('code-taken');
-    this.hosts.set(code, onConnection);
-    return { close: () => void this.hosts.delete(code) };
+    const host = { accept, lose };
+    this.hosts.set(code, host);
+    return {
+      close: () => {
+        if (this.hosts.get(code) === host) this.hosts.delete(code);
+      },
+    };
+  }
+
+  /**
+   * Takes a host off the network without a word. Returns a function that brings it
+   * back, when it either gets its code back or finds that it was taken.
+   */
+  dropHost(code: string): () => void {
+    const host = this.hosts.get(code)!;
+    this.hosts.delete(code);
+    this.links.forEach((link) => this.cut(link));
+    return () => {
+      if (this.hosts.has(code)) host.lose();
+      else this.hosts.set(code, host);
+    };
   }
 
   async join(code: string): Promise<Connection> {
-    const accept = this.hosts.get(code);
-    if (!accept) throw new RoomError('not-found');
+    const host = this.hosts.get(code);
+    if (!host) throw new RoomError('not-found');
     const guestEnd = new MemoryConnection();
     const hostEnd = new MemoryConnection();
     guestEnd.peer = hostEnd;
     hostEnd.peer = guestEnd;
     this.links.push(guestEnd);
-    accept(hostEnd);
+    host.accept(hostEnd);
     return guestEnd;
   }
 

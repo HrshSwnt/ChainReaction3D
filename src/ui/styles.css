@@ -511,15 +511,89 @@ button:focus-visible,
 }
 
 .room-players .name-row {
+  gap: 6px;
   min-width: 0;
   padding: 9px 10px;
   cursor: default;
 }
 
+.room-players .has-menu {
+  cursor: pointer;
+}
+
+.room-players .player-name {
+  flex: 1;
+}
+
 .room-players .name-suffix {
   flex: none;
-  margin-left: auto;
   font-size: 0.85rem;
+}
+
+.player-badge {
+  flex: none;
+  font-size: 0.85rem;
+}
+
+.player-menu-btn {
+  flex: none;
+  margin: -6px -6px -6px 0;
+  padding: 4px 8px;
+  background: none;
+  border: none;
+  border-radius: 6px;
+  color: var(--text-primary);
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.has-menu:hover .player-menu-btn {
+  background: var(--border);
+}
+
+.player-dialog {
+  width: min(100% - 24px, 340px);
+  margin: auto;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  color: var(--text-primary);
+}
+
+.player-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.7);
+}
+
+.player-dialog-content {
+  display: grid;
+  gap: 12px;
+  padding: 24px;
+}
+
+.player-dialog-content p {
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  line-height: 1.35;
+}
+
+.toast {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  z-index: 220;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 12px 20px;
+  transform: translateX(-50%);
+  background: var(--bg-tertiary);
+  border: 1px solid var(--accent);
+  border-radius: 12px;
+  pointer-events: none;
+}
+
+.toast:empty {
+  display: none;
 }
 
 /* The start button follows directly. */

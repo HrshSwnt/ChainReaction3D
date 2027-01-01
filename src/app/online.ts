@@ -1,6 +1,8 @@
+import type { Emote } from '../game/emotes';
 import { RoomError } from '../net/connection';
 import type { RoomErrorReason, Transport } from '../net/connection';
 import { GuestRoom } from '../net/guestRoom';
+import type { Inheritance } from '../net/guestRoom';
 import { HostRoom } from '../net/hostRoom';
 import { cleanName } from '../net/protocol';
 import type { Lobby, RoomOptions } from '../net/protocol';
@@ -21,6 +23,8 @@ export interface OnlineUI {
   /** Asks for a name and a room. `error` explains why the last room ended or failed. */
   showEntry(options: { connecting: boolean; error: RoomErrorReason | null }): void;
   showRoom(room: RoomView): void;
+  /** Mentions something in passing. */
+  showNotice(text: string): void;
   /** Blocks the board while the connection is being restored. */
   setReconnecting(reconnecting: boolean): void;
 }
@@ -37,7 +41,7 @@ export class OnlinePlay {
   /** Changes whenever a room is entered or left, so late answers can be ignored. */
   private attempt = 0;
   /** Leaves whatever room is open or being entered. */
-  private leaveRoom: () => void = () => {};
+  private leaveRoom: (isLeaving: boolean) => void = () => {};
 
   constructor(
     private readonly transport: Transport,
@@ -51,46 +55,42 @@ export class OnlinePlay {
     return this.room !== null;
   }
 
-  /** Whether leaving now would end the room for other people. */
-  get isHostingOthers(): boolean {
-    return this.room?.kind === 'host' && this.room.room.lobby.players.length > 1;
+  get roomCode(): string | null {
+    return this.room?.code ?? null;
   }
 
   async create(name: string, options: RoomOptions) {
     const attempt = this.beginAttempt();
-    const room = new HostRoom(cleanName(name, 'Host'), options, {
-      onLobby: () => this.refreshRoom(),
-      onStatus: () => this.controller.sessionChanged(),
-      onEmote: (playerId, emote) => this.controller.receiveEmote(playerId, emote),
-    });
+    const host = { name: cleanName(name, 'Host'), token: this.getToken() };
+    const room = new HostRoom(host, options, this.hostEvents);
     try {
       const { code, listener } = await this.openRoom(room);
       if (attempt !== this.attempt) {
         listener.close();
         return;
       }
-      this.leaveRoom = () => {
-        room.close();
-        // Leave time for the goodbye to be delivered.
-        setTimeout(() => listener.close(), 1000);
-      };
-      this.room = { kind: 'host', code, room };
+      this.becomeHost(code, room, listener);
       this.refreshRoom();
     } catch (error) {
       if (attempt === this.attempt) this.fail(error);
     }
   }
 
-  async join(code: string, name: string) {
-    const attempt = this.beginAttempt();
+  /** `isFollowing` is for an old host, who keeps trying until the new one is ready. */
+  async join(code: string, name: string, isFollowing = false) {
+    const attempt = this.beginAttempt(isFollowing);
     const ifCurrent =
       <Args extends unknown[]>(handle: (...args: Args) => void) =>
       (...args: Args) => {
         if (attempt === this.attempt) handle(...args);
       };
 
+    let hostName = isFollowing ? name : null;
     const room = new GuestRoom(this.transport, code, name, this.getToken(), {
       onLobby: ifCurrent((lobby) => {
+        const [host] = lobby.players;
+        if (hostName !== null && hostName !== host) this.ui.showNotice(`${host} is the host now.`);
+        hostName = host;
         this.room = { kind: 'guest', code, lobby };
         this.refreshRoom();
       }),
@@ -101,10 +101,12 @@ export class OnlinePlay {
       }),
       onStatus: ifCurrent(() => this.controller.sessionChanged()),
       onEmote: ifCurrent((playerId, emote) => this.controller.receiveEmote(playerId, emote)),
+      takeOver: async (inheritance) => attempt === this.attempt && this.takeOver(code, inheritance),
       onReconnecting: ifCurrent(() => this.ui.setReconnecting(true)),
       onReconnected: ifCurrent((gameOver) => {
         this.ui.setReconnecting(false);
-        if (gameOver) this.returnToRoom();
+        // Someone looking at the result can take their time.
+        if (gameOver && !this.controller.isGameOver) this.returnToRoom();
       }),
       onEnded: ifCurrent((reason) => {
         this.reset();
@@ -112,6 +114,10 @@ export class OnlinePlay {
       }),
     });
     this.leaveRoom = () => room.leave();
+    if (isFollowing) {
+      void room.reconnect(true);
+      return;
+    }
     try {
       await room.connect();
     } catch (error) {
@@ -121,6 +127,17 @@ export class OnlinePlay {
 
   setOptions(options: RoomOptions) {
     if (this.room?.kind === 'host') this.room.room.setOptions(options);
+  }
+
+  setCoHost(index: number | null) {
+    if (this.room?.kind === 'host') this.room.room.setCoHost(index);
+  }
+
+  /** Makes a guest the host, and stays in the room as a guest. */
+  handOver(index: number) {
+    if (this.room?.kind !== 'host' || !this.room.room.isConnected(index)) return;
+    this.room.room.setCoHost(index);
+    this.followNewHost();
   }
 
   start() {
@@ -139,16 +156,78 @@ export class OnlinePlay {
 
   /** Leaves the room, or stops trying to enter one. */
   leave() {
-    this.leaveRoom();
+    this.leaveRoom(true);
     this.reset();
+  }
+
+  private readonly hostEvents = {
+    onLobby: () => this.refreshRoom(),
+    onStatus: () => this.controller.sessionChanged(),
+    onEmote: (playerId: number, emote: Emote) => this.controller.receiveEmote(playerId, emote),
+  };
+
+  private becomeHost(code: string, room: HostRoom, listener: { close(): void }) {
+    this.leaveRoom = (isLeaving) => {
+      room.close(isLeaving);
+      // Leave time for the goodbye to be delivered.
+      setTimeout(() => listener.close(), 1000);
+    };
+    this.room = { kind: 'host', code, room };
+  }
+
+  /** Carries on as the host of a room that this device was a guest in. */
+  private async takeOver(code: string, inheritance: Inheritance): Promise<boolean> {
+    const { attempt } = this;
+    // Filled in once the code is ours. Nobody can connect before that.
+    let room: HostRoom | null = null;
+    let listener;
+    try {
+      listener = await this.transport.host(
+        code,
+        (connection) => room?.accept(connection),
+        () => this.handleCodeLost(room),
+      );
+    } catch {
+      // The old host is back, or the server has not noticed yet that they are gone.
+      return false;
+    }
+    if (attempt !== this.attempt) {
+      listener.close();
+      return false;
+    }
+
+    room = HostRoom.takeOver(inheritance, this.hostEvents);
+    this.becomeHost(code, room, listener);
+    this.ui.setReconnecting(false);
+    this.ui.showNotice('You are the host now.');
+    const game = room.resume();
+    if (game) {
+      this.inGame = true;
+      this.controller.play(game.state, game.session);
+    }
+    this.refreshRoom();
+    return true;
+  }
+
+  /** Someone took over while this device was out of reach, so join them instead. */
+  private handleCodeLost(room: HostRoom | null) {
+    if (this.room?.kind === 'host' && this.room.room === room) this.followNewHost();
+  }
+
+  private followNewHost() {
+    if (this.room?.kind !== 'host') return;
+    const { code, room } = this.room;
+    void this.join(code, room.lobby.players[0], true);
   }
 
   private async openRoom(room: HostRoom) {
     for (let tries = 1; ; tries++) {
       const code = createRoomCode();
       try {
-        const listener = await this.transport.host(code, (connection) =>
-          room.accept(connection),
+        const listener = await this.transport.host(
+          code,
+          (connection) => room.accept(connection),
+          () => this.handleCodeLost(room),
         );
         return { code, listener };
       } catch (error) {
@@ -158,8 +237,9 @@ export class OnlinePlay {
     }
   }
 
-  private beginAttempt(): number {
-    this.leave();
+  private beginAttempt(isFollowing = false): number {
+    this.leaveRoom(!isFollowing);
+    this.reset();
     this.ui.showEntry({ connecting: true, error: null });
     return this.attempt;
   }

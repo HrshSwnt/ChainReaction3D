@@ -5,12 +5,38 @@ import type { Action, GameState } from '../game/types';
 import { RoomError, keepAlive } from './connection';
 import type { Connection, RoomErrorReason, Transport } from './connection';
 import { PROTOCOL_VERSION, fromWire, parseHostMessage, restoreGame, toWire } from './protocol';
-import type { GameSnapshot, GuestMessage, Lobby, PauseStatus, WireAction } from './protocol';
+import type {
+  GameSnapshot,
+  GuestMessage,
+  Lobby,
+  PauseStatus,
+  RoomOptions,
+  Succession,
+  WireAction,
+} from './protocol';
 
 const WELCOME_TIMEOUT_MS = 10_000;
 const RETRY_MS = 2000;
-/** How long to keep trying to get back to the host. */
-export const RECONNECT_FOR_MS = 60_000;
+/** Gives the next host time to get ready, because finding nobody there takes longer. */
+const FOLLOW_DELAY_MS = 3500;
+
+/**
+ * How long to keep trying to get back. When a host drops off the network, it can take
+ * the server over a minute to notice and give up their room code.
+ */
+export const RECONNECT_FOR_MS = 120_000;
+
+/** Everything needed to carry on a room as its new host. */
+export interface Inheritance {
+  /** Of the person taking over. */
+  token: string;
+  options: RoomOptions;
+  succession: Succession;
+  /** Whether the old host left on purpose, rather than stepping down or dropping out. */
+  hasHostLeft: boolean;
+  /** Null if no game is running. */
+  game: { snapshot: GameSnapshot; pause: Pause | null } | null;
+}
 
 interface GuestRoomEvents {
   onLobby(lobby: Lobby): void;
@@ -19,6 +45,11 @@ interface GuestRoomEvents {
   /** Who is away, or whether the game is paused, has changed. */
   onStatus(): void;
   onEmote(playerId: number, emote: Emote): void;
+  /**
+   * This guest is next in line and the host is gone. Resolves with whether they are
+   * the host now, in which case this room is finished.
+   */
+  takeOver(inheritance: Inheritance): Promise<boolean>;
   onReconnecting(): void;
   /** Back in the room. `gameOver` means the game finished in the meantime. */
   onReconnected(gameOver: boolean): void;
@@ -42,8 +73,10 @@ export class GuestRoom {
   private connection: Connection | null = null;
   private game: RunningGame | null = null;
   private left = false;
-  /** Whether the host last said a game was under way. */
-  private inGame = false;
+  private lobby: Lobby | null = null;
+  /** Only while this guest is next in line to be the host. */
+  private succession: Succession | null = null;
+  private hasHostLeft = false;
 
   constructor(
     private readonly transport: Transport,
@@ -79,6 +112,9 @@ export class GuestRoom {
           return;
         }
         this.connection = connection;
+        // Whoever this is will say if we are next in line.
+        this.succession = null;
+        this.hasHostLeft = false;
         connection.onMessage = (next) => this.handleMessage(next);
         connection.onClose = () => void this.reconnect();
         resolve();
@@ -100,16 +136,25 @@ export class GuestRoom {
     if (connection) hangUp(connection);
   }
 
-  private async reconnect() {
+  /** Like `connect`, but keeps trying. `isHandOff` means that the room is changing hosts. */
+  async reconnect(isHandOff = false) {
     this.connection = null;
     this.events.onReconnecting();
     const deadline = Date.now() + RECONNECT_FOR_MS;
+    const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    if (isHandOff && this.succession) {
+      // No need to check that the host is gone, only to let them go.
+      await pause(RETRY_MS);
+      if (this.left || (await this.takeOver(this.succession))) return;
+    } else if (isHandOff) {
+      await pause(FOLLOW_DELAY_MS - RETRY_MS);
+    }
     while (!this.left && Date.now() < deadline) {
-      await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
+      await pause(RETRY_MS);
       if (this.left) return;
       try {
         await this.connect();
-        if (!this.left) this.events.onReconnected(!this.inGame);
+        if (!this.left) this.events.onReconnected(!this.lobby!.inGame);
         return;
       } catch (error) {
         // The host may only be out of reach for now; anything else is an answer.
@@ -117,6 +162,10 @@ export class GuestRoom {
         if (reason !== 'not-found' && reason !== 'unreachable') {
           this.end(reason);
           return;
+        }
+        // Being out of reach may be our own problem, but this means the host is gone.
+        if (reason === 'not-found' && this.succession) {
+          if (await this.takeOver(this.succession)) return;
         }
       }
     }
@@ -127,7 +176,7 @@ export class GuestRoom {
     const message = parseHostMessage(data);
     switch (message?.type) {
       case 'lobby':
-        this.inGame = message.lobby.inGame;
+        this.lobby = message.lobby;
         this.events.onLobby(message.lobby);
         break;
       case 'game':
@@ -161,10 +210,44 @@ export class GuestRoom {
       case 'rejected':
         this.end(message.reason);
         break;
-      case 'closed':
-        this.end('closed');
+      case 'succession':
+        this.succession = this.isForMe(message.succession) ? message.succession : null;
+        break;
+      case 'handOff':
+        this.hasHostLeft = message.isLeaving;
+        this.resync(true);
         break;
     }
+  }
+
+  /** Resolves with whether this guest is the host now, which finishes this room. */
+  private async takeOver(succession: Succession): Promise<boolean> {
+    const isHost = await this.events.takeOver(this.describeInheritance(succession));
+    if (isHost) this.left = true;
+    return isHost;
+  }
+
+  private isForMe(succession: Succession | null): boolean {
+    if (!succession) return false;
+    const { members, seats } = succession;
+    const me = members.findIndex(({ token }) => token === this.token);
+    return me !== -1 && (seats === null || seats.includes(me));
+  }
+
+  private describeInheritance(succession: Succession): Inheritance {
+    const { token, hasHostLeft, game } = this;
+    const { boardSize, aiCount, turnSeconds, timeUp } = this.lobby!;
+    const options = { boardSize, aiCount, turnSeconds, timeUp };
+    const inheritance = { token, options, succession, hasHostLeft, game: null };
+    if (!game || !succession.seats || game.snapshot.gameId !== succession.lastGameId) {
+      return inheritance;
+    }
+
+    const actions = [...game.snapshot.actions];
+    for (let next; (next = game.actions.get(actions.length)) !== undefined; ) actions.push(next);
+    const snapshot = { ...game.snapshot, actions, away: [...game.away] };
+    const isRunning = restoreGame(snapshot)?.phase === 'playing';
+    return isRunning ? { ...inheritance, game: { snapshot, pause: game.pause } } : inheritance;
   }
 
   private startGame(snapshot: GameSnapshot) {
@@ -238,10 +321,10 @@ export class GuestRoom {
     });
   }
 
-  /** This board no longer matches the host's, so reconnect to be sent the real one. */
-  private resync() {
+  /** Connects afresh, which has the host send everything again. */
+  private resync(isHandOff = false) {
     this.connection?.close();
-    void this.reconnect();
+    void this.reconnect(isHandOff);
   }
 
   private end(reason: RoomErrorReason) {

@@ -35,6 +35,7 @@ class Device {
   error: RoomErrorReason | null = null;
   winner: string | null = null;
   reconnecting = false;
+  readonly notices: string[] = [];
   readonly emotes: [playerId: number, emote: Emote][] = [];
   screen: 'entry' | 'room' | 'game' | 'setup' = 'setup';
   readonly controller: GameController;
@@ -84,6 +85,7 @@ class Device {
           this.screen = 'room';
           this.room = room;
         },
+        showNotice: (text) => void this.notices.push(text),
         setReconnecting: (reconnecting) => (this.reconnecting = reconnecting),
       },
       () => this.token,
@@ -202,16 +204,12 @@ describe('entering a room', () => {
     expect(received).toContainEqual({ type: 'rejected', reason: 'version' });
   });
 
-  it('removes guests who leave, and ends the room when the host does', async () => {
+  it('removes guests who leave', async () => {
     const { host, guests } = await openRoom(['Ada', 'Joe']);
     guests[0].online.leave();
     await wait(100);
     expect(host.room!.lobby.players).toEqual(['Hana', 'Joe']);
     expect(guests[1].room!.lobby).toMatchObject({ players: ['Hana', 'Joe'], you: 1 });
-
-    host.online.leave();
-    await wait(100);
-    expect(guests[1]).toMatchObject({ screen: 'entry', error: 'closed' });
   });
 });
 
@@ -808,7 +806,6 @@ describe('losing the connection', () => {
     await playOn([host, guests[1]], seededRandom(2));
     expect(guests[1].winner).toBe(host.winner);
     // With nobody left to hold a place for, the room forgets them.
-    expect(host.online.isHostingOthers).toBe(true);
     host.online.returnToRoom();
     expect(host.room!.lobby.players).toEqual(['Hana', 'Joe']);
   });
@@ -861,5 +858,250 @@ describe('losing the connection', () => {
     join.mockRestore();
     await wait(5000);
     expect(guests[0]).toMatchObject({ screen: 'room', error: null, reconnecting: false });
+  });
+});
+
+describe('changing hosts', () => {
+  const FOLLOW = 6000;
+
+  it('passes the room to whoever joined first when the host leaves', async () => {
+    const { host, guests } = await openRoom(['Ada', 'Joe'], { ...TIMED, boardSize: 7, aiCount: 2 });
+    host.online.leave();
+    await wait(FOLLOW);
+    expect(host.online.isInRoom).toBe(false);
+    expect(guests[0].room).toMatchObject({
+      isHost: true,
+      canStart: true,
+      lobby: { players: ['Ada', 'Joe'], you: 0, boardSize: 7, aiCount: 2, turnSeconds: 30 },
+    });
+    expect(guests[1].room).toMatchObject({ isHost: false, lobby: { players: ['Ada', 'Joe'], you: 1 } });
+    expect(guests[0].notices).toEqual(['You are the host now.']);
+    expect(guests[1].notices).toEqual(['Ada is the host now.']);
+    expect(guests[1].reconnecting).toBe(false);
+  });
+
+  it('prefers the co-host, until they leave', async () => {
+    const { host, guests } = await openRoom(['Ada', 'Joe', 'Kai']);
+    host.online.setCoHost(3);
+    await wait(50);
+    expect(guests[0].room!.lobby.coHost).toBe(3);
+    guests[2].online.leave();
+    await wait(50);
+    expect(guests[0].room!.lobby.coHost).toBe(null);
+
+    host.online.setCoHost(2);
+    await wait(50);
+    host.online.leave();
+    await wait(FOLLOW);
+    expect(guests[1].room).toMatchObject({ isHost: true, lobby: { players: ['Joe', 'Ada'] } });
+    expect(guests[0].room).toMatchObject({ isHost: false, lobby: { you: 1, coHost: null } });
+  });
+
+  it('lets someone stop being the co-host', async () => {
+    const { host, guests } = await openRoom(['Ada', 'Joe']);
+    host.online.setCoHost(2);
+    await wait(50);
+    host.online.setCoHost(null);
+    await wait(50);
+    host.online.leave();
+    await wait(FOLLOW);
+    expect(guests[0].room!.isHost).toBe(true);
+  });
+
+  it('can hand over the room and stay in it, and get it back', async () => {
+    const { host, guests, devices } = await openRoom(['Ada', 'Joe']);
+    host.online.handOver(2);
+    await wait(FOLLOW);
+    expect(guests[1].room).toMatchObject({
+      isHost: true,
+      canStart: true,
+      lobby: { players: ['Joe', 'Ada', 'Hana'] },
+    });
+    expect(host).toMatchObject({ screen: 'room', notices: ['Joe is the host now.'] });
+    expect(host.room).toMatchObject({ isHost: false, lobby: { you: 2 } });
+
+    guests[1].online.handOver(2);
+    await wait(FOLLOW);
+    expect(host.room!.isHost).toBe(true);
+    host.online.start();
+    await playOn(devices, seededRandom(1));
+    for (const device of devices) expect(device.board).toEqual(host.board);
+  });
+
+  it('waits for people to follow before starting, but not forever', async () => {
+    const { host, guests } = await openRoom(['Ada', 'Joe']);
+    host.online.leave();
+    await wait(100);
+    // Joe's device dies before it can follow.
+    guests[1].online.leave();
+    await wait(FOLLOW);
+    expect(guests[0].room).toMatchObject({ isHost: true, canStart: false });
+    expect(guests[0].room!.lobby.players).toEqual(['Ada', 'Joe']);
+    guests[0].online.setOptions({ ...UNTIMED, aiCount: 1 });
+    expect(guests[0].room!.canStart).toBe(false);
+    guests[0].online.handOver(1);
+    expect(guests[0].room!.isHost).toBe(true);
+    await wait(15_000);
+    expect(guests[0].room).toMatchObject({ canStart: true, lobby: { players: ['Ada'] } });
+  });
+
+  it.each([1, 2, 3])('carries on a game when the host leaves (seed %i)', async (seed) => {
+    const { host, guests, devices } = await openRoom(['Ada', 'Joe'], {
+      ...TIMED,
+      boardSize: 5,
+      aiCount: seed % 2,
+    });
+    const random = seededRandom(seed);
+    host.online.start();
+    await playOn(devices, random, () => moveCount(host) >= 7);
+    const before = [...host.state!.moves];
+    host.online.leave();
+    await wait(FOLLOW);
+
+    // Nobody has to change seats or colours.
+    expect(guests.map((guest) => guest.status!.you)).toEqual([1, 2]);
+    for (const guest of guests) {
+      expect(guest.state!.moves.slice(0, before.length)).toEqual(before);
+      expect([...guest.status!.away]).toEqual([0]);
+    }
+    await playOn(guests, random);
+    expect(guests[1].board).toEqual(guests[0].board);
+    expect(guests[1].winner).toBe(guests[0].winner);
+    guests[0].online.returnToRoom();
+    expect(guests[0].room).toMatchObject({ isHost: true, lobby: { players: ['Ada', 'Joe'] } });
+  });
+
+  it('survives every host in turn leaving', async () => {
+    const { host, guests, devices } = await openRoom(['Ada', 'Joe', 'Kai'], { ...UNTIMED, boardSize: 7 });
+    const random = seededRandom(8);
+    host.online.start();
+    await playOn(devices, random, () => moveCount(host) >= 6);
+    host.online.leave();
+    await wait(FOLLOW);
+    await playOn(guests, random, () => moveCount(guests[0]) >= 14);
+    guests[0].online.leave();
+    await wait(FOLLOW);
+    await playOn(guests.slice(1), random, () => moveCount(guests[1]) >= 22);
+    expect([...guests[1].status!.away]).toEqual([0, 1]);
+    expect(guests[2].board).toEqual(guests[1].board);
+    await playOn(guests.slice(1), random);
+    expect(guests[2].winner).toBe(guests[1].winner);
+  });
+
+  it('takes over from a host who vanishes, and lets them back in as a guest', async () => {
+    const { host, guests, code, devices } = await openRoom(['Ada', 'Joe']);
+    const random = seededRandom(5);
+    host.online.start();
+    await playOn(devices, random, () => moveCount(host) >= 6);
+    const comeBack = transport.dropHost(code);
+    await wait(LONG_ENOUGH_TO_NOTICE + FOLLOW);
+    expect(guests[0].notices).toEqual(['You are the host now.']);
+
+    comeBack();
+    await wait(FOLLOW);
+    expect(host.notices).toEqual(['Ada is the host now.']);
+    expect(host).toMatchObject({ screen: 'game', reconnecting: false, status: { you: 0 } });
+    expect(guests[0].status!.away.size).toBe(0);
+    await playOn(devices, random);
+    for (const device of devices) expect(device.board).toEqual(guests[0].board);
+  });
+
+  it('leaves the room alone if the host comes back in time', async () => {
+    const { host, guests, code, devices } = await openRoom(['Ada']);
+    host.online.start();
+    await wait(100);
+    const comeBack = transport.dropHost(code);
+    await wait(PING_MS);
+    comeBack();
+    await wait(LONG_ENOUGH_TO_NOTICE + FOLLOW);
+    expect(guests[0].notices).toEqual([]);
+    expect(host.status!.away.size).toBe(0);
+    await playOn(devices, seededRandom(1));
+  });
+
+  it('keeps a pause going, unless it was made by a host who left', async () => {
+    for (const pauser of [2, 0]) {
+      const { host, guests, devices } = await openRoom(['Ada', 'Joe']);
+      host.online.start();
+      await wait(100);
+      devices[pauser].controller.setPaused(true);
+      await wait(10_000);
+      host.online.leave();
+      await wait(FOLLOW);
+      const pauses = guests.map((guest) => guest.status!.pause);
+      if (pauser === 0) {
+        expect(pauses).toEqual([null, null]);
+        continue;
+      }
+      expect(pauses).toMatchObject([{ by: 2, canResume: true }, { by: 2, canResume: true }]);
+      expect(pauses[0]!.endsAt! - Date.now()).toBeLessThan(MAX_PAUSE_MS - 10_000);
+      expect(guests[1].status!.pausesLeft).toBe(PAUSES_PER_PLAYER - 1);
+      await wait(MAX_PAUSE_MS);
+      expect(guests.map((guest) => guest.status!.pause)).toEqual([null, null]);
+    }
+  });
+
+  it('lets people keep looking at the result when the host leaves', async () => {
+    const { host, guests, devices } = await openRoom(['Ada', 'Joe']);
+    host.online.start();
+    await playOn(devices, seededRandom(6));
+    await wait(1000);
+    host.online.leave();
+    await wait(FOLLOW);
+    for (const guest of guests) {
+      expect(guest).toMatchObject({ screen: 'game', reconnecting: false });
+      guest.online.returnToRoom();
+    }
+    expect(guests[0].room).toMatchObject({ isHost: true, canStart: true });
+    guests[0].online.start();
+    await playOn(guests, seededRandom(7));
+    expect(guests[1].board).toEqual(guests[0].board);
+  });
+
+  it('does not wait for people who had already left', async () => {
+    const { host, guests } = await openRoom(['Ada', 'Joe', 'Kai'], { ...UNTIMED, boardSize: 7 });
+    host.online.start();
+    await wait(100);
+    guests[2].online.leave();
+    await wait(100);
+    host.online.leave();
+    await wait(FOLLOW);
+    // The AI has played for Hana, and plays for Kai as soon as it is their turn.
+    expect(moveCount(guests[0])).toBe(1);
+    guests[0].tap({ x: 1, y: 1 });
+    await wait(200);
+    guests[1].tap({ x: 2, y: 2 });
+    await wait(5 * AI_THINK_MS);
+    expect(moveCount(guests[0])).toBe(5);
+  });
+
+  it('ignores being told to take over a room without having a place in it', async () => {
+    const { guests, code } = await openRoom(['Ada']);
+    const members = [{ name: 'Hana', token: 'other' }];
+    const succession = { members, seats: null, pausesUsed: [], lastGameId: 0 };
+    transport.links[0].peer.send({ type: 'succession', succession });
+    await wait(100);
+    transport.dropHost(code);
+    await wait(LONG_ENOUGH_TO_NOTICE + RECONNECT_FOR_MS + 5000);
+    expect(guests[0]).toMatchObject({ screen: 'entry', error: 'lost' });
+  });
+
+  it('does not have AI players greet everyone again', async () => {
+    const host = new Device('Hana', 50, undefined, () => 0);
+    void host.online.create('Hana', { ...UNTIMED, boardSize: 7, aiCount: 1 });
+    await wait(100);
+    const guests = ['Ada', 'Joe'].map((name) => new Device(name, 50, undefined, () => 0));
+    for (const guest of guests) {
+      void guest.online.join(host.room!.code, guest.name);
+      await wait(200);
+    }
+    host.online.start();
+    await wait(100);
+    host.tap({ x: 0, y: 0 });
+    await wait(AI_EMOTE_DELAY_MS + 200);
+    expect(guests[1].emotes).toHaveLength(1);
+    host.online.leave();
+    await wait(FOLLOW);
+    expect(guests[1].emotes).toHaveLength(1);
   });
 });

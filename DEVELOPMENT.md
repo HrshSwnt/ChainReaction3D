@@ -52,6 +52,8 @@ src/
 │   ├── timerSetting.ts   # Turn length and time-out choices
 │   ├── hud.ts
 │   ├── playerList.ts     # Players in the HUD, and their speech bubbles
+│   ├── playerDialog.ts   # What a host can do with another player
+│   ├── toast.ts          # Short messages that go away by themselves
 │   ├── emotePicker.ts    # Choosing something to say
 │   ├── pausePanel.ts     # Covers the board during a pause
 │   ├── countdown.ts      # Keeps a time left on screen up to date
@@ -104,9 +106,15 @@ The host's browser is the referee. Every guest connects to the host, not to each
 - Emotes go through the host as well, which speaks for the AI players and drops emotes that
   come too fast. Only ids from `emotes.ts` are accepted, so nobody can send text of their own.
 - Both sides ping every 3 seconds. After about 15 seconds of silence a connection counts as
-  lost, and the guest keeps trying to return for a minute.
+  lost, and the guest keeps trying to return for two minutes.
 - A guest's seat is tied to a secret kept in their browser tab, so reloading and joining the
   same room again returns them to it. They are sent everything so far and replay it.
+- The host keeps one guest ready to take over: the co-host, or else whoever joined first. Besides
+  what every guest knows, that guest gets a `Succession`, which says who has which seat and secret.
+  They become the host by claiming the room code from the PeerJS server. Only one device can hold
+  a code, so everyone else simply reconnects to the same one and ends up with the same host.
+- A host who finds their code taken, after being cut off for a while, joins the new host's room.
+- If the host and the next in line vanish together, the room is lost.
 - `GameSession` hides all this from the controller, which only asks for the next move.
 
 Increase `PROTOCOL_VERSION` in `src/net/protocol.ts` when changing messages **or game rules**.

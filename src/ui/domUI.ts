@@ -14,6 +14,7 @@ import { OnlinePanel } from './onlinePanel';
 import type { OnlinePanelHandlers } from './onlinePanel';
 import { PausePanel } from './pausePanel';
 import { SetupPanel } from './setupPanel';
+import { Toast } from './toast';
 import { TutorialPanel } from './tutorialPanel';
 import type { TutorialPanelHandlers } from './tutorialPanel';
 
@@ -44,7 +45,8 @@ export class DomUI implements GameUI, OnlineUI, TutorialUI {
   private readonly tutorial: TutorialPanel;
   private readonly help: HelpDialog;
   private readonly emotes: EmotePicker;
-  private readonly notice = createElement(
+  private readonly toast = new Toast();
+  private readonly reconnecting = createElement(
     '<div class="connection-notice" role="status"><p>Connection lost. Reconnecting…</p></div>',
   );
 
@@ -73,12 +75,13 @@ export class DomUI implements GameUI, OnlineUI, TutorialUI {
       this.setup.element,
       this.online.element,
       this.pause.element,
-      this.notice,
+      this.reconnecting,
       this.hud.element,
       this.gameOver.element,
       this.tutorial.element,
       this.help.element,
       this.emotes.element,
+      this.toast.element,
     );
     applyPageTheme(settings);
     this.setReconnecting(false);
@@ -129,7 +132,11 @@ export class DomUI implements GameUI, OnlineUI, TutorialUI {
   }
 
   setReconnecting(reconnecting: boolean) {
-    this.notice.hidden = !reconnecting;
+    this.reconnecting.hidden = !reconnecting;
+  }
+
+  showNotice(text: string) {
+    this.toast.show(text);
   }
 
   private setVisible({

@@ -8,6 +8,7 @@ import { createRoomLink, parseRoomCode } from '../net/roomCode';
 import { PLAYER_COLORS } from '../theme';
 import { ChoiceGroup, formatBoardSize } from './choiceGroup';
 import { createElement, query } from './dom';
+import { PlayerDialog } from './playerDialog';
 import { TimerSetting, describeTimer } from './timerSetting';
 
 const ERROR_TEXT: Record<RoomErrorReason, string> = {
@@ -18,7 +19,6 @@ const ERROR_TEXT: Record<RoomErrorReason, string> = {
   started: 'That game has already started. Try again when it finishes.',
   version: 'You and the host have different versions of the game. Both reload the page.',
   replaced: 'You joined this room from another tab.',
-  closed: 'The host closed the room.',
   lost: 'Lost the connection to the host.',
 };
 
@@ -26,6 +26,9 @@ export interface OnlinePanelHandlers {
   onCreate(name: string): void;
   onJoin(code: string, name: string): void;
   onOptions(options: RoomOptions): void;
+  /** Players are given by index in the lobby's list. Null means no co-host. */
+  onCoHost(index: number | null): void;
+  onHandOver(index: number): void;
   onStart(): void;
   /** Leaves the room, or stops connecting to one. */
   onLeave(): void;
@@ -46,6 +49,7 @@ export class OnlinePanel {
   private readonly boardSize: ChoiceGroup;
   private readonly aiCount: ChoiceGroup;
   private readonly timer = new TimerSetting((options) => this.changeOptions(options));
+  private readonly playerDialog: PlayerDialog;
   private room: RoomView | null = null;
   private connecting = false;
 
@@ -123,6 +127,13 @@ export class OnlinePanel {
       this.timer.element,
     );
 
+    const indexOf = (name: string) => this.room?.lobby.players.indexOf(name) ?? -1;
+    this.playerDialog = new PlayerDialog({
+      onCoHost: (name) => handlers.onCoHost(name === null ? null : indexOf(name)),
+      onHandOver: (name) => handlers.onHandOver(indexOf(name)),
+    });
+    this.element.append(this.playerDialog.element);
+
     this.helpButton.addEventListener('click', onHelp);
     query(this.element, '.join-form').addEventListener('submit', (event) => {
       event.preventDefault();
@@ -149,6 +160,7 @@ export class OnlinePanel {
 
   showEntry({ connecting, error }: { connecting: boolean; error: RoomErrorReason | null }) {
     this.room = null;
+    this.playerDialog.keepOnlyFor([]);
     this.connecting = connecting;
     this.entry.hidden = false;
     this.roomView.hidden = true;
@@ -172,11 +184,28 @@ export class OnlinePanel {
 
     query(this.roomView, '.room-code').textContent = code;
     query(this.roomView, '.room-players').replaceChildren(
-      ...lobby.players.map((name, seat) => createPlayerRow(name, seat, describe(seat, lobby.you))),
+      ...lobby.players.map((name, seat) => {
+        const row = createPlayerRow(name, seat, seat === lobby.you ? 'You' : '');
+        if (seat === 0) row.append(createBadge('👑', 'Host'));
+        if (seat === lobby.coHost) row.append(createBadge('⭐', 'Co-host'));
+        if (isHost && seat !== lobby.you) {
+          const button = createElement('<button type="button" class="player-menu-btn">⋯</button>');
+          button.setAttribute('aria-label', `Options for ${name}`);
+          row.append(button);
+          // The whole row is easier to hit, and includes the button.
+          row.classList.add('has-menu');
+          row.addEventListener('click', () =>
+            this.playerDialog.open(name, seat === lobby.coHost),
+          );
+        }
+        return row;
+      }),
       ...Array.from({ length: lobby.aiCount }, (_, i) =>
         createPlayerRow('AI player', lobby.players.length + i, ''),
       ),
     );
+
+    this.playerDialog.keepOnlyFor(isHost ? lobby.players : []);
 
     query(this.roomView, '.host-options').hidden = !isHost;
     query(this.roomView, '.guest-options').hidden = isHost;
@@ -226,8 +255,11 @@ export class OnlinePanel {
   }
 }
 
-function describe(seat: number, you: number): string {
-  return [seat === 0 ? 'Host' : '', seat === you ? 'You' : ''].filter(Boolean).join(', ');
+/** A picture, because names need the space on phones. */
+function createBadge(icon: string, meaning: string): HTMLElement {
+  return createElement(
+    `<span class="player-badge" role="img" aria-label="${meaning}" title="${meaning}">${icon}</span>`,
+  );
 }
 
 /** Names come from other people, so they are only ever inserted as text. */
@@ -239,6 +271,7 @@ function createPlayerRow(name: string, seat: number, note: string): HTMLElement 
       <span class="name-suffix"></span>
     </div>
   `);
+  query(row, '.name-suffix').hidden = !note;
   row.style.setProperty('--player-color', PLAYER_COLORS[seat].hex);
   query(row, '.player-name').textContent = name;
   query(row, '.name-suffix').textContent = note && `(${note})`;

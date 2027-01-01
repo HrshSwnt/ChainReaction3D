@@ -43,8 +43,7 @@ export class PausePanel {
     if (pause.by === you) {
       this.reason.textContent = `You have ${pausesLeft || 'no'} ${pausesLeft === 1 ? 'pause' : 'pauses'} left.`;
     } else {
-      const others = pause.by === 0 ? 'The host' : `${name} or the host`;
-      const hint = pause.canResume ? '' : ` ${others} can resume it.`;
+      const hint = pause.canResume ? '' : ' Only they or the host can resume it.';
       this.reason.textContent = `${name} paused the game.${hint}`;
     }
   }

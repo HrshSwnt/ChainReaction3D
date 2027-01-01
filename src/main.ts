@@ -45,14 +45,17 @@ const ui = new DomUI(app, settings, {
   online: {
     onCreate: (name) => {
       const { boardSize, turnSeconds, timeUp } = DEFAULT_SETTINGS;
-      void online.create(name, { boardSize, aiCount: 0, turnSeconds, timeUp });
+      void online.create(name, { boardSize, aiCount: 0, turnSeconds, timeUp }).then(() => {
+        if (online.roomCode) rememberRoom(online.roomCode);
+      });
     },
     onJoin: (code, name) => {
-      // Keep the code in the address, so that reloading the page can return to the game.
-      history.replaceState(null, '', `#room=${code}`);
+      rememberRoom(code);
       void online.join(code, name);
     },
     onOptions: (options) => online.setOptions(options),
+    onCoHost: (index) => online.setCoHost(index),
+    onHandOver: (index) => online.handOver(index),
     onStart: () => online.start(),
     onLeave: () => leaveRoom(),
     onBack: () => ui.showSetup(),
@@ -71,6 +74,11 @@ attachBoardInput(canvasContainer, {
 
 document.addEventListener('visibilitychange', () => controller.setHidden(document.hidden));
 
+/** Keeps the code in the address, so that reloading the page can return to the game. */
+function rememberRoom(code: string) {
+  history.replaceState(null, '', `#room=${code}`);
+}
+
 function leaveRoom() {
   online.leave();
   history.replaceState(null, '', location.pathname + location.search);
@@ -85,11 +93,6 @@ function openRoomFromLink() {
 }
 openRoomFromLink();
 window.addEventListener('hashchange', openRoomFromLink);
-
-// Reloading or closing the host's page ends the room for everybody.
-window.addEventListener('beforeunload', (event) => {
-  if (online.isHostingOthers) event.preventDefault();
-});
 
 /** A secret that survives reloading, but is not shared with other tabs. */
 function getTabToken(): string {

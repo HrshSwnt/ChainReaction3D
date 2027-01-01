@@ -12,6 +12,7 @@ import type { TimeUpRule } from '../game/timeUp';
 import type { Action, GameState } from '../game/types';
 import { keepAlive } from './connection';
 import type { Connection } from './connection';
+import type { Inheritance } from './guestRoom';
 import {
   MAX_PAUSE_MS,
   PAUSES_PER_PLAYER,
@@ -26,9 +27,11 @@ import type {
   GameSnapshot,
   HostMessage,
   Lobby,
+  Member,
   PauseStatus,
   RejectReason,
   RoomOptions,
+  Succession,
   WireAction,
 } from './protocol';
 
@@ -45,11 +48,10 @@ const HELLO_TIMEOUT_MS = 10_000;
 /** Less than the real cooldown, because messages can bunch up on the way. */
 const MIN_EMOTE_GAP_MS = EMOTE_COOLDOWN_MS * 0.7;
 
-const HOST_SEAT = 0;
+/** How long people have to follow to a new host before they lose their place in the room. */
+const FOLLOW_MS = 15_000;
 
-interface Guest {
-  token: string;
-  name: string;
+interface Guest extends Member {
   /** Null while disconnected. */
   connection: Connection | null;
   /** When the AI may play for them; only meaningful while disconnected. */
@@ -63,8 +65,9 @@ interface RunningGame {
   snapshot: Omit<GameSnapshot, 'you' | 'away' | 'turnMsLeft' | keyof PauseStatus>;
   /** Stopped when the turn is not timed or has yet to begin. */
   clock: TurnClock;
-  /** Guests by seat. Seat 0 is the host, so the first guest is at index 1. */
+  /** People by seat, with null for the host. AI players are not included. */
   seats: (Guest | null)[];
+  hostSeat: number;
   /** Live view of who is disconnected, shared with the session. */
   away: Set<number>;
   /** Re-examines whether the awaited player can move now. */
@@ -97,21 +100,80 @@ export class HostRoom {
   private latestGame: RunningGame | null = null;
   private lastGameId = 0;
   private closed = false;
+  private coHost: Guest | null = null;
+  /** Who has been told how to take over. */
+  private heir: Guest | null = null;
 
   constructor(
-    private readonly hostName: string,
+    private readonly host: Member,
     options: RoomOptions,
     private readonly events: HostRoomEvents,
   ) {
     this.options = this.fitOptions(options);
   }
 
+  /** Carries on a room whose host is gone. Everyone else has yet to connect. */
+  static takeOver(
+    { token, options, succession, hasHostLeft, game }: Inheritance,
+    events: HostRoomEvents,
+  ): HostRoom {
+    const { members, seats, pausesUsed, lastGameId } = succession;
+    const host = members.find((member) => member.token === token)!;
+    const room = new HostRoom(host, options, events);
+    const graceEndsAt = Date.now() + RETURN_GRACE_MS;
+    const [oldHost, ...others] = members.map(
+      (member): Guest => ({
+        ...member,
+        connection: null,
+        aiTakesOverAt: graceEndsAt,
+        sent: null,
+        lastEmoteAt: 0,
+      }),
+    );
+    if (hasHostLeft) oldHost.aiTakesOverAt = 0;
+    // The old host now counts as the last to have joined.
+    room.guests = [...others, oldHost].filter((guest) => guest.token !== token);
+    room.lastGameId = lastGameId;
+
+    if (game && seats) {
+      const everyone = [oldHost, ...others];
+      const people = seats.map((i) => (everyone[i].token === token ? null : everyone[i]));
+      game.snapshot.away.forEach((seat) => people[seat] && (people[seat].aiTakesOverAt = 0));
+      const { you: _you, away: _away, turnMsLeft: _turnMsLeft, ...snapshot } = game.snapshot;
+      const running = room.beginGame(snapshot, people);
+      running.pausesUsed = [...pausesUsed];
+      const { pause } = game;
+      const isPauserGone = pause !== null && hasHostLeft && people[pause.by!] === oldHost;
+      if (pause && !isPauserGone) room.pause(running, pause.by!, pause.endsAt! - Date.now());
+      room.updateAway(running);
+    } else {
+      if (hasHostLeft) room.guests = room.guests.filter((guest) => guest !== oldHost);
+      setTimeout(() => room.forgetAbsent(), FOLLOW_MS);
+    }
+    return room;
+  }
+
   get lobby(): Lobby {
-    return this.lobbyFor(HOST_SEAT);
+    return this.lobbyFor(0);
   }
 
   get canStart(): boolean {
-    return this.game === null && 1 + this.guests.length + this.options.aiCount >= MIN_PLAYERS;
+    return (
+      this.game === null &&
+      this.guests.every((guest) => guest.connection) &&
+      1 + this.guests.length + this.options.aiCount >= MIN_PLAYERS
+    );
+  }
+
+  /** Whether the guest at this index in the lobby's list can be reached right now. */
+  isConnected(index: number): boolean {
+    return Boolean(this.guests[index - 1]?.connection);
+  }
+
+  /** Chooses who takes over if the host goes, by index in the lobby's list, or nobody. */
+  setCoHost(index: number | null) {
+    this.coHost = index === null ? null : (this.guests[index - 1] ?? null);
+    this.announceLobby();
   }
 
   setOptions(options: RoomOptions) {
@@ -148,11 +210,28 @@ export class HostRoom {
       names: [...names, ...ais],
       actions: [],
     };
+    const game = this.beginGame(snapshot, [null, ...this.guests]);
+    this.guests.forEach((guest) => {
+      guest.sent = null;
+      this.sendGame(guest, game);
+    });
+    this.updateHeir();
+    return this.resume()!;
+  }
+
+  /** The running game, if any, ready to be played from where it is. */
+  resume(): { state: GameState; session: GameSession } | null {
+    const { game } = this;
+    return game && { state: restoreGame(game.snapshot)!, session: this.createSession(game) };
+  }
+
+  private beginGame(snapshot: RunningGame['snapshot'], seats: RunningGame['seats']): RunningGame {
     const game: RunningGame = {
       snapshot,
       // Only keeps time. `waitForGuest` decides what happens when it runs out.
       clock: new TurnClock(() => {}),
-      seats: [null, ...this.guests],
+      seats,
+      hostSeat: seats.indexOf(null),
       away: new Set(),
       recheck: null,
       overruled: null,
@@ -162,18 +241,13 @@ export class HostRoom {
     };
     this.game = game;
     this.latestGame = game;
-    this.guests.forEach((guest) => {
-      guest.sent = null;
-      this.sendGame(guest, game);
-    });
-    const state = restoreGame(snapshot)!;
-    return { state, session: this.createSession(game) };
+    return game;
   }
 
-  /** Ends the room for everyone. */
-  close() {
+  /** Stops hosting. If there are guests, one of them takes over. */
+  close(isLeaving: boolean) {
     this.closed = true;
-    this.broadcast({ type: 'closed' });
+    this.broadcast({ type: 'handOff', isLeaving });
     for (const { connection } of this.guests) {
       // Give the message a moment to go out before hanging up.
       if (connection) setTimeout(() => connection.close(), 500);
@@ -183,10 +257,11 @@ export class HostRoom {
   }
 
   private createSession(game: RunningGame): GameSession {
-    const { turnSeconds, timeUp } = game.snapshot;
+    const { snapshot, hostSeat } = game;
+    const { turnSeconds, timeUp } = snapshot;
     return {
       online: true,
-      you: HOST_SEAT,
+      you: hostSeat,
       runsAI: true,
       away: game.away,
       timeUp,
@@ -194,15 +269,15 @@ export class HostRoom {
         return game.pause && { by: game.pause.by, endsAt: game.pause.endsAt, canResume: true };
       },
       get pausesLeft() {
-        return PAUSES_PER_PLAYER - game.pausesUsed[HOST_SEAT];
+        return PAUSES_PER_PLAYER - game.pausesUsed[hostSeat];
       },
-      setPaused: (paused) => this.setPaused(game, HOST_SEAT, paused),
+      setPaused: (paused) => this.setPaused(game, hostSeat, paused),
       startTurn: () => {
         const endsAt = turnSeconds ? Date.now() + turnSeconds * 1000 : null;
         game.clock.start(endsAt);
         return endsAt;
       },
-      isLocalTurn: (state) => state.moverId === HOST_SEAT,
+      isLocalTurn: (state) => state.moverId === hostSeat,
       nextAction: async (state, signal) => {
         if (!getMover(state).isAI) return this.waitForGuest(game, state, signal);
         const move = await thinkAndChoose(state);
@@ -314,15 +389,15 @@ export class HostRoom {
     if (paused) {
       if (game.pausesUsed[seat] >= PAUSES_PER_PLAYER) return;
       game.pausesUsed[seat]++;
-      const timer = setTimeout(() => this.setPaused(game, HOST_SEAT, false), MAX_PAUSE_MS);
-      game.pause = { by: seat, endsAt: Date.now() + MAX_PAUSE_MS, timer };
+      this.pause(game, seat, MAX_PAUSE_MS);
+      this.updateHeir();
     } else {
-      if (seat !== HOST_SEAT && seat !== game.pause!.by) return;
+      if (seat !== game.hostSeat && seat !== game.pause!.by) return;
       clearTimeout(game.pause!.timer);
       game.pause = null;
+      game.clock.setPaused(false);
+      game.gate.setClosed(false);
     }
-    game.clock.setPaused(paused);
-    game.gate.setClosed(paused);
     const { gameId } = game.snapshot;
     for (const guest of this.guests) {
       const status = pauseStatusFor(game, game.seats.indexOf(guest));
@@ -330,6 +405,13 @@ export class HostRoom {
     }
     this.events.onStatus();
     game.recheck?.();
+  }
+
+  private pause(game: RunningGame, by: number, ms: number) {
+    const timer = setTimeout(() => this.setPaused(game, game.hostSeat, false), ms);
+    game.pause = { by, endsAt: Date.now() + ms, timer };
+    game.clock.setPaused(true);
+    game.gate.setClosed(true);
   }
 
   private seat(connection: Connection, token: string, name: string) {
@@ -373,7 +455,9 @@ export class HostRoom {
       this.handleDisconnect(guest, 0);
       // Nobody should have to wait for someone who has gone for good.
       const { game } = this;
-      if (game?.pause && game.seats[game.pause.by] === guest) this.setPaused(game, HOST_SEAT, false);
+      if (game?.pause && game.seats[game.pause.by] === guest) {
+        this.setPaused(game, game.hostSeat, false);
+      }
     } else if (message?.type === 'emote') {
       this.handleEmote(guest, message.gameId, message.emote);
     } else if (message?.type === 'pause' && message.gameId === this.game?.snapshot.gameId) {
@@ -405,6 +489,7 @@ export class HostRoom {
       if (guest && !guest.connection) game.away.add(seat);
     });
     this.broadcast({ type: 'away', players: [...game.away] });
+    this.updateHeir();
     this.events.onStatus();
     game.recheck?.();
   }
@@ -414,7 +499,31 @@ export class HostRoom {
     this.guests.forEach((guest, i) => {
       guest.connection?.send({ type: 'lobby', lobby: this.lobbyFor(i + 1) } satisfies HostMessage);
     });
+    this.updateHeir();
     this.events.onLobby(this.lobby);
+  }
+
+  /** Keeps whoever is next in line ready, because the host can drop out at any moment. */
+  private updateHeir() {
+    const heir = this.coHost?.connection ? this.coHost : this.guests.find((g) => g.connection);
+    if (this.heir && this.heir !== heir) tellHeir(this.heir, null);
+    this.heir = heir ?? null;
+    if (!heir) return;
+
+    const members = [this.host, ...this.guests].map(({ name, token }) => ({ name, token }));
+    const indexOf = (guest: Guest | null) => (guest ? this.guests.indexOf(guest) + 1 : 0);
+    tellHeir(heir, {
+      members,
+      seats: this.game && this.game.seats.map(indexOf),
+      pausesUsed: this.game?.pausesUsed ?? [],
+      lastGameId: this.lastGameId,
+    });
+  }
+
+  private forgetAbsent() {
+    if (this.closed || this.game) return;
+    this.guests = this.guests.filter((guest) => guest.connection);
+    this.announceLobby();
   }
 
   /** Leaves room for everyone who is here. */
@@ -424,8 +533,9 @@ export class HostRoom {
   }
 
   private lobbyFor(you: number): Lobby {
-    const players = [this.hostName, ...this.guests.map((guest) => guest.name)];
-    return { ...this.options, players, you, inGame: this.game !== null };
+    const players = [this.host, ...this.guests].map(({ name }) => name);
+    const coHost = this.coHost ? this.guests.indexOf(this.coHost) + 1 : 0;
+    return { ...this.options, players, you, inGame: this.game !== null, coHost: coHost || null };
   }
 
   private sendGame(guest: Guest, game: RunningGame) {
@@ -455,6 +565,10 @@ export class HostRoom {
     }
     return candidate;
   }
+}
+
+function tellHeir(guest: Guest, succession: Succession | null) {
+  guest.connection?.send({ type: 'succession', succession } satisfies HostMessage);
 }
 
 function pauseStatusFor({ pause, pausesUsed }: RunningGame, seat: number): PauseStatus {
