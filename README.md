@@ -19,6 +19,7 @@ A sleek 3D Chain Reaction board game built with Three.js and Vite.
 - ✏️ **Player Names** - Everyone gets a random name, which you can change before starting
 - ⏱️ **Turn Timer** - 15 to 90 seconds a turn or no limit, with a choice of what happens when time runs out
 - 🏆 **Scores and Series** - Keep score from game to game, and play up to 10 back to back, on one device or online
+- 💡 **Hints** - Optional help from the best AI player, as often as you allow
 - ⏸️ **Pausing** - Take a break, on one device or online
 - 😂 **Messages and Emotes** - Cheer or tease the others, and watch the AI players answer back
 - 🧭 **Movable View** - Drag to turn and tilt the board, pinch or scroll to zoom in
@@ -64,7 +65,7 @@ Choose **Help** and then **Learn to Play** in the menu to learn these by playing
 Undo returns to your previous turn, taking back any AI moves made since.
 
 **Settings** has the theme, 2D grid, sound effects and tap to confirm. It opens from every menu and,
-with ⚙️, during a game. The browser remembers these.
+with ⚙️, during a game. The pause screen has the same options. The browser remembers these.
 
 The turn timer allows 15, 30, 60 or 90 seconds a turn, or can be turned off. When someone runs
 out of time, one of these happens:
@@ -89,8 +90,21 @@ The AI always plays at medium when it moves for a person, such as when their tim
 
 In games on one device, the timer pauses while the page is out of sight.
 
+**Hints** are off unless you turn them on in the menu, with 2, 3, 5 or unlimited hints for each player
+per game. Tap 💡 on your turn to see what a very hard AI player would do:
+
+- A hint stays until you have placed your ball. In Party mode, it covers power-ups as well.
+- Everyone sees that you used a hint, but not what it was.
+- Undo does not give hints back, and the turn timer keeps running.
+- With a choice such as **3 if behind**, only players who trail the leader when a game starts get
+  hints, for all of that game. They are marked with 💡 in the score. In a series, only its own score
+  counts. Nobody trails in the first game, so there are no hints yet.
+- In a room, the host decides for everyone. Changing hints between the games of a series asks for
+  confirmation, and tells everyone else.
+
 **Pause** stops the timer and the AI players, and hides the board so that nobody gets extra time
-to plan. Undo is not available until the game resumes.
+to plan. Undo and hints are not available until the game resumes. From here you can also change the
+settings above, or leave the game.
 
 **Say** (the 😊 button) sends an emoji or a short message, which pops up beside your name. You can
 send one every 3 seconds, also once the game is over. AI players reply, and comment on the game
@@ -175,8 +189,8 @@ people who join during a game wait in the room for the next one.
 
 1. Choose **Play Online**, then **Create a Room**
 2. Send friends the room code or link, for up to 6 players including AI
-3. Pick the mode, board, any AI players and their difficulty, the turn timer and the number of games,
-   then start
+3. Pick the mode, board, any AI players and their difficulty, the turn timer, hints and the number
+   of games, then start
 
 The room starts with whatever you had chosen in the main menu, and what you change there as the host
 is still chosen when you go back. Your name comes along as well.
@@ -243,8 +257,8 @@ A more chaotic way to play, where luck matters and power-ups build up during the
 
 ### Later
 
+- [x] Hint system showing optimal moves
 - [ ] Background music
-- [ ] Hint system showing optimal moves
 
 ## License
 

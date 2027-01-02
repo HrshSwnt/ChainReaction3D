@@ -2,6 +2,7 @@ import type { Emote } from '../game/emotes';
 import { compareTallies, getLeaders } from '../game/score';
 import type { Tally } from '../game/score';
 import type { Player } from '../game/types';
+import { findHintSeats } from '../match/contest';
 import type { Match, SeatScore } from '../match/contest';
 import { playerColor } from '../theme';
 import { createElement, query } from './dom';
@@ -31,6 +32,12 @@ function createTrophies(count: number): HTMLElement {
   const element = createElement('<span class="player-badge trophies" role="img"></span>');
   element.textContent = count > 1 ? `🏆${count}` : '🏆';
   element.title = element.ariaLabel = `Series won: ${count}`;
+  return element;
+}
+
+function createHintBadge(): HTMLElement {
+  const element = createElement('<span class="player-badge" role="img">💡</span>');
+  element.title = element.ariaLabel = 'Gets hints for being behind';
   return element;
 }
 
@@ -81,21 +88,27 @@ export class Standings {
     this.placeEmotes();
   }
 
-  update({ scores, scoring, series, you }: Match) {
+  update(match: Match) {
+    const { scores, scoring, series, you, hintLimit } = match;
+    // Only worth pointing out if not everyone gets them.
+    const hinted = hintLimit === 0 ? null : findHintSeats(match);
     const main = series ? 'series' : 'room';
     const rows = scores
       // Someone who left before the last game is only listed in the menu.
       .filter(({ seat, game }) => seat !== null || game !== null)
       .sort((a, b) => compareTallies(a[main], b[main], scoring));
     // The same rows again would have bubbles pop up again.
-    const shown = JSON.stringify([rows, scoring, main, you]);
+    const shown = JSON.stringify([rows, scoring, main, you, hinted]);
     if (shown === this.shown) return;
     this.shown = shown;
     this.element.classList.toggle('without-series', !series);
-    this.rows = rows.map((score) => ({
-      score,
-      element: createRow(score, you !== null && score.seat === you, (tally) => tally[scoring]),
-    }));
+    this.rows = rows.map((score) => {
+      const isYou = you !== null && score.seat === you;
+      const element = createRow(score, isYou, (tally) => tally[scoring]);
+      const getsHints = !score.isAI && score.seat !== null && hinted?.includes(score.seat);
+      if (getsHints) query(element, 'th > div').append(createHintBadge());
+      return { score, element };
+    });
     query(this.element, 'tbody').replaceChildren(...this.rows.map(({ element }) => element));
     this.placeEmotes();
   }

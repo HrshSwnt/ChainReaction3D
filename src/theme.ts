@@ -159,3 +159,8 @@ export const isThemeId = (value: unknown): value is ThemeId => THEME_IDS.include
 
 /** A player's colour, for use in CSS. It follows the theme. */
 export const playerColor = (playerId: number) => `var(--player-${playerId})`;
+
+/** What points out a hint: like a light bulb, and darker where that would not stand out. */
+export function getHintColor({ isLight }: Theme): string {
+  return isLight ? '#b86a00' : '#ffcf40';
+}

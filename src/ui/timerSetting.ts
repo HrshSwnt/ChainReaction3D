@@ -23,7 +23,7 @@ const RULE_TEXT: Record<TimeUpRule, string> = {
 /** One row with the turn length and what happens when it runs out. */
 export class TimerSetting {
   readonly element = createElement(`
-    <div class="timer-setting" role="group" aria-label="Turn Timer">
+    <div class="select-row" role="group" aria-label="Turn Timer">
       <span>Turn Timer</span>
       <select class="turn-length" aria-label="Turn length"></select>
       <select class="time-up" aria-label="When time runs out"></select>

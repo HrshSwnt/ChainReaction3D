@@ -2,7 +2,7 @@ import type { TrayStatus } from '../app/tutorial';
 import { canUsePowerUp, getMover, isAlive } from '../game/engine';
 import { BAR_SIZE, MAX_SAVED } from '../game/party';
 import { isUseful } from '../game/powerUps';
-import type { GameState, PowerUp } from '../game/types';
+import type { Action, GameState, PowerUp } from '../game/types';
 import { playerColor } from '../theme';
 import { createElement, query } from './dom';
 import { POWER_UP_TEXTS } from './powerUpTexts';
@@ -17,8 +17,13 @@ export interface PowerTrayHandlers {
 /** What the tray shows: a line of text, then power-ups to tap or what to do with one. */
 type Content =
   | { kind: 'aim'; label: string; powerUp: PowerUp }
-  | { kind: 'offer'; label: string; powerUps: readonly PowerUp[] }
-  | { kind: 'saved'; label: string; powerUps: { powerUp: PowerUp; isEnabled: boolean }[] };
+  | { kind: 'offer'; label: string; powerUps: readonly PowerUp[]; hinted: PowerUp | null }
+  | {
+      kind: 'saved';
+      label: string;
+      powerUps: { powerUp: PowerUp; isEnabled: boolean }[];
+      hinted: PowerUp | null;
+    };
 
 /** The power bar and power-ups of whoever is playing on this device. */
 export class PowerTray {
@@ -70,7 +75,7 @@ export class PowerTray {
     }
     if (content.kind === 'offer') {
       return content.powerUps.map((powerUp) =>
-        createPowerButton(powerUp, true, () => onPickPowerUp(powerUp)),
+        createPowerButton(powerUp, true, powerUp === content.hinted, () => onPickPowerUp(powerUp)),
       );
     }
 
@@ -78,7 +83,7 @@ export class PowerTray {
       return [createElement('<p class="tray-hint">Set off reactions or open crates to get some</p>')];
     }
     const buttons = content.powerUps.map(({ powerUp, isEnabled }) =>
-      createPowerButton(powerUp, isEnabled, () => onAimPowerUp(powerUp)),
+      createPowerButton(powerUp, isEnabled, powerUp === content.hinted, () => onAimPowerUp(powerUp)),
     );
     const isFull = buttons.length >= MAX_SAVED;
     return isFull ? buttons : [...buttons, createElement('<span class="power-slot"></span>')];
@@ -98,16 +103,17 @@ export function getTrayOwner(state: GameState, you: number | null): number | nul
 }
 
 function describe(state: GameState, status: TrayStatus, playerId: number): Content {
-  const { canUsePowerUps, aiming } = status;
+  const { canUsePowerUps, aiming, hint } = status;
   const party = state.party!;
   const isUp = canUsePowerUps && state.currentPlayerId === playerId && state.moverId === playerId;
   if (isUp && aiming) return { kind: 'aim', label: POWER_UP_TEXTS[aiming].name, powerUp: aiming };
 
+  const hinted = isUp && hint ? findHintedPowerUp(hint) : null;
   const offer = party.offers[playerId];
   const saved = party.saved[playerId];
   const hasRoom = saved.length < MAX_SAVED;
   if (offer && hasRoom && isUp) {
-    return { kind: 'offer', label: 'Bar full! Choose one', powerUps: offer };
+    return { kind: 'offer', label: 'Bar full! Choose one', powerUps: offer, hinted };
   }
 
   const powerUps = saved.map((powerUp) => ({
@@ -117,10 +123,20 @@ function describe(state: GameState, status: TrayStatus, playerId: number): Conte
   let label = 'Power-ups';
   if (isUp && party.hasUsedPowerUp) label = 'One used this turn';
   else if (offer) label = hasRoom ? 'Bar full!' : 'Bar full: use one first';
-  return { kind: 'saved', label, powerUps };
+  return { kind: 'saved', label, powerUps, hinted };
 }
 
-function createPowerButton(powerUp: PowerUp, isEnabled: boolean, onClick: () => void) {
+function findHintedPowerUp(hint: Action): PowerUp | null {
+  if (typeof hint !== 'object' || 'x' in hint) return null;
+  return 'pick' in hint ? hint.pick : hint.use;
+}
+
+function createPowerButton(
+  powerUp: PowerUp,
+  isEnabled: boolean,
+  isHinted: boolean,
+  onClick: () => void,
+) {
   const { icon, name, effect, prompt } = POWER_UP_TEXTS[powerUp];
   const button = createElement(`
     <button type="button" class="power-btn" title="${prompt}">
@@ -129,6 +145,8 @@ function createPowerButton(powerUp: PowerUp, isEnabled: boolean, onClick: () => 
     </button>
   `) as HTMLButtonElement;
   button.disabled = !isEnabled;
+  button.classList.toggle('hinted', isHinted);
+  if (isHinted) button.ariaDescription = 'Hint: this one';
   button.addEventListener('click', onClick);
   return button;
 }

@@ -72,9 +72,10 @@ export type PartyAction =
 
 /**
  * What can be done with a turn: place a ball, miss the turn, or leave the next
- * player to place the ball. In a Party game, power-ups can come first.
+ * player to place the ball. In a Party game, power-ups can come first. Asking for a hint
+ * changes nothing on the board. It is here so that every device counts the same hints.
  */
-export type Action = Position | 'skip' | 'handOver' | PartyAction;
+export type Action = Position | 'skip' | 'handOver' | 'hint' | PartyAction;
 
 export interface PlayedAction {
   action: Action;

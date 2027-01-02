@@ -173,6 +173,7 @@ export function isPartyAction(action: Action): action is PartyAction {
 
 /** Whether an action that led to `after` leaves the same player's turn going. */
 export function isTurnGoingOn(action: Action, after: GameState): boolean {
+  if (action === 'hint') return true;
   return isPartyAction(action) && ('pick' in action || after.party!.hasUsedPowerUp);
 }
 
@@ -183,6 +184,10 @@ export function playAction(state: GameState, action: Action): ActionResult | nul
     return move && { move, state: move.state };
   }
 
+  if (action === 'hint') {
+    if (state.phase !== 'playing' || hasHint(state)) return null;
+    return { move: null, state: { ...state, actions: logAction(state, action) } };
+  }
   const isOwnTurn = state.phase === 'playing' && state.moverId === state.currentPlayerId;
   if (!isOwnTurn) return null;
   if (isPartyAction(action)) return playPartyAction(state, action);
@@ -196,6 +201,19 @@ export function playAction(state: GameState, action: Action): ActionResult | nul
   if (party) drainBar(party, state.currentPlayerId);
   const board = cloneBoard(state.board);
   return { move: null, state: endTurn({ ...state, board, actions, party }) };
+}
+
+/** Whether whoever is moving has asked for a hint. It lasts until they have placed their ball. */
+export function hasHint({ actions, moverId }: GameState): boolean {
+  const before = actions.findLastIndex(
+    (played) => played.moverId !== moverId || !(isPartyAction(played.action) || played.action === 'hint'),
+  );
+  return actions.slice(before + 1).some(({ action }) => action === 'hint');
+}
+
+/** How many hints someone has asked for in this game. */
+export function countHints({ actions }: GameState, playerId: number): number {
+  return actions.filter(({ action, moverId }) => action === 'hint' && moverId === playerId).length;
 }
 
 function playPartyAction(state: GameState, action: PartyAction): ActionResult | null {
@@ -249,9 +267,10 @@ export function canUndo(state: GameState): boolean {
 }
 
 /**
- * Returns to just before the last thing a human did, or that was done because they
+ * Returns to just before the last thing a human did besides asking for a hint, or that was done because they
  * ran out of time. This also takes back any AI replies to it, because stopping on an
- * AI's turn would only have it move again.
+ * AI's turn would only have it move again. A hint that whoever is up then asked for since comes
+ * along, so that undoing does not give them endless hints.
  */
 export function undo(state: GameState): GameState {
   const index = lastHumanActionIndex(state);
@@ -270,11 +289,15 @@ export function undo(state: GameState): GameState {
     winnerId: null,
     party: party && createParty(party, players.length),
   };
-  return state.actions
+  const before = state.actions
     .slice(0, index)
     .reduce((current, { action }) => playAction(current, action)!.state, start);
+  const isHintUndone = countHints(state, before.moverId) > countHints(before, before.moverId);
+  return (isHintUndone && playAction(before, 'hint')?.state) || before;
 }
 
 function lastHumanActionIndex(state: GameState): number {
-  return state.actions.findLastIndex(({ moverId }) => !state.players[moverId].isAI);
+  return state.actions.findLastIndex(
+    ({ action, moverId }) => action !== 'hint' && !state.players[moverId].isAI,
+  );
 }

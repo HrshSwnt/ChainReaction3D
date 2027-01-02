@@ -1,4 +1,5 @@
 import type { Emote } from '../game/emotes';
+import { isSeriesOn } from '../match/contest';
 import { RoomError } from '../net/connection';
 import type { RoomErrorReason, Transport } from '../net/connection';
 import { GuestRoom } from '../net/guestRoom';
@@ -96,6 +97,11 @@ export class OnlinePlay {
         const [host] = lobby.players;
         if (hostName !== null && hostName !== host) this.ui.showNotice(`${host} is the host now.`);
         hostName = host;
+        const before = this.room?.kind === 'guest' ? this.room.lobby : null;
+        // Nobody should find out in the middle of the next game.
+        if (before && isSeriesOn(lobby) && haveHintsChanged(before, lobby)) {
+          this.ui.showNotice(describeNewHints(host, lobby));
+        }
         this.room = { kind: 'guest', code, room, lobby, receivedAt: Date.now() };
         this.refreshRoom();
       }),
@@ -303,4 +309,15 @@ export class OnlinePlay {
     if (this.inGame) this.ui.updateRoom(view);
     else this.ui.showRoom(view);
   }
+}
+
+function haveHintsChanged(before: GameOptions, now: GameOptions): boolean {
+  if (before.hintLimit !== now.hintLimit) return true;
+  return now.hintLimit !== 0 && before.hintsFor !== now.hintsFor;
+}
+
+function describeNewHints(host: string, { hintLimit, hintsFor }: GameOptions): string {
+  if (hintLimit === 0) return `${host} turned hints off.`;
+  const condition = hintsFor === 'behind' ? ', only for players who are behind' : '';
+  return `${host} changed hints to ${hintLimit} per game${condition}.`;
 }

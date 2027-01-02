@@ -1,6 +1,6 @@
 import { createGame } from '../game/engine';
 import type { GameState } from '../game/types';
-import { BREAK_MS, Contest } from '../match/contest';
+import { BREAK_MS, Contest, findHintSeats } from '../match/contest';
 import type { Match, SavedContest } from '../match/contest';
 import type { Entrant } from '../match/scoreKeeper';
 import type { GameController } from './controller';
@@ -65,7 +65,15 @@ export class LocalPlay {
     const start = createLocalGame(this.current, first, this.random);
     this.stage = 'game';
     this.refresh();
-    const session = createLocalSession(this.current, (end) => this.finish(start, end));
+    const session = createLocalSession(
+      this.current,
+      (end) => this.finish(start, end),
+      findHintSeats({
+        ...this.current,
+        scores: this.contest.listScores(this.entrants),
+        series: this.contest.series,
+      }),
+    );
     this.controller.play(start, session);
   }
 

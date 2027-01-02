@@ -1,16 +1,11 @@
-import type { GameSettings } from '../app/settings';
 import { THEMES, THEME_IDS } from '../theme';
 import type { ThemeId } from '../theme';
 import { createElement, query } from './dom';
-import { createToggle } from './toggle';
+import { PreferenceToggles } from './preferenceToggles';
+import type { PreferenceHandlers } from './preferenceToggles';
 
-/** What people like for themselves, whatever they play and wherever. */
-export type Preferences = Pick<GameSettings, 'tapToConfirm' | 'soundEnabled'>;
-
-interface SettingsDialogHandlers {
+interface SettingsDialogHandlers extends PreferenceHandlers {
   onTheme(id: ThemeId): void;
-  onFlat(isFlat: boolean): void;
-  onPreferences(change: Partial<Preferences>): void;
 }
 
 /**
@@ -34,23 +29,11 @@ export class SettingsDialog {
     </dialog>
   `) as HTMLDialogElement;
   private readonly buttons = new Map<ThemeId, HTMLElement>();
-  private readonly flat: ReturnType<typeof createToggle>;
-  private readonly sound: ReturnType<typeof createToggle>;
-  private readonly tapToConfirm: ReturnType<typeof createToggle>;
+  readonly preferences: PreferenceToggles;
 
   constructor(handlers: SettingsDialogHandlers) {
-    this.flat = createToggle('2D Grid', handlers.onFlat);
-    this.sound = createToggle('Sound Effects', (soundEnabled) =>
-      handlers.onPreferences({ soundEnabled }),
-    );
-    this.tapToConfirm = createToggle('Tap to Confirm', (tapToConfirm) =>
-      handlers.onPreferences({ tapToConfirm }),
-    );
-    query(this.element, '.toggles').append(
-      this.flat.element,
-      this.sound.element,
-      this.tapToConfirm.element,
-    );
+    this.preferences = new PreferenceToggles(handlers);
+    query(this.element, '.toggles').append(...this.preferences.elements);
     for (const id of THEME_IDS) {
       const button = createThemeButton(id);
       button.addEventListener('click', () => handlers.onTheme(id));
@@ -65,15 +48,6 @@ export class SettingsDialog {
 
   open() {
     this.element.showModal();
-  }
-
-  setFlat(isFlat: boolean) {
-    this.flat.input.checked = isFlat;
-  }
-
-  setPreferences({ tapToConfirm, soundEnabled }: Preferences) {
-    this.tapToConfirm.input.checked = tapToConfirm;
-    this.sound.input.checked = soundEnabled;
   }
 
   setTheme(selected: ThemeId) {

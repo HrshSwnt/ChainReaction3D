@@ -1,5 +1,5 @@
 import { Gate } from '../app/gate';
-import { AI_THINK_MS, thinkAndChoose } from '../app/session';
+import { AI_THINK_MS, countHintsLeft, thinkAndChoose } from '../app/session';
 import type { GameSession } from '../app/session';
 import type { GameOptions } from '../app/settings';
 import { TurnClock } from '../app/turnClock';
@@ -9,9 +9,8 @@ import type { Emote } from '../game/emotes';
 import { MAX_PLAYERS, MIN_PLAYERS, getMover, isTurnGoingOn, playAction } from '../game/engine';
 import { MAX_NAME_LENGTH, generateNames } from '../game/names';
 import { chooseTimeUpAction } from '../game/timeUp';
-import type { TimeUpRule } from '../game/timeUp';
 import type { Action, GameState } from '../game/types';
-import { BREAK_MS, Contest } from '../match/contest';
+import { BREAK_MS, Contest, findHintSeats } from '../match/contest';
 import type { Entrant } from '../match/scoreKeeper';
 import { keepAlive } from './connection';
 import type { Connection } from './connection';
@@ -279,10 +278,16 @@ export class HostRoom {
     this.endBreak();
     this.ready.clear();
     const { entrants } = this;
+    const first = this.contest.startGame(entrants, this.options.gameCount);
     const snapshot = {
       ...this.options,
       gameId: ++this.lastGameId,
-      first: this.contest.startGame(entrants, this.options.gameCount),
+      first,
+      hintSeats: findHintSeats({
+        ...this.options,
+        scores: this.contest.listScores(entrants),
+        series: this.contest.series,
+      }),
       seed: this.options.mode === 'party' ? Math.floor(Math.random() * SEEDS) : null,
       names: entrants.map(({ name }) => name),
       actions: [],
@@ -343,6 +348,8 @@ export class HostRoom {
       away: game.away,
       timeUp,
       hidesPowerUps: snapshot.hidePowerUps,
+      hintLimit: snapshot.hintLimit,
+      hintSeats: snapshot.hintSeats,
       get pause() {
         return game.pause && { by: game.pause.by, endsAt: game.pause.endsAt, canResume: true };
       },
@@ -375,7 +382,6 @@ export class HostRoom {
 
   private waitForGuest(game: RunningGame, state: GameState, signal: AbortSignal): Promise<Action> {
     const guest = game.seats[state.moverId]!;
-    const { timeUp } = game.snapshot;
     return new Promise((resolve) => {
       let takeover: ReturnType<typeof setTimeout> | undefined;
       const finish = (action: Action) => {
@@ -389,7 +395,7 @@ export class HostRoom {
         const sent = guest.sent.get(index);
         if (sent !== undefined) {
           const action = fromWire(sent, state.board.size);
-          if (isAllowed(state, action, timeUp)) {
+          if (isAllowed(state, action, game.snapshot)) {
             guest.sent.delete(index);
             finish(action);
             return;
@@ -409,7 +415,7 @@ export class HostRoom {
         if (lateIn < goneIn) {
           takeover = setTimeout(() => {
             if (guest.connection) game.overruled = guest;
-            finish(chooseTimeUpAction(state, timeUp));
+            finish(chooseTimeUpAction(state, game.snapshot.timeUp));
           }, lateIn);
         } else if (goneIn < Infinity) {
           takeover = setTimeout(() => finish(chooseMove(state)!), goneIn);
@@ -783,10 +789,21 @@ function pauseStatusFor({ pause, pausesUsed }: RunningGame, seat: number): Pause
   };
 }
 
-/** Guests place balls and use power-ups. Anything else is only allowed as the agreed result of running late. */
-function isAllowed(state: GameState, action: Action, rule: TimeUpRule): boolean {
+/**
+ * Guests place balls, use power-ups and ask for hints. Anything else is only allowed as the
+ * agreed result of running late.
+ */
+function isAllowed(
+  state: GameState,
+  action: Action,
+  snapshot: Pick<GameSnapshot, 'timeUp' | 'hintLimit' | 'hintSeats'>,
+): boolean {
+  const { timeUp } = snapshot;
   const isAgreed =
-    typeof action === 'object' || (action === 'skip' ? rule === 'skip' : rule === 'next');
+    typeof action === 'object' ||
+    (action === 'hint' && countHintsLeft(state, state.moverId, snapshot) > 0) ||
+    (action === 'skip' && timeUp === 'skip') ||
+    (action === 'handOver' && timeUp === 'next');
   return isAgreed && playAction(state, action) !== null;
 }
 

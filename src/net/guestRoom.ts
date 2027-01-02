@@ -293,6 +293,8 @@ export class GuestRoom {
       away: game.away,
       timeUp,
       hidesPowerUps: game.snapshot.hidePowerUps,
+      hintLimit: game.snapshot.hintLimit,
+      hintSeats: game.snapshot.hintSeats,
       get pause() {
         return game.pause;
       },

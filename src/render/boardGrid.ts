@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Position } from '../game/types';
-import { DEFAULT_THEME, THEMES } from '../theme';
+import { DEFAULT_THEME, THEMES, getHintColor } from '../theme';
 import type { Theme } from '../theme';
 import type { BoardLayout } from './boardLayout';
 
@@ -18,6 +18,10 @@ const BENT = { wallOpacity: 0.07, depthOpacity: 0.25, rimContrast: 0.3 };
 const FLAT_CONTRAST = 0.2;
 /** How strongly a marked floor shows. Dark tints on a light board are much harder to see. */
 const MARKED_FLOOR = { dark: 0.12, light: 0.35 };
+const HINTED_FLOOR = 0.45;
+/** How long a hint takes to fade and come back, and how far it fades. */
+const PULSE_SECONDS = 1.4;
+const PULSE_LOW = 0.5;
 
 const DIRECTIONS = [-1, 1].flatMap((sign) => [
   new THREE.Vector3(sign, 0, 0),
@@ -122,8 +126,10 @@ export class BoardGrid {
 /** Marks one cube, by its edges and its floor. */
 export class CellMarker {
   readonly group = new THREE.Group();
-  private readonly edges: THREE.LineSegments<THREE.EdgesGeometry, THREE.LineBasicMaterial>;
-  private readonly floor: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  protected readonly edges: THREE.LineSegments<THREE.EdgesGeometry, THREE.LineBasicMaterial>;
+  protected readonly floor: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+
+  private position: Position | null = null;
 
   constructor(private readonly opacity: number) {
     this.edges = new THREE.LineSegments(
@@ -139,12 +145,22 @@ export class CellMarker {
   }
 
   setTheme({ text, isLight }: Theme) {
-    this.edges.material.color.set(text);
-    this.floor.material.color.set(text);
+    this.setColor(text);
     this.floor.material.opacity = this.opacity * MARKED_FLOOR[isLight ? 'light' : 'dark'];
   }
 
+  protected setColor(color: string) {
+    this.edges.material.color.set(color);
+    this.floor.material.color.set(color);
+  }
+
+  /** Call when the board is laid out in another way. */
+  relocate(layout: BoardLayout) {
+    this.place(layout, this.position);
+  }
+
   place(layout: BoardLayout, position: Position | null) {
+    this.position = position;
     this.group.visible = position !== null;
     if (!position) return;
     this.group.position.copy(layout.toWorld(position));
@@ -158,6 +174,31 @@ export class CellMarker {
       geometry.dispose();
       material.dispose();
     }
+  }
+}
+
+/** Points out one cube by pulsing in a colour of its own. */
+export class HintMarker extends CellMarker {
+  private time = 0;
+
+  constructor() {
+    super(1);
+  }
+
+  override setTheme(theme: Theme) {
+    this.setColor(getHintColor(theme));
+    this.setStrength(1);
+  }
+
+  update(seconds: number) {
+    this.time += seconds;
+    const wave = (1 + Math.cos((this.time / PULSE_SECONDS) * 2 * Math.PI)) / 2;
+    this.setStrength(PULSE_LOW + (1 - PULSE_LOW) * wave);
+  }
+
+  private setStrength(strength: number) {
+    this.edges.material.opacity = strength;
+    this.floor.material.opacity = strength * HINTED_FLOOR;
   }
 }
 

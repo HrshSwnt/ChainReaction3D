@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { allPositions, getCell, getCells, getCriticalMass, getValidMoves } from './board';
-import { canUndo, createGame, isAlive, playAction, playMove, undo } from './engine';
+import {
+  canUndo,
+  countHints,
+  createGame,
+  hasHint,
+  isAlive,
+  playAction,
+  playMove,
+  undo,
+} from './engine';
 import { formatBoard, parseBoard } from './notation';
 import { seededRandom } from './testing';
 import type { Action, GameState, Move, Position } from './types';
@@ -115,6 +124,35 @@ describe('handing over a turn', () => {
   });
 });
 
+describe('hints', () => {
+  it('change nothing but the record, and last for the rest of the turn', () => {
+    const before = play(createGame(2, 0, 5), [0, 0], [1, 1]);
+    const hinted = act(before, 'hint');
+    expect({ ...hinted, actions: before.actions }).toEqual(before);
+    expect(hasHint(before)).toBe(false);
+    expect(hasHint(hinted)).toBe(true);
+    expect(playAction(hinted, 'hint')).toBeNull();
+
+    const after = play(hinted, [0, 1]);
+    expect(hasHint(after)).toBe(false);
+    expect([countHints(after, 0), countHints(after, 1)]).toEqual([1, 0]);
+    expect(hasHint(play(after, [3, 3]))).toBe(false);
+  });
+
+  it('belong to whoever decides the move', () => {
+    const handed = act(play(createGame(2, 0, 5), [0, 0], [1, 1]), 'hint', 'handOver');
+    expect(hasHint(handed)).toBe(false);
+    const hinted = act(handed, 'hint');
+    expect([countHints(hinted, 0), countHints(hinted, 1)]).toEqual([1, 1]);
+    expect(hasHint(play(hinted, [4, 4]))).toBe(false);
+  });
+
+  it('are over with the game', () => {
+    const won = play(createGame(2, 0, 5), [0, 0], [1, 0], [0, 0]);
+    expect(playAction(won, 'hint')).toBeNull();
+  });
+});
+
 describe('undo', () => {
   it('takes back a skipped or handed over turn', () => {
     const before = play(createGame(2, 0, 5), [0, 0], [1, 1]);
@@ -150,7 +188,25 @@ describe('undo', () => {
     expect(undo(won)).toEqual(before);
   });
 
+  it('keeps the hint that the move was made with', () => {
+    const hinted = act(play(createGame(2, 0, 5), [0, 0], [1, 1]), 'hint');
+    const undone = undo(play(hinted, [0, 0]));
+    expect(undone).toEqual(hinted);
+    expect(hasHint(undone)).toBe(true);
+  });
+
+  it('moves a hint asked for since to the earlier turn, so that it stays spent', () => {
+    const start = createGame(2, 1, 5);
+    const hinted = act(play(start, [0, 0], [2, 2]), 'hint');
+    expect(countHints(undo(hinted), 0)).toBe(1);
+    expect(undo(hinted)).toEqual(act(start, 'hint'));
+    // One turn never has two.
+    const twice = act(play(act(start, 'hint'), [0, 0], [2, 2]), 'hint');
+    expect(undo(twice)).toEqual(act(start, 'hint'));
+  });
+
   it('is unavailable before any human has moved', () => {
+    expect(canUndo(act(createGame(2, 1, 5), 'hint'))).toBe(false);
     expect(canUndo(createGame(2, 1, 5))).toBe(false);
     const allAI = play(createGame(2, 2, 5), [0, 0], [2, 2]);
     expect(canUndo(allAI)).toBe(false);

@@ -26,6 +26,10 @@ export interface GameOptions {
   /** One of `TURN_LENGTHS`. */
   turnSeconds: number;
   timeUp: TimeUpRule;
+  /** How often each player can be shown a good move per game. */
+  hintLimit: HintLimit;
+  /** Whether only those who are behind in the score get them. */
+  hintsFor: HintsFor;
   /** One of `SERIES_LENGTHS`. */
   gameCount: number;
   /** Only matters in a series. The first game is always what was chosen. */
@@ -50,6 +54,12 @@ export const AI_COUNTS = [0, 1, 2, 3, 4, 5, 6];
 /** In seconds. 0 means no limit. */
 export const TURN_LENGTHS = [0, 15, 30, 60, 90];
 
+/** 0 means that there are no hints. */
+export const HINT_LIMITS = [0, 2, 3, 5, 'unlimited'] as const;
+export type HintLimit = (typeof HINT_LIMITS)[number];
+export const HINTS_FOR = ['all', 'behind'] as const;
+export type HintsFor = (typeof HINTS_FOR)[number];
+
 /** How many games can be played back to back. 1 is not a series. */
 export const SERIES_LENGTHS = [1, 3, 5, 7, 10];
 
@@ -67,6 +77,8 @@ export const DEFAULT_SETTINGS: Readonly<GameSettings> = {
   tapToConfirm: false,
   turnSeconds: 30,
   timeUp: 'ai',
+  hintLimit: 0,
+  hintsFor: 'all',
   gameCount: 1,
   surprise: 'none',
   scoring: 'points',
@@ -85,6 +97,8 @@ export function pickOptions({
   difficulty,
   turnSeconds,
   timeUp,
+  hintLimit,
+  hintsFor,
   gameCount,
   surprise,
   scoring,
@@ -92,6 +106,7 @@ export function pickOptions({
   const party = { hidePowerUps, zones, hasSpecialCells };
   const board = { boardSize, boardShape };
   const timer = { turnSeconds, timeUp };
+  const hints = { hintLimit, hintsFor };
   const series = { gameCount, surprise, scoring };
-  return { mode, ...party, ...board, aiCount, difficulty, ...timer, ...series };
+  return { mode, ...party, ...board, aiCount, difficulty, ...timer, ...hints, ...series };
 }

@@ -1,11 +1,11 @@
-import { canUndo, getMover } from '../game/engine';
+import { canUndo, countHints, getMover } from '../game/engine';
 import type { Difficulty } from '../game/difficulty';
 import type { Emote } from '../game/emotes';
 import { chooseAction } from '../game/partyAI';
 import type { TimeUpRule } from '../game/timeUp';
 import type { Action, GameState } from '../game/types';
 import { Gate } from './gate';
-import type { GameOptions } from './settings';
+import type { GameOptions, HintLimit } from './settings';
 
 export interface Pause {
   /** Who paused the game, or null when everyone shares this device. */
@@ -28,6 +28,10 @@ export interface GameSession {
   readonly timeUp: TimeUpRule;
   /** Whether others only see how many power-ups someone has saved. */
   readonly hidesPowerUps: boolean;
+  /** How many hints each player can ask for. */
+  readonly hintLimit: HintLimit;
+  /** Who can ask for them, or null if everyone can. */
+  readonly hintSeats: readonly number[] | null;
   /** Null while the game is running. */
   readonly pause: Pause | null;
   /** How many more times this device may pause the game. */
@@ -59,6 +63,18 @@ export interface GameSession {
 
 export const AI_THINK_MS = 500;
 
+/** How many more hints someone can ask for in this game. */
+export function countHintsLeft(
+  state: GameState,
+  playerId: number,
+  { hintLimit, hintSeats }: Pick<GameSession, 'hintLimit' | 'hintSeats'>,
+): number {
+  if (hintSeats && !hintSeats.includes(playerId)) return 0;
+  return hintLimit === 'unlimited'
+    ? Infinity
+    : Math.max(0, hintLimit - countHints(state, playerId));
+}
+
 /** Waits long enough for people to follow, then decides what the AI player does next. */
 export async function thinkAndChoose(state: GameState, difficulty: Difficulty): Promise<Action> {
   await new Promise((resolve) => setTimeout(resolve, AI_THINK_MS));
@@ -69,10 +85,14 @@ export async function thinkAndChoose(state: GameState, difficulty: Difficulty): 
 
 /** Everyone shares this device, playing against each other and the AI. */
 export function createLocalSession(
-  options: Pick<GameOptions, 'turnSeconds' | 'timeUp' | 'hidePowerUps' | 'difficulty'>,
+  options: Pick<
+    GameOptions,
+    'turnSeconds' | 'timeUp' | 'hintLimit' | 'hidePowerUps' | 'difficulty'
+  >,
   onGameEnded: (state: GameState) => void = () => {},
+  hintSeats: readonly number[] | null = null,
 ): GameSession {
-  const { turnSeconds, timeUp, hidePowerUps, difficulty } = options;
+  const { turnSeconds, timeUp, hintLimit, hidePowerUps, difficulty } = options;
   const gate = new Gate();
   let pause: Pause | null = null;
   return {
@@ -82,6 +102,8 @@ export function createLocalSession(
     runsAI: true,
     timeUp,
     hidesPowerUps: hidePowerUps,
+    hintLimit,
+    hintSeats,
     get pause() {
       return pause;
     },

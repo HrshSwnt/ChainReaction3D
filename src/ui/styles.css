@@ -251,8 +251,8 @@ html, body {
   fill: var(--accent);
 }
 
-/* Laid out like a toggle, with two choices in place of the switch. */
-.timer-setting {
+/* Laid out like a toggle, with choices in place of the switch. */
+.select-row {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -264,12 +264,12 @@ html, body {
   white-space: nowrap;
 }
 
-.timer-setting span {
+.select-row span {
   margin-right: auto;
 }
 
 .label-choice select,
-.timer-setting select {
+.select-row select {
   min-width: 0;
   padding: 5px 6px;
   background: var(--bg-tertiary);
@@ -282,8 +282,21 @@ html, body {
   cursor: pointer;
 }
 
+/* Short choices stay readable, so only the last one gives way on narrow screens. */
+.select-row select:not(:last-child) {
+  flex-shrink: 0;
+}
+
+.select-row.hint-setting {
+  gap: 8px;
+}
+
+.select-row.hint-setting select:not(:last-child) {
+  flex-shrink: 1;
+}
+
 .label-choice select:disabled,
-.timer-setting select:disabled {
+.select-row select:disabled {
   opacity: 0.4;
   cursor: not-allowed;
 }
@@ -339,7 +352,7 @@ button:focus-visible,
 .label-choice select:focus-visible,
 .game-count:focus-visible,
 .surprise:focus-visible,
-.timer-setting select:focus-visible {
+.select-row select:focus-visible {
   outline: 2px solid var(--text-primary);
   outline-offset: 2px;
 }
@@ -595,7 +608,7 @@ button:focus-visible,
 }
 
 /* The start button follows directly. */
-.game-options .timer-setting {
+.game-options .select-row {
   margin-bottom: 8px;
 }
 
@@ -862,6 +875,14 @@ button:focus-visible,
   background: rgba(0, 0, 0, 0.6);
 }
 
+/* The panel has the settings, and power-ups have to wait. */
+.paused .settings-open-btn,
+.paused .reset-view-btn,
+.paused .hint-btn,
+.paused .power-tray {
+  display: none;
+}
+
 .pause-panel {
   background: var(--bg-primary);
 }
@@ -882,8 +903,27 @@ button:focus-visible,
   color: var(--text-secondary);
 }
 
-.pause-content button {
-  margin-top: 24px;
+.pause-options {
+  display: grid;
+  gap: 2px;
+  margin-top: 16px;
+  text-align: left;
+}
+
+.pause-actions {
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.pause-actions .primary-btn {
+  flex: 1;
+}
+
+/* On its own for anyone who cannot resume. */
+.pause-actions .primary-btn[hidden] + .quit-btn {
+  padding: 12px 24px;
 }
 
 .connection-notice p {
@@ -1200,6 +1240,26 @@ button:focus-visible,
 
 .aim-row .hud-btn {
   padding: 6px 12px;
+}
+
+.power-btn.hinted {
+  border-color: var(--hint);
+  animation: hint-pulse 1.4s ease-in-out infinite;
+}
+
+.hint-btn.active {
+  border-color: var(--hint);
+  opacity: 1;
+}
+
+.hint-btn:not(.active) .hints-left:empty {
+  display: none;
+}
+
+@keyframes hint-pulse {
+  50% {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--hint) 55%, transparent);
+  }
 }
 
 .drop-btn {
@@ -1612,6 +1672,19 @@ button:focus-visible,
     flex-direction: row;
   }
 
+  /* There is no room left beside the other buttons. */
+  .hint-btn {
+    position: fixed;
+    bottom: 12px;
+    left: 12px;
+  }
+
+  .in-party .hint-btn {
+    right: 12px;
+    bottom: 58px;
+    left: auto;
+  }
+
   /* Below the board is the theme button. */
   #game-canvas {
     padding: 156px 12px 56px;
@@ -1713,7 +1786,8 @@ button:focus-visible,
     justify-content: start;
   }
 
-  .gameover-panel {
+  .gameover-panel,
+  .pause-panel {
     padding: 116px 0 12px;
   }
 
@@ -1734,7 +1808,8 @@ button:focus-visible,
     grid-template-columns: repeat(3, minmax(0, auto));
   }
 
-  .gameover-panel {
+  .gameover-panel,
+  .pause-panel {
     padding-top: 136px;
   }
 
@@ -1747,6 +1822,16 @@ button:focus-visible,
 
 /* The narrowest phones, where the longest lesson texts need another line. */
 @media (max-width: 350px) {
+  /* Leaves more for the name beside them. */
+  .hud-top,
+  .hud-controls {
+    gap: 6px;
+  }
+
+  .hud-controls .hud-btn {
+    padding: 10px;
+  }
+
   .tutorial-panel p {
     font-size: 0.9rem;
   }
@@ -2070,7 +2155,7 @@ button:focus-visible,
     padding: 4px 0;
   }
 
-  .timer-setting {
+  .select-row {
     padding: 0;
     font-size: 0.75rem;
   }
@@ -2080,7 +2165,7 @@ button:focus-visible,
   }
 
   .label-choice select,
-  .timer-setting select {
+  .select-row select {
     padding: 3px 4px;
     font-size: 0.8rem;
   }
@@ -2115,6 +2200,39 @@ button:focus-visible,
 
   .form-actions {
     margin-top: 3px;
+  }
+}
+
+/* The room code takes a single line when height is short. */
+@media (max-width: 759px) and (max-height: 600px), (max-height: 500px), (min-width: 760px) and (max-height: 670px) {
+  .room-code-row,
+  .room-code-row > div {
+    gap: 10px;
+    margin-bottom: 4px;
+  }
+
+  .room-code-row > div {
+    display: flex;
+    align-items: baseline;
+    margin: 0;
+  }
+
+  .room-code-row .setting-label {
+    margin: 0;
+    white-space: nowrap;
+  }
+
+  .room-code {
+    font-size: 1.25rem;
+    letter-spacing: 3px;
+  }
+
+  .room-code-row .copy-btn {
+    min-height: 0;
+    max-width: none;
+    padding: 5px 10px;
+    font-size: 0.8rem;
+    white-space: nowrap;
   }
 }
 
@@ -2197,36 +2315,6 @@ button:focus-visible,
     grid-area: 1 / 2;
   }
 
-  .room-code-row,
-  .room-code-row > div {
-    gap: 10px;
-    margin-bottom: 4px;
-  }
-
-  .room-code-row > div {
-    display: flex;
-    align-items: baseline;
-    margin: 0;
-  }
-
-  .room-code-row .setting-label {
-    margin: 0;
-    white-space: nowrap;
-  }
-
-  .room-code {
-    font-size: 1.25rem;
-    letter-spacing: 3px;
-  }
-
-  .room-code-row .copy-btn {
-    min-height: 0;
-    max-width: none;
-    padding: 5px 10px;
-    font-size: 0.8rem;
-    white-space: nowrap;
-  }
-
   .guest-options {
     margin-bottom: 4px;
     font-size: 0.85rem;
@@ -2263,6 +2351,17 @@ button:focus-visible,
   }
 }
 
+@media (min-width: 501px) and (max-height: 320px) {
+  .mode-setting .button-group {
+    margin: 3px 0 5px;
+  }
+
+  .setting-group,
+  .party-options {
+    margin-bottom: 5px;
+  }
+}
+
 @media (min-width: 501px) and (max-width: 640px) and (max-height: 500px) {
   .menu-content {
     width: calc(100% - 12px);
@@ -2285,13 +2384,13 @@ button:focus-visible,
     font-size: 0.7rem;
   }
 
-  .timer-setting,
-  .timer-setting select {
+  .select-row,
+  .select-row select {
     gap: 4px;
     font-size: 0.72rem;
   }
 
-  .timer-setting select {
+  .select-row select {
     padding-left: 2px;
     padding-right: 0;
   }
@@ -2417,6 +2516,16 @@ button:focus-visible,
     bottom: 8px;
   }
 
+  /* Five buttons have to fit above the ones in the corner. */
+  .hud-controls:has(.hint-btn:not([hidden])) {
+    gap: 4px;
+  }
+
+  .hud-controls:has(.hint-btn:not([hidden])) .hud-btn {
+    min-height: 34px;
+    padding: 4px 6px;
+  }
+
   .reset-view-btn {
     right: 8px;
     bottom: 52px;
@@ -2444,6 +2553,38 @@ button:focus-visible,
 
   .with-power-ups .tutorial-panel .next-btn {
     padding: 7px;
+  }
+}
+
+/* The lowest of them, where six players and two power-ups only just fit above each other. */
+@media (max-height: 355px) and (min-aspect-ratio: 7/5) {
+  .in-party .hud-top {
+    margin-bottom: 6px;
+  }
+
+  .in-party .hud-players {
+    gap: 3px;
+  }
+
+  .in-party .player-item {
+    padding-top: 1px;
+    padding-bottom: 2px;
+  }
+
+  .in-party .hud-panel .tray-body:not(:has(.aim-row, .tray-hint)) {
+    flex-direction: row;
+  }
+
+  .in-party .hud-panel :is(.power-btn, .power-slot) {
+    flex: 1;
+    min-width: 0;
+    padding: 2px 4px;
+    gap: 3px;
+    font-size: 0.68rem;
+  }
+
+  .in-party .hud-panel .power-icon {
+    font-size: 0.8rem;
   }
 }
 
@@ -2547,9 +2688,53 @@ button:focus-visible,
     margin-top: 6px;
   }
 
-  .pause-content button {
+  .pause-options {
+    margin-top: 8px;
+  }
+
+  .pause-options .toggle {
+    padding: 2px 0;
+    font-size: 0.8rem;
+  }
+
+  .pause-actions {
     margin-top: 10px;
-    padding: 8px 24px;
+  }
+
+  /* The score is on the left, and everything else on the right. */
+  .pause-content:has(.standings:not([hidden])) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto auto auto 1fr;
+    column-gap: 24px;
+    max-width: 520px;
+  }
+
+  .pause-content > [role='status'],
+  .pause-time {
+    grid-column: 1 / -1;
+  }
+
+  .pause-content .standings {
+    grid-area: 3 / 1 / span 2;
+    align-self: start;
+  }
+
+  .pause-options {
+    grid-area: 3 / 2;
+  }
+
+  .pause-actions {
+    grid-area: 4 / 2;
+    align-self: end;
+  }
+
+  .pause-actions .primary-btn {
+    padding: 8px 12px;
+  }
+
+  .pause-actions .quit-btn {
+    max-width: none;
   }
 
   .gameover-content h2 {
@@ -2594,27 +2779,33 @@ button:focus-visible,
   }
 }
 
-/* The result takes the place of the list of players, so emotes are in the table instead. */
+/* The score takes the place of the list of players, so emotes are in the table instead. */
 @media (max-height: 500px) and (min-aspect-ratio: 7/5) and (max-width: 799px) {
-  .over-result .hud-players {
+  .over-result .hud-players,
+  .paused:has(.pause-content .standings:not([hidden])) :is(.hud-players, .current-player) {
     display: none;
   }
 
-  .gameover-content .standings tbody th > div {
+  /* Keeps the buttons on their side without the current player. */
+  .pause-panel:has(.standings:not([hidden])) {
+    padding-left: 8px;
+  }
+
+  .standings tbody th > div {
     position: relative;
   }
 
-  .gameover-content .emote-spot {
+  .standings .emote-spot {
     display: block;
     left: calc(100% - 8px);
   }
 
-  .gameover-content .emote-bubble {
+  .standings .emote-bubble {
     padding: 1px 8px;
     font-size: 0.8rem;
   }
 
-  .gameover-content .emote-bubble.emoji {
+  .standings .emote-bubble.emoji {
     font-size: 1.3rem;
   }
 }
@@ -2645,6 +2836,91 @@ button:focus-visible,
   }
 
   .gameover-panel .match-result {
+    margin-bottom: 8px;
+  }
+
+  .pause-content {
+    padding: 12px 20px;
+  }
+
+  .pause-content .standings {
+    margin-top: 8px;
+  }
+
+  .pause-options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 16px;
+    margin-top: 10px;
+  }
+
+  .pause-options .toggle,
+  .pause-options .select-row {
+    gap: 6px;
+    padding: 2px 0;
+    font-size: 0.72rem;
+    letter-spacing: 0;
+  }
+
+  .pause-actions {
+    margin-top: 12px;
+  }
+}
+
+/* The narrowest phones, where the texts in a row barely fit beside each other. */
+@media (max-width: 350px) {
+  .menu-content {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .party-options {
+    gap: 4px;
+  }
+
+  .party-options > * {
+    padding-left: 3px;
+    padding-right: 3px;
+    font-size: 0.68rem;
+  }
+
+  .party-options button {
+    flex-shrink: 0;
+  }
+}
+
+/* The narrowest columns, on either way up. */
+@media (max-width: 350px), (min-width: 501px) and (max-width: 640px) and (max-height: 500px) {
+  .game-count,
+  .surprise {
+    flex-shrink: 0;
+    padding: 0 0 0 4px;
+    font-size: 0.75rem;
+  }
+
+  .start-row .surprise:not([hidden]) + .start-btn {
+    min-width: 0;
+  }
+
+  .room-code-row,
+  .room-code-row > div {
+    gap: 6px;
+  }
+
+  .room-code-row .setting-label {
+    font-size: 0.7rem;
+  }
+
+  .room-code {
+    letter-spacing: 1px;
+  }
+
+  .room-code-row .copy-btn {
+    padding: 5px 7px;
+  }
+}
+
+@media (min-width: 760px) and (min-height: 501px) and (max-height: 670px) {
+  .room-code-row {
     margin-bottom: 8px;
   }
 }

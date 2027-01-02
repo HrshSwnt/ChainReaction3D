@@ -1,6 +1,6 @@
 import type { HudStatus } from '../app/controller';
 import type { Emote } from '../game/emotes';
-import { getCurrentPlayer, getMover } from '../game/engine';
+import { getCurrentPlayer, getMover, hasHint } from '../game/engine';
 import type { GameState, Player, PowerUp, ZoneKind } from '../game/types';
 import { getRoundsClosed } from '../game/zones';
 import type { Match } from '../match/contest';
@@ -10,6 +10,7 @@ import { createElement, query } from './dom';
 import { PlayerList, playerSuffix, setPlayerLabel } from './playerList';
 import { PowerTray } from './powerTray';
 import type { PowerTrayHandlers } from './powerTray';
+import { QuitButton } from './quitButton';
 
 /** What is in square brackets is left out on small screens. */
 const ZONE_NOTES: Record<ZoneKind, { soon: string; now: string }> = {
@@ -21,18 +22,12 @@ const ZONE_NOTES: Record<ZoneKind, { soon: string; now: string }> = {
 /** When the countdown changes colour. */
 const HURRY_MS = 10_000;
 
-/** An open door, with a hole for its handle. */
-const DOOR_ICON = `
-  <svg class="door-icon" viewBox="0 0 16 16" aria-hidden="true">
-    <path fill-rule="evenodd" d="M3 2l7-2v16l-7-2zM7.2 7v2h1.3V7z" />
-    <path d="M11 2h3v12h2v1.5h-5V14h1.5V3.5H11zM0 14h2v1.5H0z" />
-  </svg>`;
-
 interface HudHandlers extends PowerTrayHandlers {
   onOpenEmotes(): void;
   onOpenSettings(): void;
   onPause(): void;
   onUndo(): void;
+  onHint(): void;
   /** Ends a game on this device, or leaves an online room. */
   onQuit(): void;
 }
@@ -51,17 +46,15 @@ export class Hud {
   });
   private readonly pauseButton: HTMLButtonElement;
   private readonly undoButton: HTMLButtonElement;
-  private readonly quitButton: HTMLButtonElement;
+  private readonly hintButton: HTMLButtonElement;
+  private readonly quitButton: QuitButton;
   private readonly emoteButton: HTMLButtonElement;
   private readonly players = new PlayerList();
   private readonly powerTray: PowerTray;
-  private online = false;
   /** Which game of a series this is, if it is one. */
   private gameNumber = '';
-  /** Runs out if leaving is not confirmed. */
-  private confirmTimer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(private readonly handlers: HudHandlers) {
+  constructor(handlers: HudHandlers) {
     this.element = createElement(`
       <div class="hud-panel">
         <div class="hud-top">
@@ -87,7 +80,9 @@ export class Hud {
             <button type="button" class="hud-btn undo-btn" title="Undo your last move" aria-label="Undo">
               ↶ <span class="btn-label">Undo</span>
             </button>
-            <button type="button" class="hud-btn quit-btn"></button>
+            <button type="button" class="hud-btn hint-btn">
+              💡 <span class="btn-label">Hint</span> <b class="hints-left"></b>
+            </button>
           </div>
         </div>
         <button type="button" class="hud-btn settings-open-btn" title="Settings" aria-label="Settings">⚙️</button>
@@ -108,8 +103,10 @@ export class Hud {
     query(this.element, '.settings-open-btn').addEventListener('click', handlers.onOpenSettings);
     this.pauseButton.addEventListener('click', handlers.onPause);
     this.undoButton.addEventListener('click', handlers.onUndo);
-    this.quitButton = query<HTMLButtonElement>(this.element, '.quit-btn');
-    this.quitButton.addEventListener('click', () => this.handleQuit());
+    this.hintButton = query<HTMLButtonElement>(this.element, '.hint-btn');
+    this.hintButton.addEventListener('click', handlers.onHint);
+    this.quitButton = new QuitButton(handlers.onQuit);
+    query(this.element, '.hud-controls').append(this.quitButton.element);
   }
 
   update(state: GameState, status: HudStatus) {
@@ -128,11 +125,22 @@ export class Hud {
     this.emoteButton.disabled = !status.canEmote;
     this.undoButton.hidden = online;
     this.undoButton.disabled = !canUndo;
-    if (this.online !== online || !this.quitButton.textContent) this.resetQuit(online);
+    this.quitButton.setOnline(online);
+    this.showHints(status);
     this.showNote(state);
 
     this.players.update(state, status);
     this.powerTray.update(state, status);
+  }
+
+  private showHints({ hasHints, canHint, hintsLeft, hint }: HudStatus) {
+    const isLimited = hintsLeft !== Infinity;
+    this.hintButton.hidden = !hasHints;
+    this.hintButton.disabled = !canHint;
+    this.hintButton.classList.toggle('active', hint !== null);
+    query(this.hintButton, '.hints-left').textContent = isLimited ? String(hintsLeft) : '';
+    const left = isLimited ? ` (${hintsLeft} left)` : '';
+    this.hintButton.title = this.hintButton.ariaLabel = `Show me a good move${left}`;
   }
 
   setMatch({ series, inGame }: Match) {
@@ -155,6 +163,10 @@ export class Hud {
     const last = state.actions.at(-1);
     if (state.moverId === current.id && state.party?.grounded.includes(current.id)) {
       this.setNote('⛓️ [Only their ]own cells');
+      return;
+    }
+    if (state.phase === 'playing' && hasHint(state)) {
+      this.setNote('💡 [With a ]hint');
       return;
     }
     const missed = state.party?.missed.at(-1);
@@ -180,28 +192,6 @@ export class Hud {
     const html = toNoteHtml(text);
     // Setting the same note again could have it read out again.
     if (this.note.innerHTML !== html) this.note.innerHTML = html;
-  }
-
-  /** Leaving affects other people online, so there it takes a second tap. */
-  private handleQuit() {
-    if (!this.online || this.confirmTimer !== undefined) {
-      this.resetQuit(this.online);
-      this.handlers.onQuit();
-      return;
-    }
-    this.quitButton.innerHTML = 'Really<span class="btn-label"> leave</span>?';
-    this.quitButton.ariaLabel = 'Really leave?';
-    this.confirmTimer = setTimeout(() => this.resetQuit(this.online), 3000);
-  }
-
-  private resetQuit(online: boolean) {
-    clearTimeout(this.confirmTimer);
-    this.confirmTimer = undefined;
-    this.online = online;
-    const label = online ? 'Leave' : 'Exit';
-    this.quitButton.innerHTML = `${DOOR_ICON} <span class="btn-label">${label}</span>`;
-    this.quitButton.title = online ? 'Leave the room' : 'Exit to the menu';
-    this.quitButton.ariaLabel = this.quitButton.title;
   }
 }
 

@@ -12,6 +12,7 @@ import { Countdown } from './countdown';
 import { createElement, query } from './dom';
 import { GameForm } from './gameForm';
 import type { GameFormHandlers } from './gameForm';
+import { describeHints } from './hintSetting';
 import { describeMode } from './modeSetting';
 import { PlayerDialog } from './playerDialog';
 import { describeSeries } from './seriesSetting';
@@ -240,7 +241,7 @@ export class OnlinePanel {
   private showOptions() {
     if (!this.room) return;
     const { lobby, nextGameAt } = this.room;
-    const options = `${describeMode(lobby)}, ${describeBoard(lobby)}, ${describeAIs(lobby)}, ${describeTimer(lobby)}${describeSeries(lobby)}`;
+    const options = `${describeMode(lobby)}, ${describeBoard(lobby)}, ${describeAIs(lobby)}, ${describeTimer(lobby)}${describeHints(lobby)}${describeSeries(lobby)}`;
     let status = 'Waiting for the host to start…';
     if (nextGameAt !== null) {
       const seconds = Math.ceil(Math.max(0, nextGameAt - Date.now()) / 1000);

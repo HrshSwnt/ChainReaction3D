@@ -1,13 +1,13 @@
 import { createElement, query } from './dom';
 
-interface Question {
+export interface Question {
   title: string;
   text: string;
   /** What the button that goes ahead says. */
   action: string;
 }
 
-/** Asks before something that cannot be taken back. */
+/** Asks before something that matters to everyone, or cannot be taken back. */
 export class ConfirmDialog {
   readonly element = createElement(`
     <dialog class="player-dialog" aria-labelledby="confirm-title">

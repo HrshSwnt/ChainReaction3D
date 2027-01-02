@@ -26,7 +26,8 @@ export interface LessonView {
 }
 
 /** What decides how power-ups are shown. */
-export type TrayStatus = Pick<HudStatus, 'you' | 'canUsePowerUps' | 'aiming'>;
+export type TrayStatus = Pick<HudStatus, 'you' | 'canUsePowerUps' | 'aiming'> &
+  Partial<Pick<HudStatus, 'hint'>>;
 
 export interface TutorialUI {
   showLesson(lesson: LessonView): void;
@@ -51,7 +52,7 @@ export class Tutorial {
   private running: AbortController | null = null;
 
   constructor(
-    private readonly view: Omit<BoardView, 'continueReaction'>,
+    private readonly view: Omit<BoardView, 'continueReaction' | 'setHint'>,
     private readonly ui: TutorialUI,
     private readonly audio: Omit<GameAudio, 'setEnabled' | 'playEmote'>,
   ) {}

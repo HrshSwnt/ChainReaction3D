@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getAwards } from '../game/awards';
 import { EMOTE_COOLDOWN_MS } from '../game/emotes';
 import type { Emote } from '../game/emotes';
-import { getLegalMoves, isPartyAction } from '../game/engine';
+import { countHints, getLegalMoves, isPartyAction } from '../game/engine';
 import { formatBoard } from '../game/notation';
 import { getTargets, isUseful } from '../game/powerUps';
 import { BOARD_SHAPES } from '../game/shapes';
@@ -33,7 +33,7 @@ const TURN_MS = 30_000;
 const UNTIMED: GameOptions = {
   ...{ mode: 'classic', hidePowerUps: false, zones: 'none', hasSpecialCells: false },
   ...{ boardSize: 5, boardShape: 'square' },
-  ...{ aiCount: 0, difficulty: 'medium', turnSeconds: 0, timeUp: 'ai' },
+  ...{ aiCount: 0, difficulty: 'medium', turnSeconds: 0, timeUp: 'ai', hintLimit: 0, hintsFor: 'all' },
   ...{ gameCount: 1, surprise: 'none', scoring: 'points' },
 };
 const TIMED: GameOptions = { ...UNTIMED, turnSeconds: 30 };
@@ -73,6 +73,7 @@ class Device {
         animatePowerUp: () => new Promise((resolve) => setTimeout(resolve, this.animationMs)),
         updateParty: async () => {},
         setTargets: noop,
+        setHint: noop,
       },
       {
         showGame: () => {
@@ -636,6 +637,174 @@ describe('what happens when time runs out online', () => {
       expect(device.state!.actions).toEqual(host.state!.actions);
       expect(device.winner).toBe(host.winner);
     }
+  });
+});
+
+describe('hints online', () => {
+  const HINTS: GameOptions = { ...UNTIMED, hintLimit: 2 };
+
+  it('are counted the same everywhere, but shown only to whoever asked', async () => {
+    const { host, guests, devices } = await openRoom(['Ada', 'Joe'], HINTS);
+    const [ada, joe] = guests;
+    host.online.start();
+    await wait(100);
+    ada.controller.askForHint(); // Not their turn.
+    host.controller.askForHint();
+    await wait(200);
+    expect(host.status).toMatchObject({ hintsLeft: 1, canHint: false });
+    expect(host.status!.hint).not.toBeNull();
+    for (const guest of guests) {
+      expect(guest.status).toMatchObject({ hintsLeft: 2, hint: null });
+      expect(countHints(guest.state!, 0)).toBe(1);
+    }
+
+    host.tap(host.status!.hint as Position);
+    await wait(200);
+    ada.controller.askForHint();
+    await wait(200);
+    expect(ada.status!.hint).not.toBeNull();
+    expect([host, joe].map(({ status }) => status!.hint)).toEqual([null, null]);
+    ada.tap(ada.status!.hint as Position);
+    await wait(200);
+    for (const device of devices) {
+      expect(device.state!.currentPlayerId).toBe(2);
+      expect(device.state!.actions).toEqual(host.state!.actions);
+    }
+  });
+
+  it('are still there, and still spent, for a guest who reconnects', async () => {
+    const { host, guests } = await openRoom(['Ada'], HINTS);
+    host.online.start();
+    host.tap({ x: 0, y: 0 });
+    await wait(200);
+    guests[0].controller.askForHint();
+    await wait(200);
+    transport.cut(transport.links[0]);
+    await wait(LONG_ENOUGH_TO_NOTICE + 5000);
+    expect(guests[0].status).toMatchObject({ hintsLeft: 1, canHint: false, waiting: false });
+    expect(guests[0].status!.hint).not.toBeNull();
+  });
+
+  it('cannot be had more often than the host allows', async () => {
+    const { host, guests } = await openRoom(['Ada'], UNTIMED);
+    host.online.start();
+    host.tap({ x: 0, y: 0 });
+    await wait(200);
+    expect(guests[0].status!.hasHints).toBe(false);
+    const forged = { type: 'action', gameId: 1, index: 1, action: 'hint' };
+    expect(await forge(transport.links[0], [forged])).toBe(1);
+    expect(countHints(host.state!, 1)).toBe(0);
+  });
+
+  it('do not stop the clock of a guest who then does nothing', async () => {
+    const { host, guests } = await openRoom(['Ada'], { ...TIMED, hintLimit: 2 });
+    host.online.start();
+    host.tap({ x: 0, y: 0 });
+    await wait(TURN_MS / 2);
+    guests[0].controller.askForHint();
+    await wait(TURN_MS / 2 + 500);
+    expect(moveCount(host)).toBe(2);
+    expect(guests[0].board).toEqual(host.board);
+  });
+
+  it('can be changed by the host between the games of a series, and everyone hears of it', async () => {
+    const options: GameOptions = { ...HINTS, gameCount: 3 };
+    const { host, guests, devices } = await openRoom(['Ada'], options);
+    host.online.setOptions({ ...options, hintLimit: 5 });
+    await wait(100);
+    expect(guests[0].notices).toEqual([]); // They can see it in the room.
+    host.online.start();
+    await playOn(devices, seededRandom(1));
+    await wait(500);
+    host.online.hold();
+    host.online.setOptions({ ...pickOptions(host.room!.lobby), hintLimit: 3 });
+    await wait(100);
+    expect(guests[0].notices).toEqual(['Hana changed hints to 3 per game.']);
+    expect(host.notices).toEqual([]);
+    host.online.start();
+    await wait(200);
+    for (const { status } of devices) expect(status!.hintsLeft).toBe(3);
+  });
+});
+
+describe('hints online for whoever is behind', () => {
+  const CATCH_UP: GameOptions = { ...UNTIMED, hintLimit: 2, hintsFor: 'behind', gameCount: 3 };
+
+  /** Plays one game of a series, then starts the next. Returns the devices by who won it. */
+  async function playFirst(names: string[]) {
+    const room = await openRoom(names, CATCH_UP);
+    const { host, devices } = room;
+    host.online.start();
+    await wait(200);
+    for (const { status } of devices) expect(status!.hasHints).toBe(false);
+    await playOn(devices, seededRandom(1));
+    await wait(500);
+    const { scores } = host.room!.lobby;
+    const best = Math.max(...scores.map(({ series }) => series.points));
+    const isBehind = (device: Device) =>
+      scores.find(({ name }) => name === device.name)!.series.points < best;
+    host.online.start();
+    await wait(200);
+    return { ...room, isBehind };
+  }
+
+  it('gives them to the same people on every device, from the second game on', async () => {
+    const { devices, isBehind } = await playFirst(['Ada', 'Joe']);
+    for (const device of devices) {
+      expect(device.status).toMatchObject({
+        hasHints: isBehind(device),
+        hintsLeft: isBehind(device) ? 2 : 0,
+      });
+    }
+    expect(devices.filter(isBehind)).toHaveLength(2);
+  });
+
+  it('refuses them to whoever is ahead, and still does after the host has changed', async () => {
+    const { host, guests, isBehind } = await playFirst(['Ada', 'Joe']);
+    host.online.leave();
+    await wait(6000);
+    for (const guest of guests) expect(guest.status!.hasHints).toBe(isBehind(guest));
+    for (const guest of guests) {
+      for (let step = 0; step < 200 && !guest.canMove; step++) {
+        guests.forEach((other) => other.canMove && other.tap(getLegalMoves(other.state!)[0]));
+        await wait(50);
+      }
+      const { id } = guest.state!.players.find(({ name }) => name === guest.name)!;
+      guest.controller.askForHint();
+      await wait(200);
+      for (const { state } of guests) expect(countHints(state!, id)).toBe(isBehind(guest) ? 1 : 0);
+      guest.tap(getLegalMoves(guest.state!)[0]);
+      await wait(200);
+    }
+  });
+
+  it('cannot be forged by a guest who is not behind', async () => {
+    const { host, guests } = await openRoom(['Ada'], { ...CATCH_UP, gameCount: 1 });
+    host.online.start();
+    host.tap({ x: 0, y: 0 });
+    await wait(200);
+    const forged = { type: 'action', gameId: 1, index: 1, action: 'hint' };
+    expect(await forge(transport.links[0], [forged])).toBe(1);
+    expect(countHints(host.state!, 1)).toBe(0);
+    expect(guests[0].status!.hintsLeft).toBe(0);
+  });
+
+  it('tells everyone when this changes in a series, but not while hints are off', async () => {
+    const { host, guests, devices } = await openRoom(['Ada'], { ...CATCH_UP, hintsFor: 'all' });
+    host.online.start();
+    await playOn(devices, seededRandom(1));
+    await wait(500);
+    host.online.hold();
+    const change = async (changes: Partial<GameOptions>) => {
+      host.online.setOptions({ ...pickOptions(host.room!.lobby), ...changes });
+      await wait(100);
+      return guests[0].notices.at(-1);
+    };
+    const text = 'Hana changed hints to 2 per game, only for players who are behind.';
+    expect(await change({ hintsFor: 'behind' })).toBe(text);
+    expect(await change({ hintLimit: 0 })).toBe('Hana turned hints off.');
+    await change({ hintsFor: 'all' });
+    expect(guests[0].notices).toHaveLength(2);
   });
 });
 

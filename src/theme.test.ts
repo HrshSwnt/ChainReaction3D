@@ -1,7 +1,7 @@
 import { Color } from 'three';
 import { describe, expect, it } from 'vitest';
 import { MAX_PLAYERS } from './game/engine';
-import { THEMES, THEME_IDS } from './theme';
+import { THEMES, THEME_IDS, getHintColor } from './theme';
 
 /** Contrast as defined by WCAG, from 1 to 21. */
 function contrast(a: string, b: string): number {
@@ -52,6 +52,11 @@ describe.each(THEME_IDS.map((id) => THEMES[id]))('the $name theme', (theme) => {
         expect(difference(color, other), `${color} and ${other}`).toBeGreaterThan(0.1);
       }
     });
+  });
+
+  it('has hints that stand out from the board', () => {
+    expect(contrast(getHintColor(theme), background)).toBeGreaterThan(3);
+    expect(contrast(getHintColor(theme), surface)).toBeGreaterThan(3);
   });
 
   it('is as light or dark as it says', () => {

@@ -59,7 +59,7 @@ src/
 ├── render/
 │   ├── renderer.ts       # Scene, lights, bloom, render loop
 │   ├── boardCamera.ts    # Fits, turns and zooms the board, finds the cell under a point
-│   ├── boardGrid.ts      # The cubes or plain grid, and the marker for a hovered or selected one
+│   ├── boardGrid.ts      # The cubes or plain grid, and markers for hovered, selected and hinted ones
 │   ├── ballLayer.ts      # Ball meshes, and animations of moves and power-ups
 │   ├── partyLayer.ts     # Crates and shields
 │   ├── zoneLayer.ts      # The zone, in the style of its kind
@@ -83,8 +83,11 @@ src/
 │   ├── aiSetting.ts      # Number of AI players and their difficulty
 │   ├── choiceGroup.ts    # Row of buttons with one selected
 │   ├── toggle.ts         # On/off switch
+│   ├── preferenceToggles.ts # 2D grid, sound and tap to confirm
+│   ├── quitButton.ts     # Leaves a game, after asking if it is online
 │   ├── helpDialog.ts     # What each option does
 │   ├── timerSetting.ts   # Turn length and time-out choices
+│   ├── hintSetting.ts    # Number of hints, and who gets them
 │   ├── hud.ts
 │   ├── playerList.ts     # Players in the HUD, with power bars and speech bubbles
 │   ├── powerTray.ts      # Buttons for your own power-ups, and for aiming them
@@ -95,7 +98,7 @@ src/
 │   ├── toast.ts          # Short messages that go away by themselves
 │   ├── emotePicker.ts    # Choosing something to say
 │   ├── emoteSpot.ts      # Bubbles with what players say, in the player list and the score table
-│   ├── pausePanel.ts     # Covers the board during a pause
+│   ├── pausePanel.ts     # Covers the board during a pause, with the settings and a way out
 │   ├── countdown.ts      # Keeps a time left on screen up to date
 │   ├── gameOverPanel.ts
 │   ├── tutorialPanel.ts  # Lesson text beside or below the board
@@ -125,6 +128,15 @@ The controller starts a `TurnClock` whenever a person has to move, and plays the
 `chooseTimeUpAction` if it runs out. The session decides how long they get. AI players are not
 timed.
 
+`GameController.askForHint` adds a `'hint'` action, then works out what very hard would do. Only the
+device of whoever asked does that. The action leaves the board alone, but being in the record means
+that every device counts the same hints, also after reconnecting or a change of host. `undo` carries a
+hint along to the earlier turn, or hints would be endless against AI players. Online, the host
+refuses hints beyond `hintLimit`.
+
+If hints are only for those who are behind, `findHintSeats` decides who that is from the score when a
+game starts. Online, the host sends this with the game (`hintSeats`), so that everyone agrees.
+
 The session also decides whether the game is paused. Meanwhile the controller stops the clock and
 ignores taps, and the session holds back AI moves. A move already being animated still finishes.
 
@@ -138,7 +150,8 @@ use. Both use a `Contest` for the score and the series, and describe it to the U
 `GameOptions` are the choices that mean the same everywhere. They belong in `GameForm`, which puts
 them in both menus. `LocalPlay` holds the chosen `GameSettings`. A new room starts with its options,
 and the host's changes are copied back, except for the number of AI players. What someone prefers for
-themselves, whatever they play, belongs in `SettingsDialog` instead.
+themselves, whatever they play, belongs in `PreferenceToggles` instead, which puts it in the settings
+and on the pause screen.
 
 On one device, `LocalPlay` keeps a copy of the `Contest` from before each game, and returns to it if
 the game is given up.
@@ -412,6 +425,8 @@ They do not cover layout, appearance or real WebRTC connections, so check these 
 - [ ] A room of six with scores, and the standings between games, on a small phone both ways up
 - [ ] Every theme, on the board and in the menus
 - [ ] Switching the 2D grid on and off during a game
+- [ ] The pause screen, with a score for six players, on a small phone both ways up
+- [ ] Hints on the board and for power-ups, in the 2D grid, on a bent board and on a light theme
 - [ ] Crates, shields and every power-up, on a flat board, the 2D grid and a bent board
 - [ ] The chain reaction carries on behind the result
 - [ ] Neither that nor the game behind the menus is shown if the device asks for reduced motion

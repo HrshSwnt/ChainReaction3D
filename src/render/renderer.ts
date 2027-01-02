@@ -19,7 +19,7 @@ import { DEFAULT_THEME, THEMES } from '../theme';
 import type { Theme } from '../theme';
 import { BallLayer } from './ballLayer';
 import { BoardCamera } from './boardCamera';
-import { BoardGrid, CellMarker } from './boardGrid';
+import { BoardGrid, CellMarker, HintMarker } from './boardGrid';
 import { BoardLayout } from './boardLayout';
 import { PartyLayer } from './partyLayer';
 import { SpecialLayer } from './specialLayer';
@@ -56,6 +56,8 @@ export class Renderer implements BoardView {
   private readonly selectedMarker = new CellMarker(1);
   private readonly targetMarkers = new THREE.Group();
   private targets: CellMarker[] = [];
+  private readonly hintMarkers = new THREE.Group();
+  private hints: HintMarker[] = [];
   private theme: Theme = THEMES[DEFAULT_THEME];
   private board = createBoard(1);
   private prefersFlat = false;
@@ -94,6 +96,7 @@ export class Renderer implements BoardView {
       this.specials.group,
       this.zone.group,
       this.targetMarkers,
+      this.hintMarkers,
       this.hoverMarker.group,
       this.selectedMarker.group,
     );
@@ -116,6 +119,7 @@ export class Renderer implements BoardView {
       this.party.update(step);
       this.specials.update(step);
       this.zone.update(step);
+      if (!prefersReducedMotion()) for (const marker of this.hints) marker.update(step);
       this.view.update(step);
       this.composer.render();
     });
@@ -183,13 +187,27 @@ export class Renderer implements BoardView {
   }
 
   setTargets(positions: readonly Position[]) {
-    this.targetMarkers.clear();
-    for (const marker of this.targets) marker.dispose();
-    this.targets = positions.map((position) => {
-      const marker = new CellMarker(0.6);
+    this.targets = this.mark(this.targetMarkers, this.targets, positions, () => new CellMarker(0.6));
+  }
+
+  setHint(positions: readonly Position[]) {
+    this.hints = this.mark(this.hintMarkers, this.hints, positions, () => new HintMarker());
+  }
+
+  /** Replaces all the markers in a group. */
+  private mark<T extends CellMarker>(
+    group: THREE.Group,
+    old: readonly T[],
+    positions: readonly Position[],
+    create: () => T,
+  ): T[] {
+    group.clear();
+    for (const marker of old) marker.dispose();
+    return positions.map((position) => {
+      const marker = create();
       marker.setTheme(this.theme);
       marker.place(this.layout, position);
-      this.targetMarkers.add(marker.group);
+      group.add(marker.group);
       return marker;
     });
   }
@@ -205,7 +223,7 @@ export class Renderer implements BoardView {
     this.party.setTheme(theme);
     this.specials.setTheme(theme);
     this.zone.setTheme(theme);
-    for (const marker of this.targets) marker.setTheme(theme);
+    for (const marker of [...this.targets, ...this.hints]) marker.setTheme(theme);
     // On a light board, the board itself would glow and wash everything out. The balls
     // have halos there instead.
     this.bloom.enabled = !theme.isLight;
@@ -219,6 +237,9 @@ export class Renderer implements BoardView {
     this.prefersFlat = isFlat;
     this.setHoverCell(null);
     this.layOut();
+    for (const marker of [this.selectedMarker, ...this.targets, ...this.hints]) {
+      marker.relocate(this.layout);
+    }
   }
 
   /** Saves power while the board is only a blurred background, where detail would not show. */

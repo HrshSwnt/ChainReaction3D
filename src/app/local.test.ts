@@ -15,7 +15,12 @@ const NAMES = ['Ana', 'Ben', 'Cem', 'Dua', 'Eve', 'Fay'];
 function setup(changes: Partial<GameSettings> = {}) {
   const random = seededRandom(7);
   const noop = () => {};
-  const shown = { screen: 'menu', state: null as GameState | null, view: null as LocalView | null };
+  const shown = {
+    screen: 'menu',
+    state: null as GameState | null,
+    view: null as LocalView | null,
+    hintsLeft: 0,
+  };
   const controller = new GameController(
     {
       showBoard: noop,
@@ -26,11 +31,15 @@ function setup(changes: Partial<GameSettings> = {}) {
       setHoverCell: noop,
       setSelectedCell: noop,
       setTargets: noop,
+      setHint: noop,
     },
     {
       showGame: () => (shown.screen = 'game'),
       showGameOver: () => (shown.screen = 'result'),
-      updateHud: (state) => (shown.state = state),
+      updateHud: (state, status) => {
+        shown.state = state;
+        shown.hintsLeft = status.hintsLeft;
+      },
       showEmote: noop,
       showPowerUp: noop,
     },
@@ -65,19 +74,24 @@ function setup(changes: Partial<GameSettings> = {}) {
     get state() {
       return shown.state!;
     },
+    /** For whoever is up. */
+    get hintsLeft() {
+      return shown.hintsLeft;
+    },
     get view() {
       return shown.view!;
     },
     get totals() {
       return shown.view!.match.scores.map(({ name, room }) => [name, room.points]);
     },
+    async tapOnce() {
+      const moves = getLegalMoves(shown.state!);
+      controller.tapCell(moves[Math.floor(random() * moves.length)]);
+      await vi.advanceTimersByTimeAsync(0);
+    },
     /** Plays the game on screen to its end, with random moves for the people. */
     async finish() {
-      while (shown.screen === 'game') {
-        const moves = getLegalMoves(shown.state!);
-        controller.tapCell(moves[Math.floor(random() * moves.length)]);
-        await vi.advanceTimersByTimeAsync(0);
-      }
+      while (shown.screen === 'game') await this.tapOnce();
     },
   };
 }
@@ -99,6 +113,20 @@ describe('score', () => {
       expect(device.view.match.scores.every(({ game: last }) => last !== null)).toBe(true);
     }
     expect(firsts).toEqual([0, 1, 2]);
+  });
+
+  it.each([1, 3])('gives hints to whoever is behind, in rounds of %i', async (gameCount) => {
+    const device = setup({ hintLimit: 2, hintsFor: 'behind', gameCount });
+    device.play.start();
+    expect(device.hintsLeft).toBe(0);
+    await device.finish();
+    const { scores } = device.view.match;
+    const loser = scores.find(({ room }) => room.points === 0)!.seat;
+    device.play.start();
+    for (let turn = 0; turn < 2; turn++) {
+      expect(device.hintsLeft).toBe(device.state.currentPlayerId === loser ? 2 : 0);
+      await device.tapOnce();
+    }
   });
 
   it('shows the score of a finished game together with its result', async () => {

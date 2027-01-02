@@ -20,6 +20,9 @@ const game = {
   difficulty: 'hard' as const,
   turnSeconds: 30,
   timeUp: 'next' as const,
+  hintLimit: 3 as const,
+  hintsFor: 'behind' as const,
+  hintSeats: [0, 2],
   gameCount: 3,
   surprise: 'none',
   scoring: 'wins' as const,
@@ -91,6 +94,14 @@ describe('messages from a host', () => {
     { actions: 'none' },
     { turnSeconds: 31 },
     { timeUp: 'explode' },
+    { hintLimit: 4 },
+    { hintLimit: 'all' },
+    { hintLimit: undefined },
+    { hintsFor: 'leaders' },
+    { hintsFor: undefined },
+    { hintSeats: [6] },
+    { hintSeats: 1 },
+    { hintSeats: undefined },
     { away: [40] },
     { turnMsLeft: 31_000 },
     { turnMsLeft: -1 },
@@ -146,7 +157,7 @@ describe('messages from a host', () => {
     const lobby = {
       ...{ mode: 'party', hidePowerUps: true, zones: 'clear', hasSpecialCells: true },
       ...{ boardSize: 5, boardShape: 'ring', aiCount: 1, difficulty: 'easy', turnSeconds: 0, timeUp: 'ai' },
-      ...{ gameCount: 5, surprise: 'all', scoring: 'points' },
+      ...{ hintLimit: 'unlimited', hintsFor: 'all', gameCount: 5, surprise: 'all', scoring: 'points' },
       ...{ inGame: false, coHost: null },
       ...{ players: ['Hana'], you: 0, aiNames: ['Joe'] },
       scores: [{ ...score, seat: 0 }, { ...score, isAI: true, game: tally, seat: null }],
@@ -211,6 +222,7 @@ describe('actions', () => {
     at,
     'skip',
     'handOver',
+    'hint',
     ...POWER_UPS.map((pick) => ({ pick })),
     { use: 'double', at },
     { use: 'fuse', at },
@@ -229,7 +241,7 @@ describe('actions', () => {
 
   it.each([
     ...['', 'pick', 'pick:', 'pick:win', 'pick:toString', 'pick:3', 'scatter:1', 'fuse', 'fuse:x'],
-    ...['fuse:1.5', 'fuse:-1', 'fuse:1000', 'fuse:1:2', 'fuse:1\n', 'FUSE:1', 'win:1'],
+    ...['fuse:1.5', 'fuse:-1', 'fuse:1000', 'fuse:1:2', 'fuse:1\n', 'FUSE:1', 'win:1', 'hint:1'],
     ...[{ use: 'scatter' }, ['scatter'], -1, null],
   ])('ignores %j', (action) => {
     const message = { type: 'action', gameId: 1, sync: 1, index: 0, action };

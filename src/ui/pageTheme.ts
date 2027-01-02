@@ -1,3 +1,4 @@
+import { getHintColor } from '../theme';
 import type { Theme } from '../theme';
 
 /** Gives the page a theme's colours, which the style sheet refers to. */
@@ -14,6 +15,7 @@ export function applyPageTheme(theme: Theme) {
     '--accent-2': theme.secondAccent,
     '--on-accent': theme.onAccent,
     '--danger': theme.danger,
+    '--hint': getHintColor(theme),
   };
   theme.players.forEach((color, id) => (colors[`--player-${id}`] = color));
   for (const [name, color] of Object.entries(colors)) style.setProperty(name, color);

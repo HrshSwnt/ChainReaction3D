@@ -67,6 +67,7 @@ const ui = new DomUI(app, settings.playerNames, {
   onPause: () => controller.setPaused(true),
   onResume: () => controller.setPaused(false),
   onUndo: () => controller.undo(),
+  onHint: () => controller.askForHint(),
   onPickPowerUp: (powerUp) => controller.pickPowerUp(powerUp),
   onAimPowerUp: (powerUp) => controller.aimPowerUp(powerUp),
   onCancelPowerUp: () => controller.cancelPowerUp(),

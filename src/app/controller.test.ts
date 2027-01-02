@@ -9,7 +9,7 @@ import type { BoardView, GameAudio, GameUI, HudStatus } from './controller';
 import { createLocalGame } from './local';
 import { AI_THINK_MS, createLocalSession } from './session';
 import { DEFAULT_SETTINGS } from './settings';
-import type { GameSettings } from './settings';
+import type { GameSettings, HintLimit } from './settings';
 
 const ANIMATION_MS = 100;
 const TURN_MS = 30_000;
@@ -28,6 +28,7 @@ function setup(random = () => 0.999) {
     }),
     updateParty: vi.fn<BoardView['updateParty']>(),
     setTargets: vi.fn<BoardView['setTargets']>(),
+    setHint: vi.fn<BoardView['setHint']>(),
     continueReaction: vi.fn<BoardView['continueReaction']>(),
     setHoverCell: vi.fn<BoardView['setHoverCell']>(),
     setSelectedCell: vi.fn<BoardView['setSelectedCell']>(),
@@ -432,9 +433,108 @@ describe('emotes', () => {
   });
 });
 
+describe('hints', () => {
+  it('are off unless chosen', () => {
+    const { controller, hud, start } = setup();
+    start({ playerCount: 2 });
+    expect(hud()[1]).toMatchObject({ hasHints: false, canHint: false });
+    controller.askForHint();
+    expect(hud()[0].actions).toEqual([]);
+  });
+
+  it('mark what the best AI player would do until the ball is placed', async () => {
+    const { controller, view, start, hud } = setup();
+    start({ playerCount: 2, hintLimit: 2 });
+    for (const [x, y] of [[0, 0], [1, 0]]) {
+      controller.tapCell({ x, y });
+      await settle();
+    }
+    expect(hud()[1]).toMatchObject({ hasHints: true, canHint: true, hintsLeft: 2, hint: null });
+    controller.askForHint();
+    await settle();
+    // Wins at once.
+    expect(hud()[1]).toMatchObject({ canHint: false, hintsLeft: 1, hint: { x: 0, y: 0 } });
+    expect(view.setHint).toHaveBeenLastCalledWith([{ x: 0, y: 0 }]);
+
+    controller.setPaused(true);
+    expect(hud()[1].hint).toBeNull();
+    expect(view.setHint).toHaveBeenLastCalledWith([]);
+    controller.setPaused(false);
+    expect(view.setHint).toHaveBeenLastCalledWith([{ x: 0, y: 0 }]);
+
+    controller.tapCell({ x: 3, y: 3 });
+    await settle();
+    expect(view.setHint).toHaveBeenLastCalledWith([]);
+    // The other player has their own.
+    expect(hud()[1]).toMatchObject({ canHint: true, hintsLeft: 2, hint: null });
+  });
+
+  it('run out, and come back with the next game', async () => {
+    const { controller, start, hud } = setup();
+    start({ playerCount: 2, aiCount: 1, hintLimit: 2 });
+    for (const left of [1, 0, 0]) {
+      controller.askForHint();
+      await settle();
+      expect(hud()[1].hintsLeft).toBe(left);
+      controller.tapCell({ x: 0, y: 2 + hud()[0].moves.length / 2 });
+      // Not while the AI player is thinking.
+      await settle();
+      expect(hud()[1]).toMatchObject({ canHint: false, hintsLeft: left });
+      await oneAITurn();
+    }
+    expect(hud()[0].actions.filter(({ action }) => action === 'hint')).toHaveLength(2);
+    start({ playerCount: 2, aiCount: 1, hintLimit: 2 });
+    expect(hud()[1]).toMatchObject({ canHint: true, hintsLeft: 2 });
+  });
+
+  it('can be only for some of the people', async () => {
+    const { controller, hud } = setup();
+    const settings = { ...DEFAULT_SETTINGS, turnSeconds: 0, hintLimit: 2 as const };
+    const play = (hintSeats: number[], aiCount = 0) =>
+      controller.play(createGame(2, aiCount, 5), createLocalSession(settings, () => {}, hintSeats));
+    play([1]);
+    expect(hud()[1]).toMatchObject({ hasHints: true, canHint: false, hintsLeft: 0 });
+    controller.askForHint();
+    expect(hud()[0].actions).toEqual([]);
+    controller.tapCell({ x: 0, y: 0 });
+    await settle();
+    expect(hud()[1]).toMatchObject({ canHint: true, hintsLeft: 2 });
+
+    play([]);
+    expect(hud()[1]).toMatchObject({ hasHints: false, canHint: false });
+    play([1], 1); // Only the AI player, who needs none.
+    expect(hud()[1].hasHints).toBe(false);
+  });
+
+  it('can be unlimited, and take no time off the clock', async () => {
+    const { controller, start, hud } = setup();
+    start({ playerCount: 2, turnSeconds: 30, hintLimit: 'unlimited' });
+    const { turnEndsAt } = hud()[1];
+    await vi.advanceTimersByTimeAsync(5000);
+    controller.askForHint();
+    await settle();
+    expect(hud()[1]).toMatchObject({ hintsLeft: Infinity, turnEndsAt });
+  });
+
+  it('stay spent after an undo, which shows them for the earlier turn', async () => {
+    const { controller, view, start, hud } = setup();
+    start({ playerCount: 2, aiCount: 1, hintLimit: 3 });
+    controller.tapCell({ x: 0, y: 0 });
+    await settle();
+    await oneAITurn();
+    controller.askForHint();
+    await settle();
+    controller.undo();
+    const { hint } = hud()[1];
+    expect(hint).not.toBeNull();
+    expect(hud()[1]).toMatchObject({ canHint: false, hintsLeft: 2, canUndo: false });
+    expect(view.setHint).toHaveBeenLastCalledWith([hint]);
+  });
+});
+
 describe('Party mode', () => {
   /** Player 0 is up, with some power-ups saved. */
-  function playParty(saved: PowerUp[], changes: Partial<PartyState> = {}, turnSeconds = 0) {
+  function playParty(saved: PowerUp[], changes: Partial<PartyState> = {}, turnSeconds = 0, hintLimit: HintLimit = 0) {
     const game = setup();
     const state = createGame(2, 0, 3, [], 'square', { seed: 1 });
     game.controller.play(
@@ -444,10 +544,49 @@ describe('Party mode', () => {
         moves: [0, 1].map((playerId) => ({ x: 0, y: 0, playerId })),
         party: { ...state.party!, saved: [saved, []], ...changes },
       },
-      createLocalSession({ ...DEFAULT_SETTINGS, turnSeconds }),
+      createLocalSession({ ...DEFAULT_SETTINGS, turnSeconds, hintLimit }),
     );
     return game;
   }
+
+  it('hints at a power-up, and at where to aim it once that is chosen', async () => {
+    const { controller, view, hud } = setup();
+    const state = createGame(2, 0, 3, [], 'square', { seed: 1 });
+    controller.play(
+      {
+        ...state,
+        // Taking the cell in the middle wins, which no ball can do yet.
+        board: parseBoard('.. a1 ..', '.. b1 ..', '.. .. ..'),
+        moves: [0, 1].map((playerId) => ({ x: 0, y: 0, playerId })),
+        party: { ...state.party!, saved: [['shield', 'steal'], []] },
+      },
+      createLocalSession({ ...DEFAULT_SETTINGS, turnSeconds: 0, hintLimit: 2 }),
+    );
+    controller.askForHint();
+    await settle();
+    expect(hud()[1].hint).toEqual({ use: 'steal', at: { x: 1, y: 1 } });
+    expect(view.setHint).toHaveBeenLastCalledWith([]);
+    controller.aimPowerUp('shield');
+    expect(view.setHint).toHaveBeenLastCalledWith([]);
+    controller.aimPowerUp('steal');
+    expect(view.setHint).toHaveBeenLastCalledWith([{ x: 1, y: 1 }]);
+    controller.tapCell({ x: 1, y: 1 });
+    await settle();
+    expect(hud()[0].winnerId).toBe(0);
+  });
+
+  it('hints at everything there is to do in a turn for one hint', async () => {
+    const { controller, hud, view } = playParty([], { offers: [['fuse', 'steal'], null] }, 0, 2);
+    controller.askForHint();
+    await settle();
+    const { hint } = hud()[1];
+    expect(hint).toEqual({ pick: expect.any(String) });
+    controller.pickPowerUp((hint as { pick: PowerUp }).pick);
+    await settle();
+    const next = hud()[1];
+    expect(next).toMatchObject({ canHint: false, hintsLeft: 1, hint: { x: expect.any(Number) } });
+    expect(view.setHint).toHaveBeenLastCalledWith([next.hint]);
+  });
 
   it('is off unless chosen', () => {
     const { start, hud, view } = setup();

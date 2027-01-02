@@ -1,4 +1,4 @@
-import { BOARD_SIZES, GAME_MODES, SERIES_LENGTHS, TURN_LENGTHS } from '../app/settings';
+import { BOARD_SIZES, GAME_MODES, HINTS_FOR, HINT_LIMITS, SERIES_LENGTHS, TURN_LENGTHS } from '../app/settings';
 import type { GameOptions } from '../app/settings';
 import { DIFFICULTIES } from '../game/difficulty';
 import { EMOTE_IDS } from '../game/emotes';
@@ -27,7 +27,7 @@ import { SURPRISES } from '../match/surprise';
 import type { Setup } from '../match/surprise';
 
 /** Increase when a change would stop older pages from playing with newer ones. */
-export const PROTOCOL_VERSION = 16;
+export const PROTOCOL_VERSION = 17;
 
 /** An online game resumes by itself after this long, so nobody can hold it up forever. */
 export const MAX_PAUSE_MS = 120_000;
@@ -102,6 +102,8 @@ export interface GameSnapshot extends GameOptions, PauseStatus {
   seed: number | null;
   /** The seat of whoever has the first turn. */
   first: number;
+  /** The seats that get hints, or null if all do. The score decides this when the game starts. */
+  hintSeats: number[] | null;
   you: number;
   names: string[];
   actions: WireAction[];
@@ -149,12 +151,12 @@ export function toWire(action: Action, boardSize: number): WireAction {
 export function fromWire(action: WireAction, boardSize: number): Action {
   const toPosition = (cell: number) => ({ x: cell % boardSize, y: Math.floor(cell / boardSize) });
   if (typeof action === 'number') return toPosition(action);
-  if (action === 'skip' || action === 'handOver') return action;
+  if (action === 'skip' || action === 'handOver' || action === 'hint') return action;
   return partyActionFromWire(action, toPosition);
 }
 
 function partyActionFromWire(
-  action: Exclude<WireAction, number | 'skip' | 'handOver'>,
+  action: Exclude<WireAction, number | Extract<Action, string>>,
   toPosition: (cell: number) => Position,
 ): PartyAction {
   const [name, target] = action.split(':');
@@ -293,20 +295,23 @@ function parseAction(data: Record<string, unknown>) {
 
 function parseOptions(data: Record<string, unknown>): GameOptions | null {
   const { mode, hidePowerUps, zones, hasSpecialCells, boardSize, boardShape } = data;
-  const { aiCount, difficulty, turnSeconds, timeUp, gameCount, surprise, scoring } = data;
+  const { aiCount, difficulty, turnSeconds, timeUp, hintLimit, hintsFor } = data;
+  const { gameCount, surprise, scoring } = data;
   if (!isOneOf(GAME_MODES, mode)) return null;
   if (typeof hidePowerUps !== 'boolean' || typeof hasSpecialCells !== 'boolean') return null;
   if (!isOneOf(ZONE_CHOICES, zones)) return null;
   if (!isOneOf(BOARD_SIZES, boardSize) || !isOneOf(BOARD_SHAPES, boardShape)) return null;
   if (!isCount(aiCount) || !isOneOf(DIFFICULTIES, difficulty)) return null;
   if (!isOneOf(TURN_LENGTHS, turnSeconds) || !isOneOf(TIME_UP_RULES, timeUp)) return null;
+  if (!isOneOf(HINT_LIMITS, hintLimit) || !isOneOf(HINTS_FOR, hintsFor)) return null;
   if (!isOneOf(SERIES_LENGTHS, gameCount) || !isOneOf(SCORINGS, scoring)) return null;
   if (!isOneOf(SURPRISES, surprise)) return null;
   const party = { hidePowerUps, zones, hasSpecialCells };
   const board = { boardSize, boardShape };
   const timer = { turnSeconds, timeUp };
+  const hints = { hintLimit, hintsFor };
   const series = { gameCount, surprise, scoring };
-  return { mode, ...party, ...board, aiCount, difficulty, ...timer, ...series };
+  return { mode, ...party, ...board, aiCount, difficulty, ...timer, ...hints, ...series };
 }
 
 function parseLobby(data: unknown): Lobby | null {
@@ -437,13 +442,14 @@ function parsePauseStatus(data: Record<string, unknown>): PauseStatus | null {
 
 function parseSnapshot(data: unknown): GameSnapshot | null {
   if (!isRecord(data)) return null;
-  const { gameId, sync, seed, first, you, names, actions, away, turnMsLeft } = data;
+  const { gameId, sync, seed, first, hintSeats, you, names, actions, away, turnMsLeft } = data;
   const options = parseOptions(data);
   const pause = parsePauseStatus(data);
   if (!options || !pause || !isCount(gameId) || !isCount(sync) || !isCount(you)) return null;
   if (options.mode === 'party' ? !(isCount(seed) && seed < SEEDS) : seed !== null) return null;
   if (!isNameList(names) || names.length < MIN_PLAYERS) return null;
   if (!isCount(first) || first >= names.length) return null;
+  if (hintSeats !== null && !isSeatList(hintSeats)) return null;
   if (pause.pausedBy !== null && pause.pausedBy >= names.length) return null;
   if (you >= names.length - options.aiCount || !isSeatList(away)) return null;
   if (!Array.isArray(actions) || !actions.every(isWireAction)) return null;
@@ -455,6 +461,7 @@ function parseSnapshot(data: unknown): GameSnapshot | null {
     sync,
     seed: seed as number | null,
     first,
+    hintSeats,
     you,
     names,
     actions,
@@ -485,7 +492,7 @@ function isOneOf<T>(known: readonly T[], value: unknown): value is T {
 
 function isWireAction(value: unknown): value is WireAction {
   if (typeof value !== 'string') return isCount(value);
-  if (value === 'skip' || value === 'handOver' || value === 'scatter') return true;
+  if (isOneOf(['skip', 'handOver', 'hint', 'scatter'], value)) return true;
   const [, name, target] = /^([a-z]+):([a-z]+|\d{1,3})$/.exec(value) ?? [];
   if (name === 'pick') return isOneOf(POWER_UPS, target);
   return isOneOf(POWER_UPS, name) && name !== 'scatter' && /^\d/.test(target);

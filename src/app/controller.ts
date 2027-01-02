@@ -1,3 +1,4 @@
+import { getCell } from '../game/board';
 import { greet, reactTo, replyTo } from '../game/aiEmotes';
 import type { AIEmote } from '../game/aiEmotes';
 import { EMOTE_COOLDOWN_MS } from '../game/emotes';
@@ -6,6 +7,7 @@ import {
   canUsePowerUp,
   getLegalMoves,
   getMover,
+  hasHint,
   isLegalMove,
   isTurnGoingOn,
   playAction,
@@ -13,6 +15,7 @@ import {
 } from '../game/engine';
 import { displayName } from '../game/names';
 import { countGained } from '../game/party';
+import { chooseAction } from '../game/partyAI';
 import { aimAt, getTargets } from '../game/powerUps';
 import { chooseTimeUpAction } from '../game/timeUp';
 import type {
@@ -26,7 +29,7 @@ import type {
   PowerUpEffect,
   Wave,
 } from '../game/types';
-import { createLocalSession } from './session';
+import { countHintsLeft, createLocalSession } from './session';
 import type { GameSession, Pause } from './session';
 import type { GameSettings } from './settings';
 import { TurnClock } from './turnClock';
@@ -57,6 +60,8 @@ export interface BoardView {
   setSelectedCell(position: Position | null): void;
   /** Marks the only cells that can be tapped. None are marked if the list is empty. */
   setTargets(positions: readonly Position[]): void;
+  /** Points out the cells that a hint is about, if any. */
+  setHint(positions: readonly Position[]): void;
 }
 
 export interface HudStatus {
@@ -81,6 +86,13 @@ export interface HudStatus {
   aiming: PowerUp | null;
   /** Whether others only see how many power-ups someone has saved. */
   hidesPowerUps: boolean;
+  /** Whether people here can ask for hints at all, and whether they can right now. */
+  hasHints: boolean;
+  canHint: boolean;
+  /** How many more hints whoever is playing here can ask for. */
+  hintsLeft: number;
+  /** What a hint says to do right now, if there is one. */
+  hint: Action | null;
 }
 
 /** The menus and heads-up display. */
@@ -120,6 +132,7 @@ export class GameController {
   private waiting = false;
   private pendingCell: Position | null = null;
   private aiming: PowerUp | null = null;
+  private hint: Action | null = null;
   /** Using a power-up does not take time off the turn. */
   private isShowingPowerUp = false;
   private readonly clock = new TurnClock(() => this.handleTimeUp());
@@ -170,10 +183,12 @@ export class GameController {
     this.busy = false;
     this.waiting = false;
     this.aiming = null;
+    this.hint = null;
     this.isShowingPowerUp = false;
     this.select(null);
     this.view.setHoverCell(null);
     this.view.setTargets([]);
+    this.view.setHint([]);
   }
 
   get isGameOver(): boolean {
@@ -188,7 +203,13 @@ export class GameController {
     this.view.showBoard(this.state.board, this.state.party);
     this.ui.showGame();
     this.startClock(this.state);
+    this.hint = this.findHint(this.state);
     this.refreshHud();
+  }
+
+  /** Shows a good move to whoever is moving here, for the rest of their turn. */
+  askForHint() {
+    if (this.state && this.countHintsLeft(this.state) > 0) this.tryAction('hint');
   }
 
   setPaused(paused: boolean) {
@@ -275,6 +296,9 @@ export class GameController {
     if (!this.state) return;
     const { online, you, away, pausesLeft } = this.session;
     const isPlaying = this.state.phase === 'playing';
+    const canAct = this.canAct(this.state);
+    const hintsLeft = this.countHintsLeft(this.state);
+    const hint = canAct ? this.hint : null;
     const pause = isPlaying ? this.session.pause : null;
     this.ui.updateHud(this.state, {
       waiting: this.waiting,
@@ -288,11 +312,34 @@ export class GameController {
       pausesLeft,
       hasEmotes: this.getSpeaker(this.state) !== null,
       canEmote: Date.now() >= this.emoteReadyAt,
-      canUsePowerUps: this.state.party !== null && this.canAct(this.state),
+      canUsePowerUps: this.state.party !== null && canAct,
       aiming: this.aiming,
       hidesPowerUps: this.session.hidesPowerUps,
+      hasHints: this.hasHints(this.state),
+      canHint: canAct && hintsLeft > 0 && !hasHint(this.state),
+      hintsLeft,
+      hint,
     });
+    this.view.setHint(hint ? findHintedCells(this.state, hint, this.aiming) : []);
     if (this.state.party) this.view.setTargets(this.findTargets(this.state));
+  }
+
+  private hasHints({ players }: GameState): boolean {
+    const { you, hintLimit, hintSeats } = this.session;
+    const people = players.filter(({ id, isAI }) => (you === null ? !isAI : id === you));
+    return hintLimit !== 0 && people.some(({ id }) => !hintSeats || hintSeats.includes(id));
+  }
+
+  /** On a shared device, this is about whoever is up or was last. */
+  private countHintsLeft(state: GameState): number {
+    const playerId = this.getSpeaker(state);
+    return playerId === null ? 0 : countHintsLeft(state, playerId, this.session);
+  }
+
+  /** What the best AI player would do now, if whoever is moving here has asked for a hint. */
+  private findHint(state: GameState): Action | null {
+    const isWanted = state.phase === 'playing' && this.session.isLocalTurn(state) && hasHint(state);
+    return isWanted ? chooseAction(state, this.random, 'veryHard') : null;
   }
 
   /** The cells to mark, when there is something unusual about where to tap. */
@@ -388,6 +435,7 @@ export class GameController {
 
     this.busy = true;
     this.aiming = null;
+    this.hint = null;
     this.select(null);
     this.view.setHoverCell(null);
 
@@ -423,7 +471,7 @@ export class GameController {
         await this.showPowerUp(result.effect, result.state);
         if (signal.aborted) return;
       }
-      if (result.state.party) {
+      if (result.state.party && result.state.party !== state.party) {
         if (countGained(state, result) > 0) this.audio.playCollect();
         await this.view.updateParty(result.state);
         if (signal.aborted) return;
@@ -435,6 +483,7 @@ export class GameController {
     }
 
     this.busy = false;
+    this.hint = this.findHint(state);
     this.refreshHud();
     if (state.winnerId !== null) {
       this.audio.playWin();
@@ -471,4 +520,15 @@ export class GameController {
     this.pendingCell = position;
     this.view.setSelectedCell(position);
   }
+}
+
+/** Where to tap to do what a hint says, if that is on the board and not among the power-ups. */
+function findHintedCells(state: GameState, hint: Action, aiming: PowerUp | null): Position[] {
+  if (typeof hint !== 'object' || 'pick' in hint) return [];
+  if ('x' in hint) return aiming ? [] : [hint];
+  if (hint.use !== aiming) return [];
+  if ('at' in hint) return [hint.at];
+  return getTargets(state, hint.use).filter(
+    (position) => 'playerId' in hint && getCell(state.board, position)!.owner === hint.playerId,
+  );
 }

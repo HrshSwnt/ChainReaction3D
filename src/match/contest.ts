@@ -57,6 +57,28 @@ export function isSeriesOn({ series }: { series: Series | null }): boolean {
   return series !== null && series.played < series.length;
 }
 
+/**
+ * The seats that get hints in the next game, or null if everyone does. The same while that game
+ * goes on. In a series, its own score decides who is behind, so nobody is at the start of one.
+ */
+export function findHintSeats({
+  hintsFor,
+  scoring,
+  gameCount,
+  scores,
+  series,
+}: Pick<Match, 'hintsFor' | 'scoring' | 'gameCount' | 'scores' | 'series'>): number[] | null {
+  if (hintsFor === 'all') return null;
+  const isOn = isSeriesOn({ series });
+  if (!isOn && gameCount > 1) return [];
+  const players = scores.flatMap((score) => {
+    const count = score[isOn ? 'series' : 'room'][scoring];
+    return score.seat === null ? [] : [{ seat: score.seat, count }];
+  });
+  const best = Math.max(...players.map(({ count }) => count));
+  return players.filter(({ count }) => count < best).map(({ seat }) => seat);
+}
+
 /** The score over any number of games, and the series they may be part of. */
 export class Contest {
   private readonly scores: ScoreKeeper;

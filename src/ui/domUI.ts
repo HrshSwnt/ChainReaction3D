@@ -11,6 +11,7 @@ import type { RoomErrorReason } from '../net/connection';
 import { THEMES } from '../theme';
 import type { ThemeId } from '../theme';
 import { ConfirmDialog } from './confirmDialog';
+import type { Question } from './confirmDialog';
 import { createElement } from './dom';
 import { EmotePicker } from './emotePicker';
 import { GameOverPanel } from './gameOverPanel';
@@ -44,11 +45,12 @@ interface UIHandlers extends PowerTrayHandlers, GameOverHandlers {
   onPause(): void;
   onResume(): void;
   onUndo(): void;
+  onHint(): void;
   /** The player chose to end the game early. */
   onQuit(): void;
   onLearn(course: Course): void;
   tutorial: TutorialPanelHandlers;
-  online: Omit<OnlinePanelHandlers, keyof GameOverHandlers | 'onHelp' | 'onSettings'>;
+  online: Omit<OnlinePanelHandlers, keyof GameOverHandlers | 'onAsk' | 'onHelp' | 'onSettings'>;
 }
 
 /** Owns the HTML panels and decides which of them are visible. */
@@ -84,13 +86,15 @@ export class DomUI implements GameUI, LocalUI, OnlineUI, TutorialUI {
     private readonly handlers: UIHandlers,
   ) {
     this.help = new HelpDialog(handlers.onLearn);
-    this.settings = new SettingsDialog({ ...handlers, onPreferences: handlers.onSettings });
+    const settingHandlers = { ...handlers, onPreferences: handlers.onSettings };
+    this.settings = new SettingsDialog(settingHandlers);
     const openSettings = () => this.settings.open();
     const playHandlers = {
       ...handlers,
       // Neither can be taken back, so these ask first.
       onEndSeries: () => this.confirmEndSeries(),
       onClearScore: () => this.confirmClearScore(),
+      onAsk: (question: Question, onConfirm: () => void) => this.confirm.ask(question, onConfirm),
     };
     this.online = new OnlinePanel({
       ...playHandlers,
@@ -111,7 +115,7 @@ export class DomUI implements GameUI, LocalUI, OnlineUI, TutorialUI {
       onOpenSettings: openSettings,
       onOpenEmotes: () => this.emotes.open(),
     });
-    this.pause = new PausePanel(handlers.onResume);
+    this.pause = new PausePanel(settingHandlers);
     this.gameOver = new GameOverPanel(playHandlers);
     this.tutorial = new TutorialPanel(handlers.tutorial);
     this.resetView.addEventListener('click', handlers.onResetView);
@@ -163,7 +167,9 @@ export class DomUI implements GameUI, LocalUI, OnlineUI, TutorialUI {
   updateSetup(view: LocalView) {
     this.local = view;
     this.setup.update(view);
-    this.settings.setPreferences(view.settings);
+    for (const { preferences } of [this.settings, this.pause]) {
+      preferences.setPreferences(view.settings);
+    }
   }
 
   updateLocalGame({ match, nextGameAt }: LocalView) {
@@ -199,12 +205,13 @@ export class DomUI implements GameUI, LocalUI, OnlineUI, TutorialUI {
     this.pause.update(state, status);
     // Leaves room for the power-ups below the board.
     this.container.classList.toggle('in-party', state.party !== null);
+    this.container.classList.toggle('paused', status.pause !== null);
   }
 
   showEmote(playerId: number, emote: Emote) {
     this.hud.showEmote(playerId, emote);
-    // The result can cover the list of players on small screens.
-    this.gameOver.showEmote(this.players[playerId], emote);
+    // The score can take the place of the list of players on small screens.
+    for (const panel of [this.gameOver, this.pause]) panel.showEmote(this.players[playerId], emote);
   }
 
   showPowerUp(playerId: number, powerUp: PowerUp) {
@@ -218,10 +225,12 @@ export class DomUI implements GameUI, LocalUI, OnlineUI, TutorialUI {
   setTheme(id: ThemeId) {
     applyPageTheme(THEMES[id]);
     this.settings.setTheme(id);
+    this.pause.setTheme(id);
   }
 
   setFlat(isFlat: boolean) {
-    this.settings.setFlat(isFlat);
+    this.settings.preferences.setFlat(isFlat);
+    this.pause.preferences.setFlat(isFlat);
   }
 
   /** Offers to put the view of the board back while it is changed. */
@@ -277,7 +286,7 @@ export class DomUI implements GameUI, LocalUI, OnlineUI, TutorialUI {
     if (!hud) {
       this.pause.hide();
       this.emotes.close();
-      this.container.classList.remove('in-party');
+      this.container.classList.remove('in-party', 'paused');
     }
     this.gameOver.element.hidden = !gameOver;
     this.tutorial.element.hidden = !tutorial;

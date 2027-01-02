@@ -81,6 +81,10 @@ const OPTIONS: readonly Explanation[] = [
     ],
   },
   {
+    name: 'Hints',
+    text: 'Tap 💡 on your turn to see what a very hard AI player would do, including with power-ups. The hint stays until you have placed your ball, and everyone sees that you used one. You choose how many each player gets per game. Undo does not give any back. If hints are only for players who are behind, whoever trails the leader when a game starts gets them, marked with 💡 in the score. In a series, only its own score counts. Nobody trails in the first game, so there are no hints yet.',
+  },
+  {
     name: 'Score',
     text: 'You get a point for each player who is out before you, so a win earns the most. With Score: wins, only games won count. Everyone takes turns to go first.',
   },
@@ -103,11 +107,11 @@ const OPTIONS: readonly Explanation[] = [
   },
   {
     name: 'Theme',
-    text: 'Colours for the board and menus. To switch during a game, tap ⚙️. AMOLED is pure black, which saves power on OLED screens.',
+    text: 'Colours for the board and menus. To switch during a game, pause it or tap ⚙️. AMOLED is pure black, which saves power on OLED screens.',
   },
   {
     name: '2D Grid',
-    text: 'Shows a plain grid from straight above instead of cubes. Dragging it only moves it, once zoomed in. To switch during a game, tap ⚙️. Fold and Corner always stay in 3D.',
+    text: 'Shows a plain grid from straight above instead of cubes. Dragging it only moves it, once zoomed in. To switch during a game, pause it or tap ⚙️. Fold and Corner always stay in 3D.',
   },
   {
     name: 'Tap to Confirm',
