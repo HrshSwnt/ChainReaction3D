@@ -6,6 +6,7 @@ import { seededRandom } from '../game/testing';
 import type { GameState, PartyState, PowerUp } from '../game/types';
 import { AI_EMOTE_DELAY_MS, AI_EMOTE_GAP_MS, GameController } from './controller';
 import type { BoardView, GameAudio, GameUI, HudStatus } from './controller';
+import { createLocalGame } from './local';
 import { AI_THINK_MS, createLocalSession } from './session';
 import { DEFAULT_SETTINGS } from './settings';
 import type { GameSettings } from './settings';
@@ -32,7 +33,6 @@ function setup(random = () => 0.999) {
     setSelectedCell: vi.fn<BoardView['setSelectedCell']>(),
   };
   const ui = {
-    showSetup: vi.fn<GameUI['showSetup']>(),
     showGame: vi.fn<GameUI['showGame']>(),
     showGameOver: vi.fn<GameUI['showGameOver']>(),
     updateHud: vi.fn<GameUI['updateHud']>(),
@@ -51,8 +51,11 @@ function setup(random = () => 0.999) {
     playCollect: vi.fn<GameAudio['playCollect']>(),
   };
   const controller = new GameController(view, ui, audio, DEFAULT_SETTINGS, random);
-  const start = (settings: Partial<GameSettings>) =>
-    controller.startGame({ ...DEFAULT_SETTINGS, boardSize: 5, turnSeconds: 0, ...settings });
+  const start = (changes: Partial<GameSettings>) => {
+    const settings = { ...DEFAULT_SETTINGS, boardSize: 5, turnSeconds: 0, ...changes };
+    controller.applySettings(settings);
+    controller.play(createLocalGame(settings, 0, random), createLocalSession(settings));
+  };
   const hud = (): [GameState, HudStatus] => ui.updateHud.mock.lastCall!;
   return { controller, view, ui, audio, start, hud };
 }
@@ -92,7 +95,6 @@ describe('AI turns', () => {
     await vi.runAllTimersAsync();
     expect(ui.showGameOver).toHaveBeenCalledExactlyOnceWith(
       expect.stringMatching(/^(Joe|Ada|Kai) \(AI\)$/),
-      false,
     );
     expect(audio.playWin).toHaveBeenCalledOnce();
     const [{ board, winnerId }] = hud();
@@ -162,7 +164,7 @@ describe('turn timer', () => {
     controller.undo();
     expect(hud()[1].turnEndsAt).toBe(Date.now() + TURN_MS);
 
-    controller.openSetup();
+    controller.stop();
     await vi.advanceTimersByTimeAsync(TURN_MS * 2);
     expect(view.animateMove).toHaveBeenCalledTimes(1);
   });
@@ -308,7 +310,7 @@ describe('pausing', () => {
     const { controller, view, start, hud } = setup();
     start({ playerCount: 2, aiCount: 2, turnSeconds: 30 });
     controller.setPaused(true);
-    controller.openSetup();
+    controller.stop();
     start({ playerCount: 2, turnSeconds: 30 });
     expect(hud()[1]).toMatchObject({ pause: null, turnEndsAt: Date.now() + TURN_MS });
     controller.tapCell({ x: 0, y: 0 });
@@ -398,7 +400,7 @@ describe('emotes', () => {
       board: parseBoard('a1 b1 ..', '.. .. ..', '.. .. ..'),
       moves: [0, 1].map((playerId) => ({ x: 0, y: 0, playerId })),
     };
-    controller.play(state, createLocalSession(0, 'ai'));
+    controller.play(state, createLocalSession({ ...DEFAULT_SETTINGS, turnSeconds: 0 }));
     await vi.advanceTimersByTimeAsync(AI_EMOTE_DELAY_MS);
     expect(ui.showEmote).toHaveBeenCalledOnce();
     controller.tapCell({ x: 0, y: 0 });
@@ -423,7 +425,7 @@ describe('emotes', () => {
   it('drops an answer if the game is left first', async () => {
     const { controller, ui, start } = setup(() => 0);
     start({ playerCount: 2, aiCount: 1 });
-    controller.openSetup();
+    controller.stop();
     start({ playerCount: 2 });
     await vi.advanceTimersByTimeAsync(AI_EMOTE_GAP_MS);
     expect(ui.showEmote).not.toHaveBeenCalled();
@@ -442,7 +444,7 @@ describe('Party mode', () => {
         moves: [0, 1].map((playerId) => ({ x: 0, y: 0, playerId })),
         party: { ...state.party!, saved: [saved, []], ...changes },
       },
-      createLocalSession(turnSeconds, 'ai'),
+      createLocalSession({ ...DEFAULT_SETTINGS, turnSeconds }),
     );
     return game;
   }
@@ -514,7 +516,7 @@ describe('Party mode', () => {
         moves: [0, 1].map((playerId) => ({ x: 0, y: 0, playerId })),
         party: { ...state.party!, saved: [['fuse'], []] },
       },
-      createLocalSession(0, 'ai'),
+      createLocalSession({ ...DEFAULT_SETTINGS, turnSeconds: 0 }),
     );
     controller.aimPowerUp('fuse');
     controller.tapCell({ x: 0, y: 0 });
@@ -636,12 +638,11 @@ describe('Party mode', () => {
 
 describe('leaving a game mid-turn', () => {
   it('drops the pending AI move when returning to the menu', async () => {
-    const { controller, view, ui, start } = setup();
+    const { controller, view, start } = setup();
     start({ playerCount: 2, aiCount: 2 });
-    controller.openSetup();
+    controller.stop();
     await vi.runAllTimersAsync();
     expect(view.animateMove).not.toHaveBeenCalled();
-    expect(ui.showSetup).toHaveBeenCalledOnce();
   });
 
   it('does not leak a move from the old game into a new one', async () => {

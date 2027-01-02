@@ -1,8 +1,9 @@
 import './ui/styles.css';
 import { GameController } from './app/controller';
 import { DemoGame } from './app/demoGame';
+import { LocalPlay } from './app/local';
 import { OnlinePlay } from './app/online';
-import { DEFAULT_SETTINGS } from './app/settings';
+import { DEFAULT_SETTINGS, pickOptions } from './app/settings';
 import type { GameSettings } from './app/settings';
 import { Tutorial } from './app/tutorial';
 import { AudioManager } from './audio/manager';
@@ -10,7 +11,6 @@ import { MAX_PLAYERS } from './game/engine';
 import { generateNames } from './game/names';
 import { attachBoardInput } from './input/boardInput';
 import { PeerTransport } from './net/peerTransport';
-import { pickOptions } from './net/protocol';
 import { parseRoomCode } from './net/roomCode';
 import { prefersReducedMotion } from './reducedMotion';
 import { Renderer } from './render/renderer';
@@ -20,8 +20,15 @@ import { DomUI } from './ui/domUI';
 
 const THEME_KEY = 'chain-reaction-theme';
 const FLAT_KEY = 'chain-reaction-2d';
+const SOUND_KEY = 'chain-reaction-sound';
+const CONFIRM_KEY = 'chain-reaction-confirm';
 
-let settings: GameSettings = { ...DEFAULT_SETTINGS, playerNames: generateNames(MAX_PLAYERS) };
+const settings: GameSettings = {
+  ...DEFAULT_SETTINGS,
+  playerNames: generateNames(MAX_PLAYERS),
+  soundEnabled: load(SOUND_KEY) !== 'false',
+  tapToConfirm: load(CONFIRM_KEY) === 'true',
+};
 
 const app = document.getElementById('app')!;
 const canvasContainer = document.createElement('div');
@@ -30,11 +37,16 @@ app.append(canvasContainer);
 
 const renderer = new Renderer(canvasContainer, (isMoved) => ui.setViewMoved(isMoved));
 const demo = new DemoGame(renderer);
-const ui = new DomUI(app, settings, {
-  onStart: (chosen) => controller.startGame(chosen),
-  onSettingsChange: (changed) => {
-    settings = changed;
-    controller.applySettings(changed);
+const ui = new DomUI(app, settings.playerNames, {
+  onStart: () => getPlay().start(),
+  onReady: () => getPlay().setReady(),
+  onHold: () => getPlay().hold(),
+  onEndSeries: () => getPlay().endSeries(),
+  onClearScore: () => getPlay().clearScore(),
+  onSettings: (change) => {
+    local.change(change);
+    if (change.soundEnabled !== undefined) save(SOUND_KEY, String(change.soundEnabled));
+    if (change.tapToConfirm !== undefined) save(CONFIRM_KEY, String(change.tapToConfirm));
   },
   onTheme: (id) => {
     setTheme(id);
@@ -61,11 +73,11 @@ const ui = new DomUI(app, settings, {
   onConfirmPowerUp: () => controller.confirmPowerUp(),
   onQuit: () => {
     if (online.isInRoom) leaveRoom();
-    else controller.openSetup();
+    else local.returnToMenu();
   },
   onContinue: () => {
     if (online.isInRoom) online.returnToRoom();
-    else controller.openSetup();
+    else local.returnToMenu();
   },
   onLearn: (course) => tutorial.start(course),
   tutorial: {
@@ -79,27 +91,21 @@ const ui = new DomUI(app, settings, {
   },
   online: {
     onCreate: (name) => {
-      // The choices that are likely to be meant for the room as well.
-      const { mode, hidePowerUps, zones, hasSpecialCells, difficulty } = settings;
-      const chosen = { mode, hidePowerUps, zones, hasSpecialCells, difficulty };
-      const series = { gameCount: 1, surprise: 'none' as const, scoring: 'points' as const };
-      const options = pickOptions({ ...DEFAULT_SETTINGS, ...chosen, ...series });
-      void online.create(name, options).then(() => {
+      void online.create(rememberName(name), pickOptions(local.settings)).then(() => {
         if (online.roomCode) rememberRoom(online.roomCode);
       });
     },
     onJoin: (code, name) => {
       rememberRoom(code);
-      void online.join(code, name);
+      void online.join(code, rememberName(name));
     },
-    onOptions: (options) => online.setOptions(options),
+    onOptions: (options) => {
+      online.setOptions(options);
+      // So that the other menu has the same choices, except that other people play there.
+      local.change({ ...options, aiCount: local.settings.aiCount });
+    },
     onCoHost: (index) => online.setCoHost(index),
     onHandOver: (index) => online.handOver(index),
-    onStart: () => online.start(),
-    onReady: () => online.setReady(),
-    onHold: () => online.hold(),
-    onEndSeries: () => online.endSeries(),
-    onClearScore: () => online.clearScore(),
     onLeave: () => leaveRoom(),
     onBack: () => ui.showSetup(),
   },
@@ -109,6 +115,7 @@ setTheme(isThemeId(savedTheme) ? savedTheme : DEFAULT_THEME);
 setFlat(load(FLAT_KEY) === 'true');
 const audio = new AudioManager();
 const controller = new GameController(renderer, ui, audio, settings);
+const local = new LocalPlay(controller, ui, settings);
 const tutorial = new Tutorial(renderer, ui, audio);
 const online = new OnlinePlay(new PeerTransport(), controller, ui, getTabToken);
 
@@ -123,8 +130,14 @@ attachBoardInput(canvasContainer, {
 
 document.addEventListener('visibilitychange', () => {
   controller.setHidden(document.hidden);
+  local.setHidden(document.hidden);
   demo.setHidden(document.hidden);
 });
+
+/** Whatever runs the games right now. */
+function getPlay() {
+  return online.isInRoom ? online : local;
+}
 
 function setTheme(id: ThemeId) {
   renderer.setTheme(THEMES[id]);
@@ -154,6 +167,17 @@ function load(key: string): string | null {
   }
 }
 
+/**
+ * Whoever plays online from here goes by the same name in the first seat on this device.
+ * Returns that name, which stays as it was if the new one is blank.
+ */
+function rememberName(typed: string): string {
+  const [current, ...others] = local.settings.playerNames;
+  const name = typed.trim() || current;
+  local.change({ playerNames: [name, ...others] });
+  return name;
+}
+
 /** Keeps the code in the address, so that reloading the page can return to the game. */
 function rememberRoom(code: string) {
   history.replaceState(null, '', `#room=${code}`);
@@ -169,7 +193,8 @@ function openRoomFromLink() {
   const code = location.hash.startsWith('#room=') && parseRoomCode(location.hash);
   if (!code || online.isInRoom) return;
   tutorial.stop();
-  ui.openOnline(settings.playerNames[0], code);
+  local.stop();
+  ui.openOnline(code);
 }
 openRoomFromLink();
 window.addEventListener('hashchange', openRoomFromLink);

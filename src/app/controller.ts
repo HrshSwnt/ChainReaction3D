@@ -4,7 +4,6 @@ import { EMOTE_COOLDOWN_MS } from '../game/emotes';
 import type { Emote } from '../game/emotes';
 import {
   canUsePowerUp,
-  createGame,
   getLegalMoves,
   getMover,
   isLegalMove,
@@ -86,9 +85,8 @@ export interface HudStatus {
 
 /** The menus and heads-up display. */
 export interface GameUI {
-  showSetup(): void;
   showGame(): void;
-  showGameOver(winnerName: string, online: boolean): void;
+  showGameOver(winnerName: string): void;
   updateHud(state: GameState, status: HudStatus): void;
   showEmote(playerId: number, emote: Emote): void;
   /** Says which power-up someone just used. */
@@ -116,7 +114,7 @@ export const AI_EMOTE_GAP_MS = 6000;
 /** Runs a game: whose turn it is, when input is accepted, and what is shown. */
 export class GameController {
   private state: GameState | null = null;
-  private session: GameSession = createLocalSession(0, 'ai');
+  private session: GameSession;
   /** True while a move is animating or someone else's move is awaited. */
   private busy = false;
   private waiting = false;
@@ -140,6 +138,7 @@ export class GameController {
     private settings: GameSettings,
     private readonly random: () => number = Math.random,
   ) {
+    this.session = createLocalSession(settings);
     this.applySettings(settings);
   }
 
@@ -147,25 +146,6 @@ export class GameController {
   applySettings(settings: GameSettings) {
     this.settings = settings;
     this.audio.setEnabled(settings.soundEnabled);
-  }
-
-  /** Starts a game shared on this device. */
-  startGame(settings: GameSettings) {
-    this.applySettings(settings);
-    const { playerCount, aiCount, boardSize, boardShape, playerNames } = settings;
-    const { zones, hasSpecialCells } = settings;
-    const isParty = settings.mode === 'party';
-    const seed = isParty ? Math.floor(this.random() * 2 ** 32) : 0;
-    const state = createGame(
-      playerCount,
-      aiCount,
-      boardSize,
-      playerNames,
-      boardShape,
-      isParty ? { seed, zones, hasSpecialCells } : null,
-    );
-    const { turnSeconds, timeUp, hidePowerUps, difficulty } = settings;
-    this.play(state, createLocalSession(turnSeconds, timeUp, hidePowerUps, difficulty));
   }
 
   /** Shows a game, which may already be under way, and plays it from there. */
@@ -198,11 +178,6 @@ export class GameController {
 
   get isGameOver(): boolean {
     return this.state?.phase === 'gameover';
-  }
-
-  openSetup() {
-    this.stop();
-    this.ui.showSetup();
   }
 
   undo() {
@@ -464,8 +439,8 @@ export class GameController {
     if (state.winnerId !== null) {
       this.audio.playWin();
       this.view.continueReaction(state.board, state.winnerId);
-      this.ui.showGameOver(displayName(state.players[state.winnerId]), session.online);
-      session.gameEnded();
+      this.ui.showGameOver(displayName(state.players[state.winnerId]));
+      session.gameEnded(state);
     }
   }
 

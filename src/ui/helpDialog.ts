@@ -13,8 +13,6 @@ interface Explanation {
   choices?: [name: string, text: string][];
   /** Only in the menu for games on one device. */
   isLocal?: boolean;
-  /** Only in online rooms. */
-  isOnline?: boolean;
 }
 
 const OPTIONS: readonly Explanation[] = [
@@ -61,7 +59,7 @@ const OPTIONS: readonly Explanation[] = [
     }),
   },
   { name: 'Board Size', text: 'Bigger boards make for longer games. Shapes with gaps have more corners and edges, where cells explode sooner. Fold and Corner wrap the board over a box, and balls fly around its edges.' },
-  { name: 'Total Players', text: 'How many take part, including AI players.', isLocal: true },
+  { name: 'Players', text: 'How many take part, including AI players. Tap a name to change it.', isLocal: true },
   {
     name: 'AI Players',
     text: 'How many of the players the computer controls, and how well they play:',
@@ -73,7 +71,6 @@ const OPTIONS: readonly Explanation[] = [
       ['Very hard', 'looks as many turns ahead as it can.'],
     ],
   },
-  { name: 'Names', text: 'Tap a name to change it.', isLocal: true },
   {
     name: 'Turn Timer',
     text: 'How long each player has to move, and what happens if they run out of time:',
@@ -85,13 +82,11 @@ const OPTIONS: readonly Explanation[] = [
   },
   {
     name: 'Score',
-    text: 'You get a point for each player who is out before you, so a win earns the most. The host can have only wins count. Everyone takes turns to go first.',
-    isOnline: true,
+    text: 'You get a point for each player who is out before you, so a win earns the most. With Score: wins, only games won count. Everyone takes turns to go first.',
   },
   {
     name: 'Series',
-    text: 'Plays several games back to back, with a short break to look at the score. Whoever gets the most points wins a 🏆, and there are awards for the longest chain reaction, the most captures and the best comeback. The room score carries on.',
-    isOnline: true,
+    text: 'Plays several games back to back, with a short break to look at the score. Whoever gets the most points wins a 🏆, and there are awards for the longest chain reaction, the most captures and the best comeback. The total carries on. Hold stops the countdown, so that you can change something.',
   },
   {
     name: 'Surprise Boards',
@@ -101,7 +96,6 @@ const OPTIONS: readonly Explanation[] = [
       ['Any board', 'every game has another shape, and the size varies.'],
       ['Anything', 'some games are also in the other mode.'],
     ],
-    isOnline: true,
   },
   {
     name: 'View',
@@ -109,18 +103,17 @@ const OPTIONS: readonly Explanation[] = [
   },
   {
     name: 'Theme',
-    text: 'Colours for the board and menus. To switch during a game, tap 🎨. AMOLED is pure black, which saves power on OLED screens.',
+    text: 'Colours for the board and menus. To switch during a game, tap ⚙️. AMOLED is pure black, which saves power on OLED screens.',
   },
   {
     name: '2D Grid',
-    text: 'Shows a plain grid from straight above instead of cubes. Dragging it only moves it, once zoomed in. To switch during a game, tap 🎨. Fold and Corner always stay in 3D.',
+    text: 'Shows a plain grid from straight above instead of cubes. Dragging it only moves it, once zoomed in. To switch during a game, tap ⚙️. Fold and Corner always stay in 3D.',
   },
   {
     name: 'Tap to Confirm',
     text: 'Tap a cell once to pick it and again to place the ball, so a slip does not cost a turn.',
-    isLocal: true,
   },
-  { name: 'Sound Effects', text: 'Sounds for moves, explosions and wins.', isLocal: true },
+  { name: 'Sound Effects', text: 'Sounds for moves, explosions and wins.' },
 ];
 
 /** Explains the options, and leads to the tutorial. */
@@ -154,15 +147,12 @@ export class HelpDialog {
     });
   }
 
-  /** In an online room, this covers only the options that the room has. */
+  /** In an online room, this leaves out what only applies to one device. */
   open({ inRoom }: { inRoom: boolean }) {
     this.learnActions.hidden = inRoom;
     this.element
       .querySelectorAll<HTMLElement>('.local-option')
       .forEach((option) => (option.hidden = inRoom));
-    this.element
-      .querySelectorAll<HTMLElement>('.online-option')
-      .forEach((option) => (option.hidden = !inRoom));
     this.element.showModal();
     this.element.scrollTop = 0;
   }
@@ -172,10 +162,10 @@ export class HelpDialog {
   }
 }
 
-function createExplanation({ name, text, choices, isLocal, isOnline }: Explanation): HTMLElement {
+function createExplanation({ name, text, choices, isLocal }: Explanation): HTMLElement {
   const list = choices?.map(([choice, effect]) => `<li><b>${choice}:</b> ${effect}</li>`).join('');
   return createElement(`
-    <div class="${isLocal ? 'local-option' : isOnline ? 'online-option' : ''}">
+    <div class="${isLocal ? 'local-option' : ''}">
       <dt>${name}</dt>
       <dd>${text}${list ? `<ul>${list}</ul>` : ''}</dd>
     </div>

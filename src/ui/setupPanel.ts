@@ -1,166 +1,114 @@
+import type { LocalView } from '../app/local';
 import { AI_COUNTS, PLAYER_COUNTS } from '../app/settings';
 import type { GameSettings } from '../app/settings';
 import { MAX_NAME_LENGTH } from '../game/names';
 import { playerColor } from '../theme';
-import { AISetting } from './aiSetting';
-import { BoardSetting } from './boardSetting';
 import { ChoiceGroup } from './choiceGroup';
 import { createElement, query } from './dom';
-import { ModeSetting } from './modeSetting';
-import { TimerSetting } from './timerSetting';
-import { createToggle } from './toggle';
+import { GameForm } from './gameForm';
+import type { GameFormHandlers } from './gameForm';
+import { findScore, showScore } from './standings';
 
-interface SetupPanelHandlers {
-  onStart(settings: GameSettings): void;
-  onPlayOnline(settings: GameSettings): void;
+interface SetupPanelHandlers extends Omit<GameFormHandlers, 'onChange'> {
+  onChange(change: Partial<GameSettings>): void;
+  onPlayOnline(): void;
   onHelp(): void;
-  onOpenThemes(): void;
-  onFlat(isFlat: boolean): void;
-  /** Called on every change, so preferences can be previewed immediately. */
-  onChange(settings: GameSettings): void;
+  onSettings(): void;
 }
 
-type ToggleSetting = 'tapToConfirm' | 'soundEnabled';
-
-/** The pre-game menu. */
+/** The main menu, for games on one device. */
 export class SetupPanel {
-  readonly element: HTMLElement;
-  private readonly settings: GameSettings;
-  private readonly playerCount = new ChoiceGroup('Total Players', PLAYER_COUNTS, (playerCount) =>
-    this.changePlayers({ playerCount }),
-  );
-  private readonly ai = new AISetting(AI_COUNTS, (options) => this.changePlayers(options));
-  private readonly themeSetting = createElement(`
-    <div class="toggle theme-setting">
-      <span>Theme</span>
-      <button type="button"></button>
-    </div>
-  `);
-  private readonly themeButton = query(this.themeSetting, 'button');
-  private readonly flat = createToggle('2D Grid', (isFlat) => this.handlers.onFlat(isFlat));
-  private readonly nameRows: { row: HTMLElement; suffix: HTMLElement }[];
-
-  constructor(
-    initial: GameSettings,
-    private readonly handlers: SetupPanelHandlers,
-  ) {
-    this.settings = { ...initial, playerNames: [...initial.playerNames] };
-    this.element = createElement(`
-      <div class="menu-panel">
-        <div class="menu-content setup-content">
-          <div class="menu-header">
-            <h1>Chain Reaction 3D</h1>
+  readonly element = createElement(`
+    <div class="menu-panel">
+      <div class="menu-content with-form">
+        <div class="menu-header">
+          <h1>Chain Reaction 3D</h1>
+          <div>
             <button type="button" class="link-btn help-btn">Help</button>
-          </div>
-          <div class="choices"></div>
-          <div class="setting-group names" role="group" aria-label="Names">
-            <div class="setting-label">Names</div>
-            <div class="name-list"></div>
-          </div>
-          <div class="toggles"></div>
-          <div class="menu-actions">
-            <button type="button" class="primary-btn start-btn">Start Game</button>
-            <button type="button" class="secondary-btn online-btn">Play Online</button>
+            <button type="button" class="link-btn settings-btn">Settings</button>
           </div>
         </div>
+        <div class="menu-columns">
+          <div class="players-column"></div>
+        </div>
       </div>
-    `);
+    </div>
+  `);
+  private readonly form: GameForm;
+  private readonly playerCount: ChoiceGroup;
+  private readonly nameRows: NameRow[];
+  private names: readonly string[] = [];
 
-    const mode = new ModeSetting((options) => this.changeOptions(options));
-    mode.update(initial);
-    query(this.element, '.menu-header').after(mode.element);
-    const board = new BoardSetting((options) => this.changeOptions(options));
-    board.update(initial);
-    query(this.element, '.choices').append(
-      board.element,
-      this.playerCount.element,
-      this.ai.element,
+  /** `generatedNames` has a random name for every seat, which also stands in for a blank field. */
+  constructor(generatedNames: readonly string[], handlers: SetupPanelHandlers) {
+    this.form = new GameForm(AI_COUNTS, handlers);
+    this.playerCount = new ChoiceGroup('Players', PLAYER_COUNTS, (playerCount) =>
+      handlers.onChange({ playerCount }),
     );
-    this.nameRows = initial.playerNames.map((name, seat) => this.createNameRow(name, seat));
-    query(this.element, '.name-list').append(...this.nameRows.map(({ row }) => row));
-    const timer = new TimerSetting((options) => this.changeOptions(options));
-    timer.update(initial);
-    query(this.element, '.toggles').append(
-      timer.element,
-      this.themeSetting,
-      this.flat.element,
-      this.createToggle('Tap to Confirm', 'tapToConfirm', 'Accessibility'),
-      this.createToggle('Sound Effects', 'soundEnabled'),
+    const scoringSpot = createElement('<span class="label-choice"></span>');
+    scoringSpot.append(this.form.scoring);
+    query(this.playerCount.element, '.setting-label').append(scoringSpot);
+
+    this.nameRows = generatedNames.map((generated, seat) =>
+      createNameRow(generated, seat, (name) =>
+        handlers.onChange({ playerNames: this.names.map((old, i) => (i === seat ? name : old)) }),
+      ),
     );
-    query(this.element, '.start-btn').addEventListener('click', () =>
-      this.handlers.onStart(this.copySettings()),
+    const nameList = createElement('<div class="name-list" role="group" aria-label="Names"></div>');
+    nameList.append(...this.nameRows.map(({ row }) => row));
+    query(this.element, '.players-column').append(this.playerCount.element, nameList);
+
+    const onlineButton = createElement(
+      '<button type="button" class="secondary-btn online-btn">Play Online</button>',
     );
-    query(this.element, '.online-btn').addEventListener('click', () =>
-      this.handlers.onPlayOnline(this.copySettings()),
-    );
+    onlineButton.addEventListener('click', handlers.onPlayOnline);
+    this.form.actions.append(onlineButton);
+    query(this.element, '.menu-columns').append(this.form.options);
+    query(this.element, '.menu-content').append(this.form.startRow, this.form.actions);
     query(this.element, '.help-btn').addEventListener('click', handlers.onHelp);
-    this.themeButton.addEventListener('click', handlers.onOpenThemes);
-    this.render();
+    query(this.element, '.settings-btn').addEventListener('click', handlers.onSettings);
   }
 
-  setThemeName(name: string) {
-    this.themeButton.textContent = `🎨 ${name}`;
-    this.themeButton.ariaLabel = `Theme: ${name}`;
-  }
-
-  setFlat(isFlat: boolean) {
-    this.flat.input.checked = isFlat;
-  }
-
-  private changeOptions(options: Partial<GameSettings>) {
-    Object.assign(this.settings, options);
-    this.handlers.onChange(this.copySettings());
-  }
-
-  private changePlayers(options: Partial<GameSettings>) {
-    Object.assign(this.settings, options);
-    this.settings.aiCount = Math.min(this.settings.aiCount, this.settings.playerCount);
-    this.render();
-    this.handlers.onChange(this.copySettings());
-  }
-
-  /** `generated` is the seat's random name, which also stands in for a blank field. */
-  private createNameRow(generated: string, seat: number) {
-    const row = createElement(`
-      <label class="name-row">
-        <span class="player-dot"></span>
-        <input type="text" maxlength="${MAX_NAME_LENGTH}" autocomplete="off" spellcheck="false"
-          aria-label="Player ${seat + 1} name" />
-        <span class="name-suffix">(AI)</span>
-      </label>
-    `);
-    row.style.setProperty('--player-color', playerColor(seat));
-    const input = query<HTMLInputElement>(row, 'input');
-    input.value = generated;
-    input.placeholder = generated;
-    input.addEventListener('focus', () => input.select());
-    input.addEventListener('input', () => {
-      this.settings.playerNames[seat] = input.value.trim() || generated;
-    });
-    return { row, suffix: query(row, '.name-suffix') };
-  }
-
-  private createToggle(label: string, setting: ToggleSetting, note?: string): HTMLElement {
-    const onChange = (on: boolean) => {
-      this.settings[setting] = on;
-      this.handlers.onChange(this.copySettings());
-    };
-    const { element, input } = createToggle(label, onChange, note);
-    input.checked = this.settings[setting];
-    return element;
-  }
-
-  private copySettings(): GameSettings {
-    return { ...this.settings, playerNames: [...this.settings.playerNames] };
-  }
-
-  private render() {
-    const { playerCount, aiCount } = this.settings;
+  update({ settings, match }: LocalView) {
+    const { playerCount, aiCount, playerNames } = settings;
+    this.names = playerNames;
+    this.form.update(match, { maxAI: playerCount, canManage: true, canStart: true });
     this.playerCount.update(playerCount);
-    this.ai.update(this.settings, playerCount);
-    this.nameRows.forEach(({ row, suffix }, seat) => {
+    this.nameRows.forEach(({ row, input, suffix }, seat) => {
       row.hidden = seat >= playerCount;
       suffix.hidden = seat < playerCount - aiCount;
+      // Not while it is being typed, because a blank field has a name as well.
+      if (document.activeElement !== input) input.value = playerNames[seat];
+      showScore(row, match, findScore(match, seat));
     });
   }
+}
+
+interface NameRow {
+  row: HTMLElement;
+  input: HTMLInputElement;
+  suffix: HTMLElement;
+}
+
+function createNameRow(
+  generated: string,
+  seat: number,
+  onChange: (name: string) => void,
+): NameRow {
+  const row = createElement(`
+    <label class="name-row">
+      <span class="player-dot"></span>
+      <input type="text" maxlength="${MAX_NAME_LENGTH}" autocomplete="off" spellcheck="false"
+        aria-label="Player ${seat + 1} name" />
+      <span class="name-suffix">(AI)</span>
+      <span class="player-badges"></span>
+      <span class="player-score"></span>
+    </label>
+  `);
+  row.style.setProperty('--player-color', playerColor(seat));
+  const input = query<HTMLInputElement>(row, 'input');
+  input.placeholder = generated;
+  input.addEventListener('focus', () => input.select());
+  input.addEventListener('input', () => onChange(input.value.trim() || generated));
+  return { row, input, suffix: query(row, '.name-suffix') };
 }

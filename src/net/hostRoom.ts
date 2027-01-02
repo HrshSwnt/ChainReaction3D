@@ -1,22 +1,22 @@
 import { Gate } from '../app/gate';
 import { AI_THINK_MS, thinkAndChoose } from '../app/session';
 import type { GameSession } from '../app/session';
+import type { GameOptions } from '../app/settings';
 import { TurnClock } from '../app/turnClock';
 import { chooseMove } from '../game/ai';
-import { findFeats } from '../game/awards';
 import { EMOTE_COOLDOWN_MS } from '../game/emotes';
 import type { Emote } from '../game/emotes';
 import { MAX_PLAYERS, MIN_PLAYERS, getMover, isTurnGoingOn, playAction } from '../game/engine';
 import { MAX_NAME_LENGTH, generateNames } from '../game/names';
-import { scoreGame } from '../game/score';
 import { chooseTimeUpAction } from '../game/timeUp';
 import type { TimeUpRule } from '../game/timeUp';
 import type { Action, GameState } from '../game/types';
+import { BREAK_MS, Contest } from '../match/contest';
+import type { Entrant } from '../match/scoreKeeper';
 import { keepAlive } from './connection';
 import type { Connection } from './connection';
 import type { Inheritance } from './guestRoom';
 import {
-  BREAK_MS,
   MAX_PAUSE_MS,
   PAUSES_PER_PLAYER,
   PROTOCOL_VERSION,
@@ -35,15 +35,9 @@ import type {
   Member,
   PauseStatus,
   RejectReason,
-  RoomOptions,
-  Series,
   Succession,
   WireAction,
 } from './protocol';
-import { ScoreKeeper } from './scoreKeeper';
-import type { Entrant } from './scoreKeeper';
-import { pickSurprise } from './surprise';
-import type { Setup } from './surprise';
 
 /** How long a disconnected player has to return before the AI plays for them. */
 export const RETURN_GRACE_MS = 20_000;
@@ -114,7 +108,7 @@ interface HostRoomEvents {
  */
 export class HostRoom {
   private guests: Guest[] = [];
-  private options: RoomOptions;
+  private options: GameOptions;
   /** Enough for every seat, so that an AI player who is removed and added again keeps its name. */
   private aiNames: string[] = [];
   private game: RunningGame | null = null;
@@ -122,10 +116,7 @@ export class HostRoom {
   private latestGame: RunningGame | null = null;
   private lastGameId = 0;
   private closed = false;
-  private scores = new ScoreKeeper();
-  private series: Series | null = null;
-  /** What the games of the series were played on so far. */
-  private past: Setup[] = [];
+  private contest = new Contest();
   /** The countdown to the next game of a series. `endsAt` is null while it is on hold. */
   private nextGame: { endsAt: number | null; timer: ReturnType<typeof setTimeout> } | null = null;
   /** Secrets of everyone who is done with the result of the last game. */
@@ -136,12 +127,12 @@ export class HostRoom {
 
   constructor(
     private readonly host: Member,
-    options: RoomOptions,
+    options: GameOptions,
     private readonly events: HostRoomEvents,
   ) {
     this.options = this.fitOptions(options);
     this.nameAIs();
-    this.scores.setPresent(this.entrants);
+    this.contest.setPresent(this.entrants);
   }
 
   /** Carries on a room whose host is gone. Everyone else has yet to connect. */
@@ -149,7 +140,7 @@ export class HostRoom {
     { token, options, aiNames, succession, hasHostLeft, game }: Inheritance,
     events: HostRoomEvents,
   ): HostRoom {
-    const { members, seats, pausesUsed, lastGameId, scores, series, past } = succession;
+    const { members, seats, pausesUsed, lastGameId } = succession;
     const host = members.find((member) => member.token === token)!;
     const room = new HostRoom(host, options, events);
     const graceEndsAt = Date.now() + RETURN_GRACE_MS;
@@ -167,9 +158,7 @@ export class HostRoom {
     // The old host now counts as the last to have joined.
     room.guests = [...others, oldHost].filter((guest) => guest.token !== token);
     room.lastGameId = lastGameId;
-    room.scores = new ScoreKeeper(scores);
-    room.series = series;
-    room.past = past;
+    room.contest = new Contest(succession);
     room.aiNames = aiNames;
     room.nameAIs();
 
@@ -194,7 +183,7 @@ export class HostRoom {
       room.guests = room.guests.filter((guest) => !guest.hasLeft);
       setTimeout(() => room.forgetAbsent(), FOLLOW_MS);
     }
-    room.scores.setPresent(room.entrants);
+    room.contest.setPresent(room.entrants);
     room.startBreak();
     return room;
   }
@@ -207,13 +196,9 @@ export class HostRoom {
     return (
       this.game === null &&
       // During a series, the AI plays for anyone who is missing.
-      (this.isSeriesOn || this.guests.every((guest) => guest.connection)) &&
+      (this.contest.isSeriesOn || this.guests.every((guest) => guest.connection)) &&
       this.entrants.length >= MIN_PLAYERS
     );
-  }
-
-  private get isSeriesOn(): boolean {
-    return this.series !== null && this.series.played < this.series.length;
   }
 
   /** Everyone who is in the next game, by seat. */
@@ -235,7 +220,7 @@ export class HostRoom {
     this.announceLobby();
   }
 
-  setOptions(options: RoomOptions) {
+  setOptions(options: GameOptions) {
     this.options = this.fitOptions(options);
     this.announceLobby();
   }
@@ -273,8 +258,8 @@ export class HostRoom {
 
   /** Ends a series before its last game, without a winner. */
   endSeries() {
-    if (this.game || !this.isSeriesOn) return;
-    this.series = null;
+    if (this.game || !this.contest.isSeriesOn) return;
+    this.contest.endSeries();
     this.endBreak();
     this.removeAbsent();
     this.announceLobby();
@@ -283,9 +268,7 @@ export class HostRoom {
   /** Takes everyone back to 0, and a series back to its first game. */
   clearScore() {
     if (this.game) return;
-    this.scores.clear();
-    this.series = this.isSeriesOn ? { ...this.series!, played: 0 } : null;
-    this.past = [];
+    this.contest.clear();
     this.broadcast({ type: 'scoreCleared' });
     this.announceLobby();
   }
@@ -295,18 +278,11 @@ export class HostRoom {
     if (!this.canStart) throw new Error('Not ready to start');
     this.endBreak();
     this.ready.clear();
-    if (!this.isSeriesOn) {
-      const { gameCount } = this.options;
-      this.series = gameCount > 1 ? { length: gameCount, played: 0 } : null;
-      this.past = [];
-      this.scores.startSeries();
-    }
     const { entrants } = this;
-    const gameId = ++this.lastGameId;
     const snapshot = {
       ...this.options,
-      gameId,
-      first: this.scores.chooseFirst(entrants, gameId),
+      gameId: ++this.lastGameId,
+      first: this.contest.startGame(entrants, this.options.gameCount),
       seed: this.options.mode === 'party' ? Math.floor(Math.random() * SEEDS) : null,
       names: entrants.map(({ name }) => name),
       actions: [],
@@ -468,38 +444,27 @@ export class HostRoom {
       return { name, owner: isPerson ? (seats[seat] ?? this.host).token : seat - seats.length };
     });
     const played = actions.map((action) => fromWire(action, boardSize));
-    const start = openGame(snapshot);
-    this.scores.addGame(entrants, scoreGame(start, played), findFeats(start, played));
-    if (this.series) {
-      this.series = { ...this.series, played: this.series.played + 1 };
-      if (!this.isSeriesOn) this.scores.awardTrophies(this.options.scoring);
-    }
+    const { scoring } = this.options;
+    this.contest.finishGame(entrants, openGame(snapshot), played, { ...snapshot, scoring });
     this.endGame();
     this.removeAbsent();
-    if (this.series) this.surprise(snapshot);
+    // The host can still change this.
+    const next = this.contest.pickNext(this.options, this.entrants.length);
+    this.options = { ...this.options, ...next };
     this.announceLobby();
-  }
-
-  /** Changes what is played next, if that is what the host chose. They can still change it. */
-  private surprise({ mode, boardSize, boardShape }: Setup) {
-    this.past = [...this.past, { mode, boardSize, boardShape }];
-    const { surprise } = this.options;
-    if (surprise === 'none') return;
-    const setup = pickSurprise(this.past, surprise, this.entrants.length);
-    this.options = { ...this.options, ...setup };
   }
 
   /** Anyone who never came back loses their place, but not until the end of a series. */
   private removeAbsent(absent = this.guests.filter((guest) => !guest.connection)) {
-    const isKept = (guest: Guest) => this.isSeriesOn && !this.game && !guest.hasLeft;
+    const isKept = (guest: Guest) => this.contest.isSeriesOn && !this.game && !guest.hasLeft;
     this.guests = this.guests.filter((guest) => !absent.includes(guest) || isKept(guest));
     if (this.game) return;
-    if (this.isSeriesOn && this.entrants.length < MIN_PLAYERS) this.endSeries();
+    if (this.contest.isSeriesOn && this.entrants.length < MIN_PLAYERS) this.endSeries();
   }
 
   /** Starts counting down to the next game, if there is one. */
   private startBreak() {
-    if (this.closed || this.game || !this.isSeriesOn || this.nextGame) return;
+    if (this.closed || this.game || !this.contest.isSeriesOn || this.nextGame) return;
     this.nextGame = {
       endsAt: Date.now() + BREAK_MS,
       timer: setTimeout(() => this.goOn(), BREAK_MS),
@@ -518,7 +483,7 @@ export class HostRoom {
   }
 
   private markReady({ token }: Member) {
-    if (this.game || !this.isSeriesOn) return;
+    if (this.game || !this.contest.isSeriesOn) return;
     this.ready.add(token);
     if (!this.goOnIfReady()) this.announceLobby();
   }
@@ -679,7 +644,7 @@ export class HostRoom {
 
   private announceLobby() {
     if (this.closed) return;
-    this.scores.setPresent(this.entrants);
+    this.contest.setPresent(this.entrants);
     this.guests.forEach((guest, i) => {
       guest.connection?.send({ type: 'lobby', lobby: this.lobbyFor(i + 1) } satisfies HostMessage);
     });
@@ -706,9 +671,7 @@ export class HostRoom {
       seats: game?.seats.includes(heir) ? game.seats.map(indexOf) : null,
       pausesUsed: game?.pausesUsed ?? [],
       lastGameId: this.lastGameId,
-      scores: [...this.scores.all],
-      series: this.series,
-      past: this.past,
+      ...this.contest.saved,
     });
   }
 
@@ -719,13 +682,13 @@ export class HostRoom {
   }
 
   /** Leaves room for everyone who is here. */
-  private fitOptions(options: RoomOptions): RoomOptions {
+  private fitOptions(options: GameOptions): GameOptions {
     const freeSeats = MAX_PLAYERS - 1 - this.guests.length;
     return { ...options, aiCount: Math.min(options.aiCount, freeSeats) };
   }
 
   private lobbyFor(you: number): Lobby {
-    const { entrants, series, nextGame } = this;
+    const { contest, nextGame } = this;
     const people = [this.host, ...this.guests];
     const endsAt = nextGame?.endsAt ?? null;
     const coHost = this.coHost ? this.guests.indexOf(this.coHost) + 1 : 0;
@@ -736,12 +699,8 @@ export class HostRoom {
       inGame: this.game !== null,
       coHost: coHost || null,
       aiNames: this.aiNames.slice(0, this.options.aiCount),
-      // Without the owners, which are secrets.
-      scores: this.scores.all.map(({ owner, lastStart: _lastStart, ...score }) => {
-        const seat = entrants.findIndex((entrant) => entrant.owner === owner);
-        return { ...score, seat: seat === -1 ? null : seat };
-      }),
-      series,
+      scores: contest.listScores(this.entrants),
+      series: contest.series,
       break: nextGame && {
         msLeft: endsAt && Math.max(0, endsAt - Date.now()),
         ready: people.flatMap(({ token }, i) => (this.ready.has(token) ? [i] : [])),

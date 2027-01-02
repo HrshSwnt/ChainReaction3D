@@ -414,29 +414,7 @@ button:focus-visible,
   text-decoration: underline;
 }
 
-.theme-setting {
-  cursor: default;
-}
-
-.theme-setting button {
-  min-height: 24px;
-  padding: 2px 10px;
-  background: var(--bg-tertiary);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  color: var(--text-primary);
-  font: inherit;
-  letter-spacing: 0;
-  text-transform: none;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.theme-setting button:hover {
-  border-color: var(--accent);
-}
-
-.theme-picker {
+.settings-dialog {
   width: min(100% - 24px, 360px);
   margin: auto;
   background: var(--bg-secondary);
@@ -446,15 +424,15 @@ button:focus-visible,
 }
 
 /* Light, to show the effect on the board behind. */
-.theme-picker::backdrop {
+.settings-dialog::backdrop {
   background: rgba(0, 0, 0, 0.3);
 }
 
-.theme-content {
+.settings-content {
   padding: 12px 20px 20px;
 }
 
-.theme-content .menu-header {
+.settings-content .menu-header {
   margin-bottom: 8px;
 }
 
@@ -468,19 +446,37 @@ button:focus-visible,
   margin-top: 14px;
 }
 
-.theme-content .toggle {
-  margin-top: 14px;
-  padding-bottom: 0;
+.settings-content .toggles {
+  display: grid;
+  gap: 2px;
+  margin-top: 12px;
 }
 
 /* Phones on their side */
-@media (max-height: 450px) and (min-width: 500px) {
-  .theme-picker {
+@media (max-height: 500px) and (min-width: 500px) {
+  .settings-dialog {
     width: min(100% - 24px, 600px);
+  }
+
+  .settings-content {
+    padding: 6px 20px 8px;
+  }
+
+  .settings-content .menu-header {
+    margin-bottom: 2px;
+  }
+
+  .theme-list + .setting-label {
+    margin-top: 8px;
   }
 
   .theme-list {
     grid-template-columns: repeat(4, 1fr);
+  }
+
+  .settings-content .toggles {
+    grid-template-columns: repeat(3, auto);
+    justify-content: space-between;
   }
 }
 
@@ -491,6 +487,12 @@ button:focus-visible,
   font-size: 0.95rem;
   text-align: left;
   cursor: pointer;
+}
+
+@media (max-height: 500px) {
+  .theme-btn {
+    padding: 6px 12px;
+  }
 }
 
 .theme-btn[aria-pressed='true'] {
@@ -514,6 +516,10 @@ button:focus-visible,
   display: flex;
   align-items: baseline;
   justify-content: space-between;
+}
+
+.menu-header > div {
+  flex: none;
 }
 
 .help-dialog {
@@ -579,17 +585,38 @@ button:focus-visible,
   font-weight: 600;
 }
 
-.menu-actions {
-  display: grid;
-  grid-template-columns: 3fr 2fr;
-  gap: 12px;
-  margin-top: 16px;
+/* Who plays, and what. The same on one device and in a room. */
+.players-column {
+  margin-bottom: 20px;
 }
 
-.menu-actions button {
-  padding-left: 8px;
-  padding-right: 8px;
+.players-column .setting-group {
+  margin-bottom: 8px;
+}
+
+/* The start button follows directly. */
+.game-options .timer-setting {
+  margin-bottom: 8px;
+}
+
+.form-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.form-actions button {
+  flex: 1;
+  margin-top: 0;
   white-space: nowrap;
+}
+
+.form-actions .text-btn {
+  width: auto;
+}
+
+.form-actions .online-btn {
+  flex: 2;
 }
 
 /* Online menu */
@@ -648,8 +675,7 @@ button:focus-visible,
   text-align: center;
 }
 
-.create-btn,
-.online-room .start-btn {
+.create-btn {
   width: 100%;
 }
 
@@ -803,14 +829,6 @@ button:focus-visible,
   min-width: 0;
 }
 
-.room-actions {
-  display: flex;
-}
-
-.room-actions .text-btn {
-  white-space: nowrap;
-}
-
 .game-count,
 .surprise {
   flex: none;
@@ -821,11 +839,6 @@ button:focus-visible,
   color: var(--text-primary);
   font: inherit;
   cursor: pointer;
-}
-
-/* The start button follows directly. */
-.host-options .timer-setting {
-  margin-bottom: 8px;
 }
 
 .guest-options {
@@ -963,7 +976,7 @@ button:focus-visible,
   transition: all 0.2s;
 }
 
-.theme-open-btn {
+.settings-open-btn {
   position: fixed;
   right: 12px;
   bottom: 12px;
@@ -1222,6 +1235,11 @@ button:focus-visible,
   line-height: 1.2;
 }
 
+/* Only needed where the result covers the list of players. */
+.standings .emote-spot {
+  display: none;
+}
+
 @keyframes emote-pop {
   from {
     opacity: 0;
@@ -1288,7 +1306,7 @@ button:focus-visible,
 }
 
 .over-result .power-tray,
-.over-result .hud-btn:not(.emote-open-btn, .theme-open-btn) {
+.over-result .hud-btn:not(.emote-open-btn, .settings-open-btn) {
   display: none;
 }
 
@@ -1373,16 +1391,19 @@ button:focus-visible,
   background: var(--bg-secondary);
   border: 1px solid var(--border);
   border-radius: 16px;
-  padding: 40px;
+  padding: 28px 32px 20px;
   text-align: center;
-  max-width: 400px;
+  max-width: 440px;
+  /* The players above or beside it should stay in sight. */
+  max-height: 100%;
+  overflow-y: auto;
   width: 90%;
 }
 
 .gameover-content h2 {
   overflow-wrap: anywhere;
-  font-size: 2rem;
-  margin-bottom: 24px;
+  font-size: 1.5rem;
+  margin-bottom: 16px;
   background: linear-gradient(135deg, var(--accent), var(--accent-2));
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
@@ -1452,7 +1473,7 @@ button:focus-visible,
   display: none;
 }
 
-.room-result {
+.match-result {
   margin-bottom: 12px;
 }
 
@@ -1517,19 +1538,6 @@ button:focus-visible,
   flex: none;
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
-}
-
-/* More to show, and the players above or beside it should stay in sight. */
-.with-score .gameover-content {
-  max-width: 440px;
-  max-height: 100%;
-  padding: 28px 32px 20px;
-  overflow-y: auto;
-}
-
-.with-score h2 {
-  margin-bottom: 16px;
-  font-size: 1.5rem;
 }
 
 .break-actions {
@@ -1705,7 +1713,7 @@ button:focus-visible,
     justify-content: start;
   }
 
-  .gameover-panel.with-score {
+  .gameover-panel {
     padding: 116px 0 12px;
   }
 
@@ -1726,7 +1734,7 @@ button:focus-visible,
     grid-template-columns: repeat(3, minmax(0, auto));
   }
 
-  .gameover-panel.with-score {
+  .gameover-panel {
     padding-top: 136px;
   }
 
@@ -1744,54 +1752,45 @@ button:focus-visible,
   }
 }
 
-/* Names go beside the other settings when there is room, which keeps the menus short. */
-@media (min-width: 760px) {
-  .setup-content,
-  .hosting .online-room {
-    display: grid;
-    grid-template-columns: 368px 220px;
-    column-gap: 40px;
-  }
-
-  .setup-content,
-  .hosting {
-    width: auto;
+/* Players go beside the other settings when there is room, which keeps the menus short. */
+@media (min-width: 601px) {
+  .with-form {
+    width: calc(100% - 24px);
     max-width: none;
   }
 
-  .hosting .online-room > * {
-    grid-column: 1 / -1;
+  .with-form .menu-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 200px;
+    column-gap: 24px;
   }
 
-  .hosting .host-options {
-    grid-area: 2 / 1;
+  .with-form .game-options {
+    grid-area: 1 / 1;
   }
 
-  .hosting .room-names {
-    grid-area: 2 / 2;
+  .with-form .players-column {
+    grid-area: 1 / 2;
   }
 
-  .hosting .room-players {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .menu-header,
-  .mode-setting,
-  .menu-actions {
-    grid-column: 1 / -1;
-  }
-
-  .names {
-    grid-column: 2;
-    grid-row: 3 / span 2;
-  }
-
-  .names .name-list {
+  .with-form .name-list {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
-@media (max-width: 600px) {
+@media (min-width: 760px) {
+  .with-form {
+    width: auto;
+  }
+
+  .with-form .menu-columns {
+    grid-template-columns: 368px 220px;
+    column-gap: 40px;
+  }
+}
+
+/* Phones, whichever way they are held */
+@media (max-width: 600px), (max-height: 500px) {
   /* All three fit on one line, and the button can use two for its text. */
   .start-row {
     gap: 6px;
@@ -1817,24 +1816,50 @@ button:focus-visible,
     font-size: 0.85rem;
   }
 
-  .menu-actions button {
-    font-size: 1rem;
-  }
-
   .menu-content {
     padding: 20px 24px;
   }
 
+  /* Small enough to share one line with the links. */
   .menu-content h1 {
-    font-size: 1.5rem;
-  }
-
-  /* Small enough to share one line with the help button. */
-  .setup-content h1 {
-    font-size: min(1.5rem, 5.2vw);
+    font-size: min(1.5rem, 5vw);
     white-space: nowrap;
   }
 
+  .menu-header .link-btn {
+    padding-left: 6px;
+  }
+
+  .form-actions {
+    gap: 4px;
+  }
+
+  .form-actions button {
+    padding-left: 4px;
+    padding-right: 4px;
+    font-size: min(0.95rem, 3.9vw);
+  }
+
+  /* On the edge, like power-ups in a game, to leave room for names. */
+  .name-row {
+    position: relative;
+  }
+
+  .name-row .player-badges {
+    position: absolute;
+    top: -9px;
+    right: 6px;
+    padding: 0 2px;
+    background: var(--bg-secondary);
+    border-radius: 6px;
+  }
+
+  .name-row .player-badge {
+    font-size: 0.7rem;
+  }
+}
+
+@media (max-width: 600px) {
   .subtitle {
     margin-bottom: 16px;
   }
@@ -1843,11 +1868,11 @@ button:focus-visible,
     margin-bottom: 14px;
   }
 
-  .with-score .gameover-content {
+  .gameover-content {
     padding: 14px 20px 8px;
   }
 
-  .with-score h2 {
+  .gameover-content h2 {
     margin-bottom: 8px;
     font-size: 1.15rem;
   }
@@ -1872,24 +1897,6 @@ button:focus-visible,
   .next-game,
   .break-actions {
     margin-top: 10px;
-  }
-
-  /* On the edge, like power-ups in a game, to leave room for names. */
-  .room-players .name-row {
-    position: relative;
-  }
-
-  .room-players .player-badges {
-    position: absolute;
-    top: -9px;
-    right: 6px;
-    padding: 0 2px;
-    background: var(--bg-secondary);
-    border-radius: 6px;
-  }
-
-  .room-players .player-badge {
-    font-size: 0.7rem;
   }
 
   .hud-panel {
@@ -1957,8 +1964,8 @@ button:focus-visible,
     padding: 5px 0;
   }
 
-  .menu-actions {
-    margin-top: 10px;
+  .players-column {
+    margin-bottom: 12px;
   }
 
   .primary-btn,
@@ -1976,17 +1983,6 @@ button:focus-visible,
     display: none;
   }
 
-  /* What can be chosen for Party fits beside it. */
-  .setup-content .mode-setting {
-    display: flex;
-    gap: 8px;
-  }
-
-  .setup-content .mode-setting > * {
-    flex: 1;
-    margin: 8px 0;
-  }
-
   .setting-group {
     margin-bottom: 9px;
   }
@@ -1996,10 +1992,9 @@ button:focus-visible,
   }
 }
 
-/* Small phones stack the names under the other settings, so save height elsewhere. */
-@media (max-width: 759px) and (max-height: 850px) {
-  .subtitle,
-  .names .setting-label {
+/* Small phones, whichever way they are held, have to save height. */
+@media (max-width: 759px) and (max-height: 850px), (max-height: 500px) {
+  .subtitle {
     display: none;
   }
 
@@ -2039,13 +2034,25 @@ button:focus-visible,
     margin-bottom: 8px;
   }
 
-  .room-actions .text-btn {
-    margin-top: 2px;
+  .form-actions {
+    margin-top: 6px;
+  }
+
+  .form-actions .text-btn {
     padding: 6px;
   }
 
+  .players-column {
+    margin-bottom: 9px;
+  }
+
+  .players-column .setting-group {
+    margin-bottom: 6px;
+  }
+
   .menu-content {
-    max-height: calc(100vh - 16px);
+    /* Of what the browser's own bars leave. */
+    max-height: calc(100% - 16px);
     padding-top: 12px;
     padding-bottom: 12px;
   }
@@ -2063,16 +2070,6 @@ button:focus-visible,
     padding: 4px 0;
   }
 
-  .toggles {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 8px 16px;
-  }
-
-  .toggles .timer-setting {
-    grid-column: 1 / -1;
-  }
-
   .timer-setting {
     padding: 0;
     font-size: 0.75rem;
@@ -2088,24 +2085,14 @@ button:focus-visible,
     font-size: 0.8rem;
   }
 
-  .toggles .toggle {
-    gap: 8px;
-    padding: 0;
-    font-size: 0.65rem;
-  }
-
-  .toggle-note {
-    display: none;
-  }
-
-  .menu-actions button {
+  .form-actions .secondary-btn {
     padding-top: 10px;
     padding-bottom: 10px;
   }
 }
 
 /* The smallest phones, with the browser's own bars in the way. */
-@media (max-width: 759px) and (max-height: 600px) {
+@media (max-width: 759px) and (max-height: 600px), (max-height: 500px) {
   .menu-content {
     padding-top: 8px;
     padding-bottom: 8px;
@@ -2121,8 +2108,203 @@ button:focus-visible,
   }
 
   .setting-group,
+  .players-column,
   .party-options {
     margin-bottom: 7px;
+  }
+
+  .form-actions {
+    margin-top: 3px;
+  }
+}
+
+/* Phones on their side have the least height, so the way to start goes under the players. */
+@media (min-width: 501px) and (max-height: 500px) {
+  .menu-content {
+    width: calc(100% - 24px);
+    max-width: 580px;
+    max-height: calc(100% - 8px);
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+
+  .menu-content.with-form {
+    max-width: 760px;
+  }
+
+  .menu-content h1 {
+    font-size: 1.3rem;
+  }
+
+  .online-entry,
+  .online-room {
+    margin-top: 2px;
+  }
+
+  .with-form:not(:has(.online-room)),
+  .with-form .online-room {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto auto 1fr auto;
+    column-gap: 20px;
+  }
+
+  .with-form .menu-columns {
+    display: contents;
+  }
+
+  .with-form > .menu-header {
+    grid-column: 1 / -1;
+  }
+
+  .with-form .game-options {
+    grid-area: 2 / 1 / span 3;
+  }
+
+  .with-form .players-column {
+    grid-area: 2 / 2;
+  }
+
+  .with-form .start-row {
+    grid-area: 3 / 2;
+    align-self: end;
+  }
+
+  .with-form .form-actions {
+    grid-area: 4 / 2;
+  }
+
+  .form-actions button {
+    font-size: min(0.95rem, 2.3vw);
+  }
+
+  .form-actions .secondary-btn {
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+
+  .name-list,
+  .with-form .name-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* In a room, the options take the whole left side. */
+  .with-form .online-room .game-options {
+    grid-row: 1 / span 4;
+  }
+
+  .with-form .room-code-row {
+    grid-area: 1 / 2;
+  }
+
+  .room-code-row,
+  .room-code-row > div {
+    gap: 10px;
+    margin-bottom: 4px;
+  }
+
+  .room-code-row > div {
+    display: flex;
+    align-items: baseline;
+    margin: 0;
+  }
+
+  .room-code-row .setting-label {
+    margin: 0;
+    white-space: nowrap;
+  }
+
+  .room-code {
+    font-size: 1.25rem;
+    letter-spacing: 3px;
+  }
+
+  .room-code-row .copy-btn {
+    min-height: 0;
+    max-width: none;
+    padding: 5px 10px;
+    font-size: 0.8rem;
+    white-space: nowrap;
+  }
+
+  .guest-options {
+    margin-bottom: 4px;
+    font-size: 0.85rem;
+  }
+
+  /* Joining and creating are side by side. */
+  .online-entry {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) auto minmax(0, 2fr);
+    column-gap: 12px;
+    align-items: end;
+  }
+
+  .online-entry > * {
+    grid-column: 1 / -1;
+  }
+
+  .online-entry .join-form {
+    grid-column: 1;
+  }
+
+  .online-entry .divider {
+    grid-column: 2;
+    margin-bottom: 20px;
+  }
+
+  .online-entry .create-btn {
+    grid-column: 3;
+    margin: 0 0 7px;
+  }
+
+  .online-status {
+    margin-top: 4px;
+  }
+}
+
+@media (min-width: 501px) and (max-width: 640px) and (max-height: 500px) {
+  .menu-content {
+    width: calc(100% - 12px);
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+
+  .with-form:not(:has(.online-room)),
+  .with-form .online-room {
+    column-gap: 14px;
+  }
+
+  .party-options {
+    gap: 4px;
+  }
+
+  .party-options > * {
+    padding-left: 2px;
+    padding-right: 2px;
+    font-size: 0.7rem;
+  }
+
+  .timer-setting,
+  .timer-setting select {
+    gap: 4px;
+    font-size: 0.72rem;
+  }
+
+  .timer-setting select {
+    padding-left: 2px;
+    padding-right: 0;
+  }
+
+  .name-row,
+  .name-row input {
+    font-size: 0.85rem;
+  }
+
+  .name-list .name-row {
+    gap: 5px;
+    padding-left: 7px;
+    padding-right: 7px;
   }
 }
 
@@ -2230,7 +2412,7 @@ button:focus-visible,
     padding: 6px;
   }
 
-  .theme-open-btn {
+  .settings-open-btn {
     right: 8px;
     bottom: 8px;
   }
@@ -2272,17 +2454,105 @@ button:focus-visible,
 }
 
 /* Phones on their side, where the players are to the left. */
-@media (max-height: 450px) and (min-aspect-ratio: 7/5) {
-  .gameover-panel.with-score {
-    padding: 8px 76px 8px 228px;
+@media (max-height: 500px) and (min-aspect-ratio: 7/5) {
+  .gameover-panel {
+    padding: 8px 76px 8px 8px;
   }
 
-  .with-score .gameover-content {
+  /* The score is on the left, and everything else on the right. */
+  .gameover-content {
+    display: grid;
+    grid-template-columns: minmax(0, 6fr) minmax(0, 5fr);
+    grid-template-rows: repeat(7, auto) 1fr;
+    column-gap: 20px;
     width: 100%;
-    padding: 10px 20px 4px;
+    max-width: 600px;
+    padding: 10px 16px 6px;
   }
 
-  .with-score h2 {
+  .gameover-content .match-result {
+    display: contents;
+  }
+
+  .gameover-content h2 {
+    grid-column: 1 / -1;
+  }
+
+  .gameover-content .match-result > *,
+  .gameover-content > :not(h2) {
+    grid-column: 2;
+  }
+
+  .gameover-content .match-result > .standings {
+    grid-area: 2 / 1 / span 7;
+    align-self: start;
+  }
+
+  .gameover-content .again-btn {
+    margin-top: 10px;
+  }
+
+  .gameover-content .awards {
+    gap: 4px;
+    border-top: none;
+  }
+
+  /* Who won goes below what it is for. */
+  .awards > div {
+    flex-wrap: wrap;
+    gap: 0 8px;
+  }
+
+  .awards dd {
+    flex-basis: 100%;
+    justify-content: flex-start;
+    padding-left: 22px;
+  }
+
+  .award-winner {
+    text-align: left;
+  }
+
+  .standings th,
+  .standings td {
+    padding-left: 10px;
+  }
+
+  .break-actions {
+    flex-wrap: wrap;
+  }
+
+  /* Stays between the players and the buttons. */
+  .pause-panel {
+    padding: 8px 88px 8px calc(var(--names-width) + 16px);
+  }
+
+  .pause-content {
+    width: 100%;
+    max-height: 100%;
+    padding: 10px 20px;
+    overflow-y: auto;
+  }
+
+  .pause-content h2 {
+    font-size: 1.2rem;
+  }
+
+  .pause-content p {
+    margin-top: 2px;
+    font-size: 0.85rem;
+  }
+
+  .pause-content .standings {
+    margin-top: 6px;
+  }
+
+  .pause-content button {
+    margin-top: 10px;
+    padding: 8px 24px;
+  }
+
+  .gameover-content h2 {
     margin-bottom: 4px;
     font-size: 1.1rem;
   }
@@ -2311,17 +2581,70 @@ button:focus-visible,
   }
 
   .break-actions button,
-  .with-score .primary-btn {
+  .gameover-panel .primary-btn {
     padding-top: 8px;
     padding-bottom: 8px;
   }
 
-  .with-score .room-result {
-    margin-bottom: 4px;
-  }
-
-  .with-score .text-btn {
+  .gameover-panel .text-btn {
     margin-top: 0;
     padding: 6px;
+    font-size: 0.85rem;
+    white-space: nowrap;
+  }
+}
+
+/* The result takes the place of the list of players, so emotes are in the table instead. */
+@media (max-height: 500px) and (min-aspect-ratio: 7/5) and (max-width: 799px) {
+  .over-result .hud-players {
+    display: none;
+  }
+
+  .gameover-content .standings tbody th > div {
+    position: relative;
+  }
+
+  .gameover-content .emote-spot {
+    display: block;
+    left: calc(100% - 8px);
+  }
+
+  .gameover-content .emote-bubble {
+    padding: 1px 8px;
+    font-size: 0.8rem;
+  }
+
+  .gameover-content .emote-bubble.emoji {
+    font-size: 1.3rem;
+  }
+}
+
+/* Wide enough to keep the players in sight. */
+@media (max-height: 500px) and (min-width: 800px) {
+  .gameover-panel {
+    padding-left: 216px;
+  }
+}
+
+/* Short phones held upright, where the players are above the result. */
+@media (max-width: 500px) and (max-height: 600px) {
+  .standings th,
+  .standings td {
+    padding-top: 2px;
+    padding-bottom: 2px;
+  }
+
+  .gameover-panel .primary-btn {
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+
+  .gameover-panel .text-btn {
+    margin-top: 4px;
+    padding: 6px;
+  }
+
+  .gameover-panel .match-result {
+    margin-bottom: 8px;
   }
 }

@@ -1,18 +1,15 @@
 import { BOARD_SIZES, GAME_MODES, SERIES_LENGTHS, TURN_LENGTHS } from '../app/settings';
-import type { GameMode } from '../app/settings';
+import type { GameOptions } from '../app/settings';
 import { DIFFICULTIES } from '../game/difficulty';
-import type { Difficulty } from '../game/difficulty';
 import { EMOTE_IDS } from '../game/emotes';
 import type { Emote } from '../game/emotes';
 import { MAX_PLAYERS, MIN_PLAYERS, createGame, isPartyAction, playAction } from '../game/engine';
 import { MAX_NAME_LENGTH } from '../game/names';
 import type { Feats } from '../game/awards';
 import { SCORINGS } from '../game/score';
-import type { Score, Scoring, Tally } from '../game/score';
+import type { Score, Tally } from '../game/score';
 import { BOARD_SHAPES } from '../game/shapes';
-import type { BoardShape } from '../game/shapes';
 import { TIME_UP_RULES } from '../game/timeUp';
-import type { TimeUpRule } from '../game/timeUp';
 import { POWER_UPS, ZONE_CHOICES } from '../game/types';
 import type {
   Action,
@@ -21,12 +18,13 @@ import type {
   Position,
   PowerUp,
   PowerUpUse,
-  ZoneChoice,
 } from '../game/types';
-import { MAX_SCORES } from './scoreKeeper';
-import type { KeptScore } from './scoreKeeper';
-import { SURPRISES } from './surprise';
-import type { Setup, Surprise } from './surprise';
+import { BREAK_MS } from '../match/contest';
+import type { Break, Match, SavedContest, SeatScore, Series } from '../match/contest';
+import { MAX_SCORES } from '../match/scoreKeeper';
+import type { KeptScore } from '../match/scoreKeeper';
+import { SURPRISES } from '../match/surprise';
+import type { Setup } from '../match/surprise';
 
 /** Increase when a change would stop older pages from playing with newer ones. */
 export const PROTOCOL_VERSION = 16;
@@ -34,9 +32,6 @@ export const PROTOCOL_VERSION = 16;
 /** An online game resumes by itself after this long, so nobody can hold it up forever. */
 export const MAX_PAUSE_MS = 120_000;
 export const PAUSES_PER_PLAYER = 3;
-
-/** Between the games of a series. */
-export const BREAK_MS = 10_000;
 
 /** How many different games luck can lead to. */
 export const SEEDS = 2 ** 32;
@@ -54,62 +49,15 @@ export type WireAction =
   | `grounded:${number}`
   | 'scatter';
 
-/** What the host chooses for the next game, or the next series. */
-export interface RoomOptions {
-  mode: GameMode;
-  hidePowerUps: boolean;
-  zones: ZoneChoice;
-  hasSpecialCells: boolean;
-  boardSize: number;
-  boardShape: BoardShape;
-  aiCount: number;
-  difficulty: Difficulty;
-  turnSeconds: number;
-  timeUp: TimeUpRule;
-  /** One of `SERIES_LENGTHS`. */
-  gameCount: number;
-  /** Only matters in a series. The first game is always what the host chose. */
-  surprise: Surprise;
-  scoring: Scoring;
-}
-
-/** Several games back to back, for one of `SERIES_LENGTHS` above 1. */
-export interface Series {
-  length: number;
-  /** How many of the games are finished. */
-  played: number;
-}
-
-/** The time between two games of a series. */
-export interface Break {
-  /** How long until the next game, or null while the host is holding it. */
-  msLeft: number | null;
-  /** Indices in `players` of those who do not want to wait. */
-  ready: number[];
-}
-
-export interface LobbyScore extends Score {
-  /** Index among `players` and then `aiNames`, or null if they are not here any more. */
-  seat: number | null;
-}
-
-export interface Lobby extends RoomOptions {
-  /** People in the room, host first. */
+export interface Lobby extends Match {
+  /** People in the room, host first. They take the first seats, and AI players the rest. */
   players: string[];
   /** Index in `players` of whoever receives this. */
   you: number;
-  /** Whether a game is under way. */
-  inGame: boolean;
   /** Index in `players` of whoever the host chose to take over, if anyone. */
   coHost: number | null;
   /** As many as `aiCount`. Nobody in the room has one of these names. */
   aiNames: string[];
-  /** Everyone here, and those who left with points. */
-  scores: LobbyScore[];
-  /** The one being played, or the last one if that was the latest thing to happen. */
-  series: Series | null;
-  /** Null unless a series is about to go on. */
-  break: Break | null;
 }
 
 export interface Member {
@@ -119,7 +67,7 @@ export interface Member {
 }
 
 /** What the next host needs, besides what every guest knows, to take over the room. */
-export interface Succession {
+export interface Succession extends SavedContest {
   /** Everyone with a place in the room, in order of joining but with the host first. */
   members: (Member & { hasLeft: boolean })[];
   /**
@@ -130,10 +78,6 @@ export interface Succession {
   /** By seat. */
   pausesUsed: number[];
   lastGameId: number;
-  scores: KeptScore[];
-  series: Series | null;
-  /** What the games of the series were played on so far. */
-  past: Setup[];
 }
 
 export interface PauseStatus {
@@ -146,7 +90,7 @@ export interface PauseStatus {
 }
 
 /** A whole game so far. Actions are deterministic, so replaying them gives the board. */
-export interface GameSnapshot extends RoomOptions, PauseStatus {
+export interface GameSnapshot extends GameOptions, PauseStatus {
   /** Tells apart messages from different games in the same room. */
   gameId: number;
   /**
@@ -219,29 +163,6 @@ function partyActionFromWire(
   if (use === 'scatter') return { use };
   if (use === 'grounded') return { use, playerId: Number(target) };
   return { use, at: toPosition(Number(target)) };
-}
-
-/** Takes the options out of something that has more in it. */
-export function pickOptions({
-  mode,
-  hidePowerUps,
-  zones,
-  hasSpecialCells,
-  boardSize,
-  boardShape,
-  aiCount,
-  difficulty,
-  turnSeconds,
-  timeUp,
-  gameCount,
-  surprise,
-  scoring,
-}: RoomOptions): RoomOptions {
-  const party = { hidePowerUps, zones, hasSpecialCells };
-  const board = { boardSize, boardShape };
-  const timer = { turnSeconds, timeUp };
-  const series = { gameCount, surprise, scoring };
-  return { mode, ...party, ...board, aiCount, difficulty, ...timer, ...series };
 }
 
 /** Trims a name to what the game allows, or returns `fallback` if nothing is left. */
@@ -370,7 +291,7 @@ function parseAction(data: Record<string, unknown>) {
   return { type: 'action' as const, gameId, index, action };
 }
 
-function parseOptions(data: Record<string, unknown>): RoomOptions | null {
+function parseOptions(data: Record<string, unknown>): GameOptions | null {
   const { mode, hidePowerUps, zones, hasSpecialCells, boardSize, boardShape } = data;
   const { aiCount, difficulty, turnSeconds, timeUp, gameCount, surprise, scoring } = data;
   if (!isOneOf(GAME_MODES, mode)) return null;
@@ -425,7 +346,7 @@ function parseBreak(data: unknown, playerCount: number): Break | null | undefine
   return { msLeft, ready };
 }
 
-function parseLobbyScore(data: unknown, seatCount: number): LobbyScore | null {
+function parseLobbyScore(data: unknown, seatCount: number): SeatScore | null {
   const score = parseScore(data);
   if (!score) return null;
   const { seat } = data as { seat: unknown };

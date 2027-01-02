@@ -18,7 +18,7 @@ A sleek 3D Chain Reaction board game built with Three.js and Vite.
 - 🌐 **Online Multiplayer** - Share a room code or link and play from your own devices
 - ✏️ **Player Names** - Everyone gets a random name, which you can change before starting
 - ⏱️ **Turn Timer** - 15 to 90 seconds a turn or no limit, with a choice of what happens when time runs out
-- 🏆 **Scores and Series** - Online rooms keep score, and can play up to 10 games back to back
+- 🏆 **Scores and Series** - Keep score from game to game, and play up to 10 back to back, on one device or online
 - ⏸️ **Pausing** - Take a break, on one device or online
 - 😂 **Messages and Emotes** - Cheer or tease the others, and watch the AI players answer back
 - 🧭 **Movable View** - Drag to turn and tilt the board, pinch or scroll to zoom in
@@ -62,6 +62,9 @@ Choose **Help** and then **Learn to Play** in the menu to learn these by playing
 5. A player with no balls left after their first turn is out, and the last player standing wins
 
 Undo returns to your previous turn, taking back any AI moves made since.
+
+**Settings** has the theme, 2D grid, sound effects and tap to confirm. It opens from every menu and,
+with ⚙️, during a game. The browser remembers these.
 
 The turn timer allows 15, 30, 60 or 90 seconds a turn, or can be turned off. When someone runs
 out of time, one of these happens:
@@ -139,11 +142,44 @@ moves first after that has an advantage.
 **Hide power-ups** means others only see how many you have saved. The menu beside it sets
 whether zones are mixed, always of one type, or left out. **Special cells** turns those on or off.
 
+## Scores and Series
+
+The score adds up from game to game, on one device and in online rooms alike, and the turn to go
+first moves on with every game. You get a point for each player who is out before you, so a win is
+worth 1 point with two players and 3 with four. Players who go out in the same reaction get the
+same. AI players score too. Choose **Score: wins** to count only games won.
+
+Next to the start button, set how many games to play: 1, 3, 5, 7 or 10. With more than one, it is a
+series:
+
+- Between games, everyone sees the standings for 10 seconds. On one device, **Start Now** skips the
+  rest. In a room, the next game starts early once everyone is ready.
+- Surprise boards 🎲: with **Any board**, every game after the first picks another shape, and the
+  size varies. With **Anything**, it picks Classic or Party as well. The break shows what is next,
+  and boards that would be too crowded or take too long for the number of players are left out.
+- **Hold** stops the countdown and goes back to the menu or room, for example to change the board.
+- **End Series** stops early. The points stay, but nobody wins the series.
+- Most points wins a trophy 🏆. If that is a tie, whoever won more games does, or else they share it.
+- Awards at the end go to the longest chain reaction 💥, the most captured cells 🎯, and the best
+  comeback 🚀: winning a game after having the smallest part of the balls.
+
+**Clear Score** takes everyone back to 0, after asking, and only between games.
+
+On one device, the score lasts until the page is closed or reloaded, and belongs to the seat, so
+changing a name keeps it. A game that you leave before the end does not count, and a series carries
+on from there. In a room, it lasts for as long as the room is open, and the host decides about all
+of this. Players who leave keep their points in case they come back from the same browser tab, and
+people who join during a game wait in the room for the next one.
+
 ## Playing Online
 
 1. Choose **Play Online**, then **Create a Room**
 2. Send friends the room code or link, for up to 6 players including AI
-3. Pick the mode, board, any AI players and their difficulty, and the turn timer, then start
+3. Pick the mode, board, any AI players and their difficulty, the turn timer and the number of games,
+   then start
+
+The room starts with whatever you had chosen in the main menu, and what you change there as the host
+is still chosen when you go back. Your name comes along as well.
 
 No two players share a name. A second Joe to join becomes "Joe 2", and an AI player called Joe
 gets a new name if a person called Joe joins.
@@ -156,30 +192,6 @@ else becomes the host and the game carries on. That is the co-host ⭐, or else 
 The host 👑 can tap a player in the room to make them the co-host, or to hand over to them at once.
 This takes about 5 seconds, or up to a couple of minutes if the host's connection drops without
 warning. Anyone who reloads the page can join again to get their seat back.
-
-### Scores and Series
-
-The room keeps score for as long as it is open, and the turn to go first moves on with every game.
-You get a point for each player who is out before you, so a win is worth 1 point with two players
-and 3 with four. Players who go out in the same reaction get the same. AI players score too. The
-host can choose **Score: wins** in the room to count only games won.
-
-Next to the start button, the host sets how many games to play: 1, 3, 5, 7 or 10. With more than
-one, it is a series:
-
-- Between games, everyone sees the standings for 10 seconds, or less once everyone is ready.
-- Surprise boards 🎲: with **Any board**, every game after the first picks another shape, and the
-  size varies. With **Anything**, it picks Classic or Party as well. The break shows what is next,
-  and boards that would be too crowded or take too long for the number of players are left out.
-- **Hold** stops the countdown and takes the host to the room, for example to change the board.
-- **End Series** stops early. The points stay, but nobody wins the series.
-- Most points wins a trophy 🏆. If that is a tie, whoever won more games does, or else they share it.
-- Awards at the end go to the longest chain reaction 💥, the most captured cells 🎯, and the best
-  comeback 🚀: winning a game after having the smallest part of the balls.
-
-**Clear Score** takes everyone back to 0, after asking. Only the host can do that, and only between
-games. Players who leave keep their points in case they come back from the same browser tab, and
-people who join during a game wait in the room for the next one.
 
 ### Pausing and Privacy
 
@@ -227,7 +239,7 @@ A more chaotic way to play, where luck matters and power-ups build up during the
 - [x] Series of games back to back
 - [x] Awards after a series, such as the longest chain reaction
 - [x] Another board or mode for every game of a series
-- [ ] Scores and series on one device
+- [x] Scores and series on one device
 
 ### Later
 

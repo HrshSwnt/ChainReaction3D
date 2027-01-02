@@ -6,7 +6,7 @@ import type { Score, Scoring, Tally } from '../game/score';
 /** With more than this, the scores of people who left are forgotten, oldest first. */
 export const MAX_SCORES = 20;
 
-/** Who a score belongs to: a person's secret, or the position of an AI player among them. */
+/** Who a score belongs to: text for a person, such as their secret, or a number for an AI player. */
 export type Owner = string | number;
 
 /** Someone playing, or about to. */
@@ -17,11 +17,11 @@ export interface Entrant {
 
 export interface KeptScore extends Score {
   owner: Owner;
-  /** The last game in which they had the first turn, or 0. */
+  /** Higher the later they last had the first turn. 0 if they never had it. */
   lastStart: number;
 }
 
-/** Everyone's points in a room. Those who leave keep theirs, in case they come back. */
+/** Everyone's points. Those who leave keep theirs, in case they come back. */
 export class ScoreKeeper {
   constructor(private scores: KeptScore[] = []) {}
 
@@ -45,11 +45,11 @@ export class ScoreKeeper {
   }
 
   /** Picks whoever has waited longest for the first turn, and returns their seat. */
-  chooseFirst(entrants: readonly Entrant[], gameId: number): number {
+  chooseFirst(entrants: readonly Entrant[]): number {
     const waits = entrants.map(({ owner }) => this.find(owner)?.lastStart ?? 0);
     const seat = waits.indexOf(Math.min(...waits));
     const score = this.find(entrants[seat].owner);
-    if (score) score.lastStart = gameId;
+    if (score) score.lastStart = 1 + Math.max(...this.scores.map(({ lastStart }) => lastStart));
     return seat;
   }
 

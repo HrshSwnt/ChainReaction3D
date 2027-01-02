@@ -5,6 +5,7 @@ import { chooseAction } from '../game/partyAI';
 import type { TimeUpRule } from '../game/timeUp';
 import type { Action, GameState } from '../game/types';
 import { Gate } from './gate';
+import type { GameOptions } from './settings';
 
 export interface Pause {
   /** Who paused the game, or null when everyone shares this device. */
@@ -51,7 +52,7 @@ export interface GameSession {
   /** Called for every action as soon as it is taken, before it is animated. */
   actionPlayed(action: Action, before: GameState, after: GameState): void;
   /** Called once the last move of the game has been shown. */
-  gameEnded(): void;
+  gameEnded(state: GameState): void;
   /** Tells the other devices what the person here, or an AI player, said. */
   sendEmote(playerId: number, emote: Emote): void;
 }
@@ -68,11 +69,10 @@ export async function thinkAndChoose(state: GameState, difficulty: Difficulty): 
 
 /** Everyone shares this device, playing against each other and the AI. */
 export function createLocalSession(
-  turnSeconds: number,
-  timeUp: TimeUpRule,
-  hidesPowerUps = false,
-  difficulty: Difficulty = 'medium',
+  options: Pick<GameOptions, 'turnSeconds' | 'timeUp' | 'hidePowerUps' | 'difficulty'>,
+  onGameEnded: (state: GameState) => void = () => {},
 ): GameSession {
+  const { turnSeconds, timeUp, hidePowerUps, difficulty } = options;
   const gate = new Gate();
   let pause: Pause | null = null;
   return {
@@ -81,7 +81,7 @@ export function createLocalSession(
     away: new Set(),
     runsAI: true,
     timeUp,
-    hidesPowerUps,
+    hidesPowerUps: hidePowerUps,
     get pause() {
       return pause;
     },
@@ -100,7 +100,7 @@ export function createLocalSession(
     },
     canUndo,
     actionPlayed: () => {},
-    gameEnded: () => {},
+    gameEnded: onGameEnded,
     sendEmote: () => {},
   };
 }

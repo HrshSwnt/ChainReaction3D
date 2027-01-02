@@ -1,10 +1,10 @@
 import { createElement, query } from './dom';
 
-/** A labelled on/off switch. `note` is left out where space is tight. */
-export function createToggle(label: string, onChange: (on: boolean) => void, note = '') {
+/** A labelled on/off switch. */
+export function createToggle(label: string, onChange: (on: boolean) => void) {
   const element = createElement(`
     <label class="toggle">
-      <span>${label}${note && ` <span class="toggle-note">(${note})</span>`}</span>
+      <span>${label}</span>
       <input type="checkbox" role="switch" />
     </label>
   `);

@@ -1,5 +1,4 @@
 import type { HudStatus } from '../app/controller';
-import { EMOTES } from '../game/emotes';
 import type { Emote } from '../game/emotes';
 import { isAlive } from '../game/engine';
 import { nameSuffix } from '../game/names';
@@ -7,11 +6,9 @@ import { BAR_SIZE } from '../game/party';
 import type { GameState, PartyState, Player, PowerUp } from '../game/types';
 import { playerColor } from '../theme';
 import { createElement, query } from './dom';
-import { emoteKind } from './emotePicker';
+import { EmoteSpot } from './emoteSpot';
 import { getTrayOwner } from './powerTray';
 import { POWER_UP_TEXTS } from './powerUpTexts';
-
-const BUBBLE_MS = 3500;
 
 interface Item {
   element: HTMLElement;
@@ -19,8 +16,7 @@ interface Item {
   /** Saved power-ups, and the power bar below them. */
   saved: HTMLElement;
   bar: HTMLElement;
-  bubble: HTMLElement;
-  timer?: ReturnType<typeof setTimeout>;
+  bubble: EmoteSpot;
 }
 
 /** Everyone in the game, with what they say in a bubble beside them. */
@@ -48,26 +44,16 @@ export class PlayerList {
   }
 
   showEmote(playerId: number, emote: Emote) {
-    this.showBubble(playerId, EMOTES[emote], emoteKind(emote));
+    this.items[playerId]?.bubble.showEmote(emote);
   }
 
   showPowerUp(playerId: number, powerUp: PowerUp) {
     const { icon, name } = POWER_UP_TEXTS[powerUp];
-    this.showBubble(playerId, `${icon} ${name}`, 'words');
-  }
-
-  private showBubble(playerId: number, text: string, kind: string) {
-    const item = this.items[playerId];
-    if (!item) return;
-    clearTimeout(item.timer);
-    const bubble = createElement(`<span class="emote-bubble ${kind}"></span>`);
-    bubble.textContent = text;
-    item.bubble.replaceChildren(bubble);
-    item.timer = setTimeout(() => item.bubble.replaceChildren(), BUBBLE_MS);
+    this.items[playerId]?.bubble.show(`${icon} ${name}`, 'words');
   }
 
   private rebuild(players: readonly Player[]) {
-    this.items.forEach(({ timer }) => clearTimeout(timer));
+    this.items.forEach(({ bubble }) => bubble.clear());
     this.players = players;
     this.items = players.map(({ id }) => {
       const element = createElement(`
@@ -76,16 +62,17 @@ export class PlayerList {
           <span class="player-label"></span>
           <span class="saved-power-ups" role="img"></span>
           <span class="power-bar" role="img"></span>
-          <span class="emote-spot" role="status"></span>
         </div>
       `);
       element.style.setProperty('--player-color', playerColor(id));
+      const bubble = new EmoteSpot();
+      element.append(bubble.element);
       return {
         element,
         label: query(element, '.player-label'),
         saved: query(element, '.saved-power-ups'),
         bar: query(element, '.power-bar'),
-        bubble: query(element, '.emote-spot'),
+        bubble,
       };
     });
     this.element.replaceChildren(...this.items.map(({ element }) => element));

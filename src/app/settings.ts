@@ -1,13 +1,16 @@
 import type { Difficulty } from '../game/difficulty';
+import type { Scoring } from '../game/score';
 import type { BoardShape } from '../game/shapes';
 import type { TimeUpRule } from '../game/timeUp';
 import type { ZoneChoice } from '../game/types';
+import type { Surprise } from '../match/surprise';
 
 /** Classic has no luck. Party adds power-ups, crates, zones and special cells. */
 export const GAME_MODES = ['classic', 'party'] as const;
 export type GameMode = (typeof GAME_MODES)[number];
 
-export interface GameSettings {
+/** What can be chosen for the next game, or the next series, on one device and in a room alike. */
+export interface GameOptions {
   mode: GameMode;
   /** In Party games, whether others only see how many power-ups someone has saved. */
   hidePowerUps: boolean;
@@ -17,16 +20,26 @@ export interface GameSettings {
   hasSpecialCells: boolean;
   boardSize: number;
   boardShape: BoardShape;
-  playerCount: number;
   aiCount: number;
   /** How well every AI player plays. */
   difficulty: Difficulty;
-  /** One per seat, including seats beyond `playerCount` that are not in use. */
-  playerNames: string[];
-  tapToConfirm: boolean;
   /** One of `TURN_LENGTHS`. */
   turnSeconds: number;
   timeUp: TimeUpRule;
+  /** One of `SERIES_LENGTHS`. */
+  gameCount: number;
+  /** Only matters in a series. The first game is always what was chosen. */
+  surprise: Surprise;
+  scoring: Scoring;
+}
+
+/** Everything that is set on this device. */
+export interface GameSettings extends GameOptions {
+  /** How many share this device, including AI players. */
+  playerCount: number;
+  /** One per seat, including seats beyond `playerCount` that are not in use. */
+  playerNames: string[];
+  tapToConfirm: boolean;
   soundEnabled: boolean;
 }
 
@@ -37,7 +50,7 @@ export const AI_COUNTS = [0, 1, 2, 3, 4, 5, 6];
 /** In seconds. 0 means no limit. */
 export const TURN_LENGTHS = [0, 15, 30, 60, 90];
 
-/** How many games an online room can play back to back. 1 is not a series. */
+/** How many games can be played back to back. 1 is not a series. */
 export const SERIES_LENGTHS = [1, 3, 5, 7, 10];
 
 export const DEFAULT_SETTINGS: Readonly<GameSettings> = {
@@ -54,5 +67,31 @@ export const DEFAULT_SETTINGS: Readonly<GameSettings> = {
   tapToConfirm: false,
   turnSeconds: 30,
   timeUp: 'ai',
+  gameCount: 1,
+  surprise: 'none',
+  scoring: 'points',
   soundEnabled: true,
 };
+
+/** Takes the options out of something that has more in it. */
+export function pickOptions({
+  mode,
+  hidePowerUps,
+  zones,
+  hasSpecialCells,
+  boardSize,
+  boardShape,
+  aiCount,
+  difficulty,
+  turnSeconds,
+  timeUp,
+  gameCount,
+  surprise,
+  scoring,
+}: GameOptions): GameOptions {
+  const party = { hidePowerUps, zones, hasSpecialCells };
+  const board = { boardSize, boardShape };
+  const timer = { turnSeconds, timeUp };
+  const series = { gameCount, surprise, scoring };
+  return { mode, ...party, ...board, aiCount, difficulty, ...timer, ...series };
+}

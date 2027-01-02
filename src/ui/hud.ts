@@ -3,7 +3,7 @@ import type { Emote } from '../game/emotes';
 import { getCurrentPlayer, getMover } from '../game/engine';
 import type { GameState, Player, PowerUp, ZoneKind } from '../game/types';
 import { getRoundsClosed } from '../game/zones';
-import type { Lobby } from '../net/protocol';
+import type { Match } from '../match/contest';
 import { playerColor } from '../theme';
 import { Countdown } from './countdown';
 import { createElement, query } from './dom';
@@ -30,7 +30,7 @@ const DOOR_ICON = `
 
 interface HudHandlers extends PowerTrayHandlers {
   onOpenEmotes(): void;
-  onOpenThemes(): void;
+  onOpenSettings(): void;
   onPause(): void;
   onUndo(): void;
   /** Ends a game on this device, or leaves an online room. */
@@ -90,7 +90,7 @@ export class Hud {
             <button type="button" class="hud-btn quit-btn"></button>
           </div>
         </div>
-        <button type="button" class="hud-btn theme-open-btn" title="Theme" aria-label="Theme">🎨</button>
+        <button type="button" class="hud-btn settings-open-btn" title="Settings" aria-label="Settings">⚙️</button>
       </div>
     `);
     this.currentPlayer = query(this.element, '.current-player');
@@ -105,7 +105,7 @@ export class Hud {
     this.emoteButton = query<HTMLButtonElement>(this.element, '.emote-open-btn');
     this.emoteButton.addEventListener('click', handlers.onOpenEmotes);
 
-    query(this.element, '.theme-open-btn').addEventListener('click', handlers.onOpenThemes);
+    query(this.element, '.settings-open-btn').addEventListener('click', handlers.onOpenSettings);
     this.pauseButton.addEventListener('click', handlers.onPause);
     this.undoButton.addEventListener('click', handlers.onUndo);
     this.quitButton = query<HTMLButtonElement>(this.element, '.quit-btn');
@@ -135,7 +135,7 @@ export class Hud {
     this.powerTray.update(state, status);
   }
 
-  setSeries({ series, inGame }: Lobby) {
+  setMatch({ series, inGame }: Match) {
     // The game is over as soon as the last move is made, but that is still being shown.
     if (!inGame) return;
     this.gameNumber = series ? `Game ${series.played + 1} of ${series.length}` : '';
@@ -161,7 +161,7 @@ export class Hud {
     if (state.moverId !== current.id) this.setPlayerNote('Moving for ', current);
     else if (missed !== undefined) this.setPlayerNote('🚫 [No move for ]', state.players[missed]);
     else if (last?.action === 'skip') this.setPlayerNote('Skipped ', state.players[last.moverId]);
-    else this.setNote(describeZone(state) || (this.online ? this.gameNumber : ''));
+    else this.setNote(describeZone(state) || this.gameNumber);
   }
 
   private setPlayerNote(text: string, { id, name: playerName }: Player) {

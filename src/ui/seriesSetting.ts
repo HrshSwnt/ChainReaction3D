@@ -1,12 +1,12 @@
 import { SERIES_LENGTHS } from '../app/settings';
+import type { GameOptions } from '../app/settings';
 import { SCORINGS } from '../game/score';
 import type { Scoring } from '../game/score';
-import type { RoomOptions } from '../net/protocol';
-import { SURPRISES } from '../net/surprise';
-import type { Surprise } from '../net/surprise';
+import { SURPRISES } from '../match/surprise';
+import type { Surprise } from '../match/surprise';
 import { createElement } from './dom';
 
-type SeriesOptions = Pick<RoomOptions, 'gameCount' | 'surprise' | 'scoring'>;
+type SeriesOptions = Pick<GameOptions, 'gameCount' | 'surprise' | 'scoring'>;
 
 const SCORING_LABELS: Record<Scoring, string> = {
   points: 'Score: points',

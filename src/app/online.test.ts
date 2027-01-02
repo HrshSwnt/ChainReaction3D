@@ -14,13 +14,13 @@ import type { RoomErrorReason } from '../net/connection';
 import { RECONNECT_FOR_MS } from '../net/guestRoom';
 import { LATE_MOVE_MS, RETURN_GRACE_MS } from '../net/hostRoom';
 import {
-  BREAK_MS,
   MAX_PAUSE_MS,
   PAUSES_PER_PLAYER,
   PROTOCOL_VERSION,
-  pickOptions,
 } from '../net/protocol';
-import type { RoomOptions } from '../net/protocol';
+import { BREAK_MS } from '../match/contest';
+import { pickOptions } from './settings';
+import type { GameOptions } from './settings';
 import { MemoryTransport } from '../net/testing';
 import { AI_EMOTE_DELAY_MS, GameController } from './controller';
 import type { HudStatus } from './controller';
@@ -30,13 +30,13 @@ import { AI_THINK_MS } from './session';
 import { DEFAULT_SETTINGS } from './settings';
 
 const TURN_MS = 30_000;
-const UNTIMED: RoomOptions = {
+const UNTIMED: GameOptions = {
   ...{ mode: 'classic', hidePowerUps: false, zones: 'none', hasSpecialCells: false },
   ...{ boardSize: 5, boardShape: 'square' },
   ...{ aiCount: 0, difficulty: 'medium', turnSeconds: 0, timeUp: 'ai' },
   ...{ gameCount: 1, surprise: 'none', scoring: 'points' },
 };
-const TIMED: RoomOptions = { ...UNTIMED, turnSeconds: 30 };
+const TIMED: GameOptions = { ...UNTIMED, turnSeconds: 30 };
 const LONG_ENOUGH_TO_NOTICE = PING_MS * (MAX_MISSED + 2);
 
 let transport: MemoryTransport;
@@ -75,7 +75,6 @@ class Device {
         setTargets: noop,
       },
       {
-        showSetup: () => (this.screen = 'setup'),
         showGame: () => {
           this.screen = 'game';
           this.winner = null;
@@ -1242,11 +1241,11 @@ describe('changing hosts', () => {
 });
 
 describe('Party mode online', () => {
-  const PARTY: RoomOptions = { ...UNTIMED, mode: 'party', hasSpecialCells: true };
+  const PARTY: GameOptions = { ...UNTIMED, mode: 'party', hasSpecialCells: true };
   const isParty = ({ action }: GameState['actions'][number]) => isPartyAction(action);
 
   /** Plays until a guest in seat 1 has the turn and a saved power-up that is of use. */
-  async function playToPowerUp(options: RoomOptions, seed = 1) {
+  async function playToPowerUp(options: GameOptions, seed = 1) {
     vi.spyOn(Math, 'random').mockImplementation(seededRandom(seed));
     const { host, guests, devices } = await openRoom(['Ada'], options);
     const [guest] = guests;
@@ -1456,7 +1455,7 @@ describe('Party mode online', () => {
 
 describe('the score of a room', () => {
   const FOLLOW = 6000;
-  const SERIES: RoomOptions = { ...UNTIMED, gameCount: 3 };
+  const SERIES: GameOptions = { ...UNTIMED, gameCount: 3 };
   const lobbyOf = (device: Device) => device.room!.lobby;
   const pointsOf = (device: Device, period: 'room' | 'series' = 'room') =>
     Object.fromEntries(lobbyOf(device).scores.map((score) => [score.name, score[period].points]));
@@ -1816,7 +1815,7 @@ describe('the score of a room', () => {
     });
 
     it('can surprise everyone with another board or mode for every game', async () => {
-      const options: RoomOptions = { ...SERIES, gameCount: 5, surprise: 'all' };
+      const options: GameOptions = { ...SERIES, gameCount: 5, surprise: 'all' };
       const { host, guests, devices } = await openRoom(['Ada', 'Joe'], options);
       host.online.start();
       const played: string[] = [];
@@ -1859,7 +1858,7 @@ describe('the score of a room', () => {
     });
 
     it('does not bring back a board after the host has changed', async () => {
-      const options: RoomOptions = { ...SERIES, gameCount: 7, surprise: 'board' };
+      const options: GameOptions = { ...SERIES, gameCount: 7, surprise: 'board' };
       const { host, guests, devices } = await openRoom(['Ada', 'Joe'], options);
       host.online.start();
       const shapes: string[] = [];

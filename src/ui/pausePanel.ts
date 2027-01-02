@@ -1,6 +1,6 @@
 import type { HudStatus } from '../app/controller';
 import type { GameState } from '../game/types';
-import type { Lobby } from '../net/protocol';
+import type { Match } from '../match/contest';
 import { Countdown } from './countdown';
 import { createElement, query } from './dom';
 import { Standings, hasScores } from './standings';
@@ -35,14 +35,14 @@ export class PausePanel {
   }
 
   /** The score is shown to read during a pause. */
-  setRoom(lobby: Lobby) {
-    this.hasScores = hasScores(lobby);
-    this.standings.update(lobby);
+  setMatch(match: Match) {
+    this.hasScores = hasScores(match);
+    this.standings.update(match);
   }
 
-  update(state: GameState, { pause, you, pausesLeft, online }: HudStatus) {
+  update(state: GameState, { pause, you, pausesLeft }: HudStatus) {
     this.element.hidden = pause === null;
-    this.standings.element.hidden = !online || !this.hasScores;
+    this.standings.element.hidden = !this.hasScores;
     this.countdown.set(pause?.endsAt ?? null);
     if (!pause) return;
 

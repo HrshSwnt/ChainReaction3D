@@ -1,21 +1,20 @@
+import type { Emote } from '../game/emotes';
 import { compareTallies, getLeaders } from '../game/score';
 import type { Tally } from '../game/score';
-import type { Lobby, LobbyScore } from '../net/protocol';
+import type { Player } from '../game/types';
+import type { Match, SeatScore } from '../match/contest';
 import { playerColor } from '../theme';
 import { createElement, query } from './dom';
+import { EmoteSpot } from './emoteSpot';
 import { setPlayerLabel } from './playerList';
 
-export function isSeriesOn({ series }: Pick<Lobby, 'series'>): boolean {
-  return series !== null && series.played < series.length;
-}
-
 /** Whether anyone has got anything yet. */
-export function hasScores({ scores }: Lobby): boolean {
+export function hasScores({ scores }: Match): boolean {
   return scores.some(({ room, trophies }) => room.points > 0 || trophies > 0);
 }
 
 /** Such as "Rosa wins the series!", or an empty text if nobody got a point. */
-export function describeSeriesWinner({ scores, scoring }: Lobby): string {
+export function describeSeriesWinner({ scores, scoring }: Match): string {
   const winners = getLeaders(scores, 'series', scoring);
   if (winners.length === 0) return '';
   return `${listNames(winners)} ${winners.length > 1 ? 'share' : 'wins'} the series!`;
@@ -28,14 +27,32 @@ export function listNames(people: readonly { name: string }[]): string {
   return names.length > 0 ? `${names.join(', ')} and ${last}` : last;
 }
 
-export function createTrophies(count: number): HTMLElement {
-  const element = createElement('<span class="player-badge" role="img"></span>');
+function createTrophies(count: number): HTMLElement {
+  const element = createElement('<span class="player-badge trophies" role="img"></span>');
   element.textContent = count > 1 ? `🏆${count}` : '🏆';
   element.title = element.ariaLabel = `Series won: ${count}`;
   return element;
 }
 
-/** Everyone's points, best first: for the last game, the series if there is one, and the room. */
+/**
+ * Shows the total and trophies in someone's row of a menu, once there are any. The row needs a
+ * place for both.
+ */
+export function showScore(row: HTMLElement, match: Match, score: SeatScore | undefined) {
+  const points = query(row, '.player-score');
+  points.hidden = !score || !hasScores(match);
+  row.querySelector('.trophies')?.remove();
+  if (!score || points.hidden) return;
+  points.textContent = String(score.room[match.scoring]);
+  points.title = match.scoring === 'wins' ? 'Games won' : 'Points';
+  if (score.trophies > 0) query(row, '.player-badges').append(createTrophies(score.trophies));
+}
+
+export function findScore({ scores }: Match, seat: number): SeatScore | undefined {
+  return scores.find((score) => score.seat === seat);
+}
+
+/** Everyone's points, best first: for the last game, the series if there is one, and in total. */
 export class Standings {
   readonly element = createElement(`
     <table class="standings">
@@ -44,27 +61,58 @@ export class Standings {
           <th scope="col">Player</th>
           <th scope="col" class="of-game">Game</th>
           <th scope="col" class="of-series">Series</th>
-          <th scope="col">Room</th>
+          <th scope="col">Total</th>
         </tr>
       </thead>
       <tbody></tbody>
     </table>
   `);
+  /** What is shown, to tell whether it changes. */
+  private shown = '';
+  private rows: { score: SeatScore; element: HTMLElement }[] = [];
+  /** What the players of the last game say. Kept apart, because updates replace the rows. */
+  private readonly emotes = new Map<number, { player: Player; spot: EmoteSpot }>();
 
-  update({ scores, scoring, series, you }: Lobby) {
+  /** Shows what someone says beside their name. */
+  showEmote(player: Player, emote: Emote) {
+    const spot = this.emotes.get(player.id)?.spot ?? new EmoteSpot();
+    this.emotes.set(player.id, { player, spot });
+    spot.showEmote(emote);
+    this.placeEmotes();
+  }
+
+  update({ scores, scoring, series, you }: Match) {
     const main = series ? 'series' : 'room';
     const rows = scores
-      // Someone who left before the last game is only listed in the room.
+      // Someone who left before the last game is only listed in the menu.
       .filter(({ seat, game }) => seat !== null || game !== null)
       .sort((a, b) => compareTallies(a[main], b[main], scoring));
+    // The same rows again would have bubbles pop up again.
+    const shown = JSON.stringify([rows, scoring, main, you]);
+    if (shown === this.shown) return;
+    this.shown = shown;
     this.element.classList.toggle('without-series', !series);
-    query(this.element, 'tbody').replaceChildren(
-      ...rows.map((score) => createRow(score, score.seat === you, (tally) => tally[scoring])),
-    );
+    this.rows = rows.map((score) => ({
+      score,
+      element: createRow(score, you !== null && score.seat === you, (tally) => tally[scoring]),
+    }));
+    query(this.element, 'tbody').replaceChildren(...this.rows.map(({ element }) => element));
+    this.placeEmotes();
+  }
+
+  private placeEmotes() {
+    this.emotes.forEach(({ player, spot }) => {
+      // Seats move up when someone leaves after the game, but names stay. On one device, several
+      // players can have the same name, and there the seats stay.
+      const named = this.rows.filter(({ score }) => score.name === player.name);
+      const row = named.find(({ score }) => score.seat === player.id) ?? named[0];
+      if (row) query(row.element, 'th > div').append(spot.element);
+      else spot.element.remove();
+    });
   }
 }
 
-function createRow(score: LobbyScore, isYou: boolean, count: (tally: Tally) => number) {
+function createRow(score: SeatScore, isYou: boolean, count: (tally: Tally) => number) {
   // Names come from other people, so they are only ever inserted as text.
   const row = document.createElement('tr');
   row.classList.toggle('is-you', isYou);

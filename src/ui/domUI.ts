@@ -1,10 +1,12 @@
 import type { GameUI, HudStatus } from '../app/controller';
-import type { OnlineUI, RoomView } from '../app/online';
 import type { Course } from '../app/lessons';
+import type { LocalUI, LocalView } from '../app/local';
+import type { OnlineUI, RoomView } from '../app/online';
 import type { GameSettings } from '../app/settings';
 import type { LessonView, TutorialUI } from '../app/tutorial';
 import type { Emote } from '../game/emotes';
-import type { GameState, PowerUp } from '../game/types';
+import type { GameState, Player, PowerUp } from '../game/types';
+import { isSeriesOn } from '../match/contest';
 import type { RoomErrorReason } from '../net/connection';
 import { THEMES } from '../theme';
 import type { ThemeId } from '../theme';
@@ -12,7 +14,7 @@ import { ConfirmDialog } from './confirmDialog';
 import { createElement } from './dom';
 import { EmotePicker } from './emotePicker';
 import { GameOverPanel } from './gameOverPanel';
-import type { GameOverHandlers } from './gameOverPanel';
+import type { GameOverHandlers, MatchView } from './gameOverPanel';
 import { HelpDialog } from './helpDialog';
 import { Hud } from './hud';
 import { OnlinePanel } from './onlinePanel';
@@ -20,16 +22,16 @@ import type { OnlinePanelHandlers } from './onlinePanel';
 import { applyPageTheme } from './pageTheme';
 import { PausePanel } from './pausePanel';
 import type { PowerTrayHandlers } from './powerTray';
+import { SettingsDialog } from './settingsDialog';
 import { SetupPanel } from './setupPanel';
-import { isSeriesOn } from './standings';
-import { ThemePicker } from './themePicker';
 import { Toast } from './toast';
 import { TutorialPanel } from './tutorialPanel';
 import type { TutorialPanelHandlers } from './tutorialPanel';
 
-interface UIHandlers extends PowerTrayHandlers {
-  onStart(settings: GameSettings): void;
-  onSettingsChange(settings: GameSettings): void;
+/** What starts, ends and scores games is the same on one device and in a room. */
+interface UIHandlers extends PowerTrayHandlers, GameOverHandlers {
+  /** Something was set for games on this device. */
+  onSettings(change: Partial<GameSettings>): void;
   onTheme(id: ThemeId): void;
   /** Chose between a plain grid and cubes. */
   onFlat(isFlat: boolean): void;
@@ -44,15 +46,13 @@ interface UIHandlers extends PowerTrayHandlers {
   onUndo(): void;
   /** The player chose to end the game early. */
   onQuit(): void;
-  /** The player is done looking at the result. */
-  onContinue(): void;
   onLearn(course: Course): void;
   tutorial: TutorialPanelHandlers;
-  online: OnlinePanelHandlers & Pick<GameOverHandlers, 'onReady' | 'onHold'>;
+  online: Omit<OnlinePanelHandlers, keyof GameOverHandlers | 'onHelp' | 'onSettings'>;
 }
 
 /** Owns the HTML panels and decides which of them are visible. */
-export class DomUI implements GameUI, OnlineUI, TutorialUI {
+export class DomUI implements GameUI, LocalUI, OnlineUI, TutorialUI {
   private readonly setup: SetupPanel;
   private readonly online: OnlinePanel;
   private readonly hud: Hud;
@@ -61,10 +61,15 @@ export class DomUI implements GameUI, OnlineUI, TutorialUI {
   private readonly tutorial: TutorialPanel;
   private readonly help: HelpDialog;
   private readonly emotes: EmotePicker;
-  private readonly themes: ThemePicker;
+  private readonly settings: SettingsDialog;
   private readonly confirm = new ConfirmDialog();
   private readonly toast = new Toast();
-  private room: RoomView | null = null;
+  /** In the game on screen, or the last one. */
+  private players: readonly Player[] = [];
+  /** What the main menu shows. */
+  private local: LocalView | null = null;
+  /** Of the game or room on screen, or the last one. */
+  private view: MatchView | null = null;
   private readonly resetView = createElement(
     '<button type="button" class="hud-btn reset-view-btn" title="Reset view" aria-label="Reset view" hidden>🧭</button>',
   );
@@ -74,35 +79,40 @@ export class DomUI implements GameUI, OnlineUI, TutorialUI {
 
   constructor(
     private readonly container: HTMLElement,
-    settings: GameSettings,
+    /** One for every seat. */
+    generatedNames: readonly string[],
     private readonly handlers: UIHandlers,
   ) {
     this.help = new HelpDialog(handlers.onLearn);
-    this.themes = new ThemePicker(handlers.onTheme, handlers.onFlat);
-    const onOpenThemes = () => this.themes.open();
-    // Neither can be taken back, so these ask first.
-    const online = {
-      ...handlers.online,
+    this.settings = new SettingsDialog({ ...handlers, onPreferences: handlers.onSettings });
+    const openSettings = () => this.settings.open();
+    const playHandlers = {
+      ...handlers,
+      // Neither can be taken back, so these ask first.
       onEndSeries: () => this.confirmEndSeries(),
       onClearScore: () => this.confirmClearScore(),
     };
-    this.online = new OnlinePanel(
-      online,
-      () => this.help.open({ inRoom: true }),
-      onOpenThemes,
-    );
-    this.setup = new SetupPanel(settings, {
-      onStart: handlers.onStart,
+    this.online = new OnlinePanel({
+      ...playHandlers,
+      ...handlers.online,
+      onHelp: (options) => this.help.open(options),
+      onSettings: openSettings,
+    });
+    this.setup = new SetupPanel(generatedNames, {
+      ...playHandlers,
+      onChange: handlers.onSettings,
+      onPlayOnline: () => this.openOnline(),
       onHelp: () => this.help.open({ inRoom: false }),
-      onOpenThemes,
-      onFlat: handlers.onFlat,
-      onPlayOnline: ({ playerNames }) => this.openOnline(playerNames[0]),
-      onChange: handlers.onSettingsChange,
+      onSettings: openSettings,
     });
     this.emotes = new EmotePicker(handlers);
-    this.hud = new Hud({ ...handlers, onOpenThemes, onOpenEmotes: () => this.emotes.open() });
+    this.hud = new Hud({
+      ...handlers,
+      onOpenSettings: openSettings,
+      onOpenEmotes: () => this.emotes.open(),
+    });
     this.pause = new PausePanel(handlers.onResume);
-    this.gameOver = new GameOverPanel({ ...online, onContinue: handlers.onContinue });
+    this.gameOver = new GameOverPanel(playHandlers);
     this.tutorial = new TutorialPanel(handlers.tutorial);
     this.resetView.addEventListener('click', handlers.onResetView);
     container.append(
@@ -116,7 +126,7 @@ export class DomUI implements GameUI, OnlineUI, TutorialUI {
       this.tutorial.element,
       this.help.element,
       this.emotes.element,
-      this.themes.element,
+      this.settings.element,
       this.confirm.element,
       this.toast.element,
     );
@@ -125,8 +135,8 @@ export class DomUI implements GameUI, OnlineUI, TutorialUI {
   }
 
   /** Opens the online menu, with a room code if the page was opened from a link. */
-  openOnline(name: string, code?: string) {
-    this.online.prefill({ name, code });
+  openOnline(code?: string) {
+    this.online.prefill({ name: this.local?.settings.playerNames[0] ?? '', code });
     this.showEntry({ connecting: false, error: null });
   }
 
@@ -146,18 +156,33 @@ export class DomUI implements GameUI, OnlineUI, TutorialUI {
   }
 
   updateRoom(room: RoomView) {
-    this.room = room;
-    this.gameOver.setRoom(room);
-    this.hud.setSeries(room.lobby);
-    this.pause.setRoom(room.lobby);
+    const { lobby: match, isHost: canManage, canStart, nextGameAt } = room;
+    this.updateMatch({ match, people: match.players, canManage, canStart, nextGameAt });
+  }
+
+  updateSetup(view: LocalView) {
+    this.local = view;
+    this.setup.update(view);
+    this.settings.setPreferences(view.settings);
+  }
+
+  updateLocalGame({ match, nextGameAt }: LocalView) {
+    this.updateMatch({ match, people: null, canManage: true, canStart: true, nextGameAt });
+  }
+
+  private updateMatch(view: MatchView) {
+    this.view = view;
+    this.gameOver.setMatch(view);
+    this.hud.setMatch(view.match);
+    this.pause.setMatch(view.match);
   }
 
   showGame() {
     this.setVisible({ hud: true });
   }
 
-  showGameOver(winnerName: string, online: boolean) {
-    this.gameOver.setResult(winnerName, online);
+  showGameOver(winnerName: string) {
+    this.gameOver.setResult(winnerName);
     this.setVisible({ hud: true, gameOver: true });
   }
 
@@ -169,6 +194,7 @@ export class DomUI implements GameUI, OnlineUI, TutorialUI {
   }
 
   updateHud(state: GameState, status: HudStatus) {
+    this.players = state.players;
     this.hud.update(state, status);
     this.pause.update(state, status);
     // Leaves room for the power-ups below the board.
@@ -177,6 +203,8 @@ export class DomUI implements GameUI, OnlineUI, TutorialUI {
 
   showEmote(playerId: number, emote: Emote) {
     this.hud.showEmote(playerId, emote);
+    // The result can cover the list of players on small screens.
+    this.gameOver.showEmote(this.players[playerId], emote);
   }
 
   showPowerUp(playerId: number, powerUp: PowerUp) {
@@ -189,13 +217,11 @@ export class DomUI implements GameUI, OnlineUI, TutorialUI {
 
   setTheme(id: ThemeId) {
     applyPageTheme(THEMES[id]);
-    this.setup.setThemeName(THEMES[id].name);
-    this.themes.setSelected(id);
+    this.settings.setTheme(id);
   }
 
   setFlat(isFlat: boolean) {
-    this.setup.setFlat(isFlat);
-    this.themes.setFlat(isFlat);
+    this.settings.setFlat(isFlat);
   }
 
   /** Offers to put the view of the board back while it is changed. */
@@ -211,15 +237,16 @@ export class DomUI implements GameUI, OnlineUI, TutorialUI {
     this.confirm.ask(
       {
         title: 'End the series?',
-        text: 'Its points stay in the room score, but nobody wins the series.',
+        text: 'Its points stay in the total, but nobody wins the series.',
         action: 'End Series',
       },
-      this.handlers.online.onEndSeries,
+      this.handlers.onEndSeries,
     );
   }
 
   private confirmClearScore() {
-    const isGoingOn = this.room !== null && isSeriesOn(this.room.lobby);
+    const { match } = (this.setup.element.hidden ? this.view : this.local)!;
+    const isGoingOn = isSeriesOn(match);
     const restart = isGoingOn ? ' The series starts again from game 1.' : '';
     this.confirm.ask(
       {
@@ -227,7 +254,7 @@ export class DomUI implements GameUI, OnlineUI, TutorialUI {
         text: `Everyone goes back to 0 points and loses their trophies.${restart} This cannot be undone.`,
         action: 'Clear Score',
       },
-      this.handlers.online.onClearScore,
+      this.handlers.onClearScore,
     );
   }
 

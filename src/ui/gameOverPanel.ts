@@ -1,15 +1,29 @@
-import type { RoomView } from '../app/online';
-import type { Lobby } from '../net/protocol';
+import type { Emote } from '../game/emotes';
+import type { Player } from '../game/types';
+import { isSeriesOn } from '../match/contest';
+import type { Match } from '../match/contest';
 import { AwardList } from './awardList';
 import { describeBoard } from './boardSetting';
 import { Countdown } from './countdown';
 import { createElement, query } from './dom';
-import { Standings, describeSeriesWinner, hasScores, isSeriesOn } from './standings';
+import { Standings, describeSeriesWinner, hasScores } from './standings';
+
+/** A game, or its result, along with what it is part of. */
+export interface MatchView {
+  match: Match;
+  /** Everyone in the room, host first, or null on one device. */
+  people: readonly string[] | null;
+  /** Whether whoever uses this device decides what happens next. */
+  canManage: boolean;
+  canStart: boolean;
+  /** When the next game of a series starts, or null if nothing is counting down to that. */
+  nextGameAt: number | null;
+}
 
 export interface GameOverHandlers {
   /** Back to the menu, or to the room. */
   onContinue(): void;
-  /** Starts another game, or another series, in the same room. */
+  /** Starts another game, or another series. */
   onStart(): void;
   /** Does not need the rest of the break. */
   onReady(): void;
@@ -18,16 +32,13 @@ export interface GameOverHandlers {
   onClearScore(): void;
 }
 
-/**
- * Announces the winner over the finished board. Online, it also shows the score, and the way to
- * the next game.
- */
+/** Announces the winner over the finished board, with the score and the way to the next game. */
 export class GameOverPanel {
   readonly element = createElement(`
     <div class="gameover-panel">
       <div class="gameover-content">
         <h2 role="status"></h2>
-        <div class="room-result">
+        <div class="match-result">
           <p class="next-setup"></p>
           <p class="next-game" role="status"></p>
           <div class="break-actions">
@@ -45,7 +56,7 @@ export class GameOverPanel {
     </div>
   `);
   private readonly title = query(this.element, 'h2');
-  private readonly roomResult = query(this.element, '.room-result');
+  private readonly matchResult = query(this.element, '.match-result');
   private readonly nextSetup = query(this.element, '.next-setup');
   private readonly nextGame = query(this.element, '.next-game');
   private readonly breakActions = query(this.element, '.break-actions');
@@ -61,11 +72,10 @@ export class GameOverPanel {
     this.nextGame.textContent = `Next game starts in ${Math.ceil(msLeft / 1000)}`;
   });
   private winnerName = '';
-  private online = false;
-  private room: RoomView | null = null;
+  private view: MatchView | null = null;
 
   constructor(handlers: GameOverHandlers) {
-    this.roomResult.prepend(this.standings.element, this.awards.element);
+    this.matchResult.prepend(this.standings.element, this.awards.element);
     this.continueButton.addEventListener('click', handlers.onContinue);
     this.againButton.addEventListener('click', handlers.onStart);
     this.readyButton.addEventListener('click', handlers.onReady);
@@ -74,70 +84,70 @@ export class GameOverPanel {
     this.clearButton.addEventListener('click', handlers.onClearScore);
   }
 
-  setResult(winnerName: string, online: boolean) {
+  setResult(winnerName: string) {
     this.winnerName = winnerName;
-    this.online = online;
     this.refresh();
   }
 
-  setRoom(room: RoomView) {
-    this.room = room;
+  showEmote(player: Player, emote: Emote) {
+    this.standings.showEmote(player, emote);
+  }
+
+  setMatch(view: MatchView) {
+    this.view = view;
     this.refresh();
   }
 
   private refresh() {
-    const room = this.online ? this.room : null;
-    const isGoingOn = room !== null && isSeriesOn(room.lobby);
-    const canRestart = room !== null && room.isHost && !isGoingOn;
-    this.title.textContent = this.describeResult();
-    this.roomResult.hidden = !room;
-    this.element.classList.toggle('with-score', room !== null);
+    if (!this.view) return;
+    const { match, people, canManage, canStart, nextGameAt } = this.view;
+    const isGoingOn = isSeriesOn(match);
+    const canRestart = canManage && !isGoingOn;
+    this.title.textContent = this.describeResult(match);
+    this.standings.update(match);
+    this.awards.update(match);
     this.againButton.hidden = !canRestart;
-    this.againButton.disabled = !room?.canStart;
-    this.continueButton.hidden = isGoingOn && room.isHost;
-    this.continueButton.textContent = room ? 'Back to Room' : 'Play Again';
+    this.againButton.disabled = !canStart;
+    this.continueButton.hidden = isGoingOn && canManage;
+    this.continueButton.textContent = people ? 'Back to Room' : 'Back to Menu';
     // Only the most likely choice stands out.
     const isMain = !canRestart && !isGoingOn;
     this.continueButton.classList.toggle('primary-btn', isMain);
     this.continueButton.classList.toggle('text-btn', !isMain);
-    this.clearButton.hidden = !room?.isHost || !hasScores(room.lobby);
-    this.countdown.set(isGoingOn ? room.nextGameAt : null);
+    this.clearButton.hidden = !canManage || !hasScores(match);
+    this.countdown.set(isGoingOn ? nextGameAt : null);
     this.nextGame.hidden = this.breakActions.hidden = !isGoingOn;
-    this.nextSetup.hidden = !isGoingOn || room.lobby.surprise === 'none';
-    if (!room) return;
-
-    const { lobby, isHost, nextGameAt } = room;
-    const { break: nextBreak, players, you } = lobby;
-    this.standings.update(lobby);
-    this.awards.update(lobby);
+    this.nextSetup.hidden = !isGoingOn || match.surprise === 'none';
     if (!isGoingOn) return;
-    this.nextSetup.textContent = describeNext(lobby);
+
+    this.nextSetup.textContent = describeNext(match);
     if (nextGameAt === null) {
-      this.nextGame.textContent = nextBreak
-        ? `${players[0]} is holding the series.`
-        : 'The next game is coming up…';
+      this.nextGame.textContent =
+        match.break && people
+          ? `${people[0]} is holding the series.`
+          : 'The next game is coming up…';
     }
-    const isReady = nextBreak !== null && nextBreak.ready.includes(you);
     this.readyButton.hidden = nextGameAt === null;
+    this.holdButton.hidden = !canManage || nextGameAt === null;
+    this.endButton.hidden = !canManage;
+    const isReady = match.you !== null && match.break !== null && match.break.ready.includes(match.you);
     this.readyButton.disabled = isReady;
-    this.readyButton.textContent = isReady
-      ? `${nextBreak.ready.length} of ${players.length} Ready`
-      : 'Ready';
-    this.holdButton.hidden = !isHost || nextGameAt === null;
-    this.endButton.hidden = !isHost;
+    // Nobody else has to be asked on one device.
+    if (!people) this.readyButton.textContent = 'Start Now';
+    else if (!isReady) this.readyButton.textContent = 'Ready';
+    else this.readyButton.textContent = `${match.break!.ready.length} of ${people.length} Ready`;
   }
 
-  private describeResult(): string {
-    const lobby = this.online ? this.room?.lobby : null;
-    const { series } = lobby ?? {};
-    if (!lobby || !series?.played) return `${this.winnerName} Wins!`;
-    if (isSeriesOn(lobby)) return `${this.winnerName} wins game ${series.played} of ${series.length}`;
-    return describeSeriesWinner(lobby);
+  private describeResult(match: Match): string {
+    const { series } = match;
+    if (!series?.played) return `${this.winnerName} Wins!`;
+    if (isSeriesOn(match)) return `${this.winnerName} wins game ${series.played} of ${series.length}`;
+    return describeSeriesWinner(match);
   }
 }
 
 /** Such as "🎲 Next: 7×7 Ring board", with the mode if that changes as well. */
-function describeNext(lobby: Lobby): string {
-  const mode = lobby.mode === 'party' ? 'Party' : 'Classic';
-  return `🎲 Next: ${lobby.surprise === 'all' ? `${mode}, ` : ''}${describeBoard(lobby)}`;
+function describeNext(match: Match): string {
+  const mode = match.mode === 'party' ? 'Party' : 'Classic';
+  return `🎲 Next: ${match.surprise === 'all' ? `${mode}, ` : ''}${describeBoard(match)}`;
 }

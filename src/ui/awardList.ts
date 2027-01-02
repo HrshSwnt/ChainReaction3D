@@ -1,8 +1,9 @@
 import { getAwards } from '../game/awards';
 import type { AwardKind } from '../game/awards';
-import type { Lobby } from '../net/protocol';
+import { isSeriesOn } from '../match/contest';
+import type { Match } from '../match/contest';
 import { createElement, query } from './dom';
-import { isSeriesOn, listNames } from './standings';
+import { listNames } from './standings';
 
 const AWARD_TEXTS: Record<
   AwardKind,
@@ -17,8 +18,8 @@ const AWARD_TEXTS: Record<
 export class AwardList {
   readonly element = createElement('<dl class="awards"></dl>');
 
-  update(lobby: Lobby) {
-    const awards = lobby.series && !isSeriesOn(lobby) ? getAwards(lobby.scores) : [];
+  update(match: Match) {
+    const awards = match.series && !isSeriesOn(match) ? getAwards(match.scores) : [];
     this.element.hidden = awards.length === 0;
     this.element.replaceChildren(
       ...awards.map(({ kind, winners, value }) => {

@@ -5,9 +5,10 @@ import { GuestRoom } from '../net/guestRoom';
 import type { Inheritance } from '../net/guestRoom';
 import { HostRoom } from '../net/hostRoom';
 import { cleanName } from '../net/protocol';
-import type { Lobby, RoomOptions } from '../net/protocol';
+import type { Lobby } from '../net/protocol';
 import { createRoomCode } from '../net/roomCode';
 import type { GameController } from './controller';
+import type { GameOptions } from './settings';
 
 const CODE_ATTEMPTS = 3;
 
@@ -63,7 +64,7 @@ export class OnlinePlay {
     return this.room?.code ?? null;
   }
 
-  async create(name: string, options: RoomOptions) {
+  async create(name: string, options: GameOptions) {
     const attempt = this.beginAttempt();
     const host = { name: cleanName(name, 'Host'), token: this.getToken() };
     const room = new HostRoom(host, options, this.hostEvents);
@@ -130,7 +131,7 @@ export class OnlinePlay {
     }
   }
 
-  setOptions(options: RoomOptions) {
+  setOptions(options: GameOptions) {
     if (this.room?.kind === 'host') this.room.room.setOptions(options);
   }
 

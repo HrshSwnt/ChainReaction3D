@@ -1,4 +1,6 @@
 import type { GameSession, Pause } from '../app/session';
+import { pickOptions } from '../app/settings';
+import type { GameOptions } from '../app/settings';
 import { playAction } from '../game/engine';
 import type { Emote } from '../game/emotes';
 import type { Action, GameState } from '../game/types';
@@ -8,7 +10,6 @@ import {
   PROTOCOL_VERSION,
   fromWire,
   parseHostMessage,
-  pickOptions,
   restoreGame,
   toWire,
 } from './protocol';
@@ -17,7 +18,6 @@ import type {
   GuestMessage,
   Lobby,
   PauseStatus,
-  RoomOptions,
   Succession,
   WireAction,
 } from './protocol';
@@ -37,7 +37,7 @@ export const RECONNECT_FOR_MS = 120_000;
 export interface Inheritance {
   /** Of the person taking over. */
   token: string;
-  options: RoomOptions;
+  options: GameOptions;
   aiNames: string[];
   succession: Succession;
   /** Whether the old host left on purpose, rather than stepping down or dropping out. */

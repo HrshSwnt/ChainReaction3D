@@ -37,15 +37,18 @@ src/
 │   ├── tutorial.ts       # Steps through the lessons
 │   ├── demoGame.ts       # The AI game behind the menus
 │   ├── lessons.ts        # Text and starting board of each lesson
+│   ├── local.ts          # Games on one device: settings, score and series
 │   ├── online.ts         # Entering rooms, starting games in them, leaving
 │   ├── turnClock.ts      # Countdown for one turn
 │   ├── gate.ts           # Keeps AI players waiting during a pause
 │   └── settings.ts       # Options, and their defaults
+├── match/                # Several games in a row, on one device or online
+│   ├── contest.ts        # The score and the series
+│   ├── scoreKeeper.ts    # Everyone's points, and whose turn it is to go first
+│   └── surprise.ts       # Picks another board or mode for the next game of a series
 ├── net/                  # Online play. No DOM
 │   ├── hostRoom.ts       # Host's side: seats, checking and passing on moves
 │   ├── guestRoom.ts      # Guest's side: following the host, reconnecting
-│   ├── scoreKeeper.ts    # Everyone's points in a room, and whose turn it is to go first
-│   ├── surprise.ts       # Picks another board or mode for the next game of a series
 │   ├── protocol.ts       # Messages, and checks on incoming ones
 │   ├── connection.ts     # Connection interfaces and keep-alive pings
 │   ├── peerTransport.ts  # The real connections, using PeerJS
@@ -68,8 +71,9 @@ src/
 │   └── animator.ts       # Timed animations driven by the render loop
 ├── ui/
 │   ├── domUI.ts          # Which panel is visible
-│   ├── setupPanel.ts
+│   ├── setupPanel.ts     # Main menu
 │   ├── onlinePanel.ts    # Online menu and room
+│   ├── gameForm.ts       # What both of those have in common: all options and the start row
 │   ├── standings.ts      # Table of points
 │   ├── awardList.ts      # Awards at the end of a series
 │   ├── seriesSetting.ts  # Number of games, and what counts
@@ -86,10 +90,11 @@ src/
 │   ├── powerTray.ts      # Buttons for your own power-ups, and for aiming them
 │   ├── powerUpTexts.ts   # Icon, name and instructions of each power-up
 │   ├── playerDialog.ts   # What a host can do with another player
-│   ├── themePicker.ts    # Choosing a theme, and cubes or a plain grid
+│   ├── settingsDialog.ts # Theme, 2D grid, sound and tap to confirm
 │   ├── pageTheme.ts      # Passes a theme's colours to the style sheet
 │   ├── toast.ts          # Short messages that go away by themselves
 │   ├── emotePicker.ts    # Choosing something to say
+│   ├── emoteSpot.ts      # Bubbles with what players say, in the player list and the score table
 │   ├── pausePanel.ts     # Covers the board during a pause
 │   ├── countdown.ts      # Keeps a time left on screen up to date
 │   ├── gameOverPanel.ts
@@ -123,6 +128,21 @@ timed.
 The session also decides whether the game is paused. Meanwhile the controller stops the clock and
 ignores taps, and the session holds back AI moves. A move already being animated still finishes.
 
+## Scores and Menus
+
+`LocalPlay` runs games on one device, and `OnlinePlay` those in a room. Both offer `start`,
+`setReady`, `hold`, `endSeries` and `clearScore`, and `main.ts` passes each button to whichever is in
+use. Both use a `Contest` for the score and the series, and describe it to the UI as a `Match`
+(a room's `Lobby` is one too), so the same panels show it.
+
+`GameOptions` are the choices that mean the same everywhere. They belong in `GameForm`, which puts
+them in both menus. `LocalPlay` holds the chosen `GameSettings`. A new room starts with its options,
+and the host's changes are copied back, except for the number of AI players. What someone prefers for
+themselves, whatever they play, belongs in `SettingsDialog` instead.
+
+On one device, `LocalPlay` keeps a copy of the `Contest` from before each game, and returns to it if
+the game is given up.
+
 ## Online Play
 
 The host's browser is the referee. Every guest connects to the host, not to each other.
@@ -145,7 +165,7 @@ The host's browser is the referee. Every guest connects to the host, not to each
   still counts.
 - Emotes go through the host as well, which speaks for the AI players and drops emotes that
   come too fast. Only ids from `emotes.ts` are accepted, so nobody can send text of their own.
-- `ScoreKeeper` adds up finished games by replaying them (`scoreGame`). A score belongs to the
+- `Contest` adds up finished games by replaying them (`scoreGame`). A score belongs to the
   person's secret or the AI player's position, so it survives leaving, renaming and a new host.
   Guests are sent scores without the secrets.
 - Both points and wins are always counted, so changing what counts needs no recalculation.
