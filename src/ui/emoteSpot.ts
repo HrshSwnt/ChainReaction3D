@@ -2,6 +2,7 @@ import { EMOTES } from '../game/emotes';
 import type { Emote } from '../game/emotes';
 import { createElement } from './dom';
 import { emoteKind } from './emotePicker';
+import { withIcons } from './icons/icons';
 
 const BUBBLE_MS = 3500;
 
@@ -11,13 +12,19 @@ export class EmoteSpot {
   private timer?: ReturnType<typeof setTimeout>;
 
   showEmote(emote: Emote) {
-    this.show(EMOTES[emote], emoteKind(emote));
+    const kind = emoteKind(emote);
+    this.show(EMOTES[emote], kind, kind === 'picture' ? emote : undefined);
   }
 
-  show(text: string, kind: 'emoji' | 'words') {
+  /** The text is one of the game's own. `label` says what a picture shows. */
+  show(text: string, kind: 'picture' | 'words', label?: string) {
     this.clear();
     const bubble = createElement(`<span class="emote-bubble ${kind}"></span>`);
-    bubble.textContent = text;
+    bubble.innerHTML = withIcons(text);
+    if (label) {
+      bubble.role = 'img';
+      bubble.ariaLabel = label;
+    }
     this.element.append(bubble);
     this.timer = setTimeout(() => this.clear(), BUBBLE_MS);
   }

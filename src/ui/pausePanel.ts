@@ -2,7 +2,7 @@ import type { HudStatus } from '../app/controller';
 import type { Emote } from '../game/emotes';
 import type { GameState, Player } from '../game/types';
 import type { Match } from '../match/contest';
-import { THEMES, THEME_IDS } from '../theme';
+import { THEMES, THEME_GROUPS } from '../theme';
 import type { ThemeId } from '../theme';
 import { Countdown } from './countdown';
 import { createElement, query } from './dom';
@@ -33,10 +33,7 @@ export class PausePanel {
         <div class="pause-options">
           <label class="select-row">
             <span>Theme</span>
-            <select>
-              <optgroup label="Dark"></optgroup>
-              <optgroup label="Light"></optgroup>
-            </select>
+            <select></select>
           </label>
         </div>
         <div class="pause-actions">
@@ -60,9 +57,11 @@ export class PausePanel {
   });
 
   constructor(handlers: PausePanelHandlers) {
-    const [dark, light] = this.theme.children;
-    for (const id of THEME_IDS) {
-      (THEMES[id].isLight ? light : dark).append(new Option(THEMES[id].name, id));
+    for (const { name, ids } of THEME_GROUPS) {
+      const group = document.createElement('optgroup');
+      group.label = name;
+      group.append(...ids.map((id) => new Option(THEMES[id].name, id)));
+      this.theme.append(group);
     }
     this.theme.addEventListener('change', () => handlers.onTheme(this.theme.value as ThemeId));
     this.preferences = new PreferenceToggles(handlers);

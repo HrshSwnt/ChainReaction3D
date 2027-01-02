@@ -5,6 +5,7 @@ import { isUseful } from '../game/powerUps';
 import type { Action, GameState, PowerUp } from '../game/types';
 import { playerColor } from '../theme';
 import { createElement, query } from './dom';
+import { icon } from './icons/icons';
 import { POWER_UP_TEXTS } from './powerUpTexts';
 
 export interface PowerTrayHandlers {
@@ -66,8 +67,8 @@ export class PowerTray {
   private build(content: Content): HTMLElement[] {
     const { onPickPowerUp, onAimPowerUp, onCancelPowerUp, onConfirmPowerUp } = this.handlers;
     if (content.kind === 'aim') {
-      const { icon, prompt } = POWER_UP_TEXTS[content.powerUp];
-      const row = createElement(`<div class="aim-row"><p>${icon} ${prompt}</p></div>`);
+      const text = POWER_UP_TEXTS[content.powerUp];
+      const row = createElement(`<div class="aim-row"><p>${icon(text.icon)} ${text.prompt}</p></div>`);
       if (content.powerUp === 'scatter') {
         row.append(createTextButton('Drop', 'drop-btn', onConfirmPowerUp));
       }
@@ -139,10 +140,10 @@ function createPowerButton(
   isHinted: boolean,
   onClick: () => void,
 ) {
-  const { icon, name, effect, prompt } = POWER_UP_TEXTS[powerUp];
+  const { name, effect, prompt, ...text } = POWER_UP_TEXTS[powerUp];
   const button = createElement(`
     <button type="button" class="power-btn" title="${prompt}">
-      <span class="power-icon" aria-hidden="true">${icon}</span>
+      <span class="power-icon">${icon(text.icon)}</span>
       <span><b>${name}</b> <span class="power-effect">${effect}</span></span>
     </button>
   `) as HTMLButtonElement;

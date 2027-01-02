@@ -3,13 +3,14 @@ import { createBoard, getCell, getExtraBalls, getNeighbors } from '../game/board
 import { continueReaction } from '../game/reaction';
 import type { Board, MoveResult, PartyState, Position, PowerUpEffect, Wave } from '../game/types';
 import { isWalledOff } from '../game/zones';
-import { DEFAULT_THEME, THEMES } from '../theme';
+import { DEFAULT_THEME, THEMES, hasBloom } from '../theme';
 import type { Theme } from '../theme';
 import { Animator } from './animator';
 import { BoardLayout } from './boardLayout';
-import { createHalo, createHaloMaterial, toHaloColor } from './halo';
+import { createHalo, createHaloMaterial, setBurst, toHaloColor } from './halo';
 import { SHIELD_RADIUS } from './partyLayer';
 import { SpecialLayer } from './specialLayer';
+import { allowToon } from './toon';
 
 const PLACE_SECONDS = 0.18;
 const WAVE_SECONDS = 0.32;
@@ -35,6 +36,8 @@ const VANISH_SECONDS = 0.45;
 /** Frozen balls are this grey, with only a hint of whose they are. */
 const FROST = { dark: '#8d99a6', light: '#a3adb8' };
 const FROZEN_TINT = 0.28;
+/** In comics, compared to the ball. */
+const OUTLINE_SIZE = 1.13;
 
 interface CellBalls {
   position: Position;
@@ -52,10 +55,14 @@ interface CellBalls {
   neighborCount: number;
 }
 
-/** How a ball looks, and the halo around it on light boards. */
+/** How a ball looks, and what is around it: a halo on light boards, or a star in comics. */
 interface Look {
   ball: THREE.MeshStandardMaterial;
   halo: THREE.SpriteMaterial;
+  /** How strong the halo is on light boards. */
+  haloOpacity: number;
+  /** Whether it is about to explode, or flying. */
+  isHot: boolean;
 }
 
 interface Flight {
@@ -95,12 +102,14 @@ export class BallLayer {
     depthWrite: false,
     blending: THREE.AdditiveBlending,
   });
+  /** Ink around every ball in comics: the back of a slightly larger ball. */
+  private readonly outlineMaterial = new THREE.MeshBasicMaterial({ side: THREE.BackSide });
   private theme: Theme = THEMES[DEFAULT_THEME];
   private readonly looks = this.theme.players.map(() => ({
-    resting: createLook(0.04, 0.45),
-    critical: createLook(0.5, 1),
-    flying: createLook(1, 1),
-    frozen: createLook(0, 0),
+    resting: createLook(0.04, 0.45, false),
+    critical: createLook(0.5, 1, true),
+    flying: createLook(1, 1, true),
+    frozen: createLook(0, 0, false),
   }));
 
   /** The special cells count down as the balls reach them. */
@@ -110,15 +119,20 @@ export class BallLayer {
 
   setTheme(theme: Theme) {
     this.theme = theme;
+    const isSleek = theme.style === 'sleek';
     // Adding light to a light board would not show.
-    this.ringMaterial.blending = theme.isLight ? THREE.NormalBlending : THREE.AdditiveBlending;
+    this.ringMaterial.blending = hasBloom(theme) ? THREE.AdditiveBlending : THREE.NormalBlending;
+    this.outlineMaterial.visible = theme.style === 'cel';
+    this.outlineMaterial.color.set(theme.border);
     this.looks.forEach((looks, playerId) => {
-      for (const { ball, halo } of Object.values(looks)) {
+      for (const { ball, halo, haloOpacity, isHot } of Object.values(looks)) {
         ball.color.set(theme.players[playerId]);
         ball.emissive.set(theme.players[playerId]);
         halo.color.copy(toHaloColor(theme.players[playerId]));
+        setBurst(halo, !isSleek);
+        halo.opacity = isSleek ? haloOpacity : 1;
         // Dark boards glow through bloom.
-        halo.visible = theme.isLight;
+        halo.visible = isSleek ? theme.isLight : isHot;
       }
       const { frozen } = looks;
       const color = new THREE.Color(theme.isLight ? FROST.light : FROST.dark);
@@ -422,7 +436,9 @@ export class BallLayer {
   private createBall(playerId: number): THREE.Mesh {
     const { ball, halo } = this.looks[playerId].resting;
     const mesh = new THREE.Mesh(this.ballGeometry, ball);
-    mesh.add(createHalo(halo));
+    const outline = new THREE.Mesh(this.ballGeometry, this.outlineMaterial);
+    outline.scale.setScalar(OUTLINE_SIZE);
+    mesh.add(createHalo(halo), outline);
     mesh.userData.scale = 1;
     this.group.add(mesh);
     return mesh;
@@ -433,11 +449,10 @@ export class BallLayer {
   }
 }
 
-function createLook(emissiveIntensity: number, haloOpacity: number): Look {
-  return {
-    ball: new THREE.MeshStandardMaterial({ emissiveIntensity, metalness: 0.1, roughness: 0.35 }),
-    halo: createHaloMaterial(haloOpacity),
-  };
+function createLook(emissiveIntensity: number, haloOpacity: number, isHot: boolean): Look {
+  const ball = new THREE.MeshStandardMaterial({ emissiveIntensity, metalness: 0.1, roughness: 0.35 });
+  allowToon(ball, true);
+  return { ball, halo: createHaloMaterial(haloOpacity), haloOpacity, isHot };
 }
 
 function setLook(mesh: THREE.Mesh, { ball, halo }: Look) {

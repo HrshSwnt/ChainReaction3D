@@ -6,32 +6,33 @@ A sleek 3D Chain Reaction board game built with Three.js and Vite.
 
 ## Features
 
-- 🎮 **3D Rendering** - Glowing balls that sit inside see-through cubes and leap from one to the next, using Three.js
-- 🎁 **Party Mode** - Earn power-ups, open crates, survive the zones, use special cells and push your luck, on one device or online
-- 🎓 **Tutorial** - Learn the rules, and then Party mode, in short steps on a real board
-- ❓ **Help** - Explains what every option in the menu does
-- 🎨 **Multiple Board Sizes** - 5×5, 7×7, 9×9, and 11×11 grids
-- 🧩 **Board Shapes** - Square, L-shape, ring, cross, diamond and bridge, at every size
-- 📦 **Bent Boards** - Fold the board over the edge of a box, or wrap it around a corner with three sides
-- 👥 **Flexible Players** - 2-6 players, with any number of AI opponents
-- 🧠 **AI Difficulty** - Five levels, from very easy to very hard
-- 🌐 **Online Multiplayer** - Share a room code or link and play from your own devices
-- ✏️ **Player Names** - Everyone gets a random name, which you can change before starting
-- ⏱️ **Turn Timer** - 15 to 90 seconds a turn or no limit, with a choice of what happens when time runs out
-- 🏆 **Scores and Series** - Keep score from game to game, and play up to 10 back to back, on one device or online
-- 💡 **Hints** - Optional help from the best AI player, as often as you allow
-- ⏸️ **Pausing** - Take a break, on one device or online
-- 😂 **Messages and Emotes** - Cheer or tease the others, and watch the AI players answer back
-- 🧭 **Movable View** - Drag to turn and tilt the board, pinch or scroll to zoom in
-- ▦ **2D Grid** - Prefer it simple? Switch the cubes for a plain grid seen from straight above, at any time
-- ♾️ **Endless Finales** - The winning chain reaction carries on behind the result, often forever
-- 🌌 **Living Menu** - AI players battle it out behind the menus, blurred and in the distance
-- 🎨 **Themes** - Four dark and four light ones, including pure black for OLED displays. Switch at any time, even during a game
-- ♿ **Accessibility** - Tap-to-confirm mode for users who need extra confirmation
-- ↶ **Undo** - Take back moves if you play accidentally
-- 🔊 **Sound Effects** - Optional audio feedback
-- 🎵 **Music** - Made up as you play, calm in menus and livelier the longer a chain reaction gets
-- 📱 **Responsive** - Works on desktop and mobile with touch support
+- **3D Rendering** - Glowing balls that sit inside see-through cubes and leap from one to the next, using Three.js
+- **Party Mode** - Earn power-ups, open crates, survive the zones, use special cells and push your luck, on one device or online
+- **Tutorial** - Learn the rules, and then Party mode, in short steps on a real board
+- **Help** - Explains what every option in the menu does
+- **Multiple Board Sizes** - 5×5, 7×7, 9×9, and 11×11 grids
+- **Board Shapes** - Square, L-shape, ring, cross, diamond and bridge, at every size
+- **Bent Boards** - Fold the board over the edge of a box, or wrap it around a corner with three sides
+- **Flexible Players** - 2-6 players, with any number of AI opponents
+- **AI Difficulty** - Five levels, from very easy to very hard
+- **Online Multiplayer** - Share a room code or link and play from your own devices
+- **Player Names** - Everyone gets a random name, which you can change before starting
+- **Turn Timer** - 15 to 90 seconds a turn or no limit, with a choice of what happens when time runs out
+- **Scores and Series** - Keep score from game to game, and play up to 10 back to back, on one device or online
+- **Hints** - Optional help from the best AI player, as often as you allow
+- **Pausing** - Take a break, on one device or online
+- **Messages and Emotes** - Cheer or tease the others, and watch the AI players answer back
+- **Movable View** - Drag to turn and tilt the board, pinch or scroll to zoom in
+- **2D Grid** - Prefer it simple? Switch the cubes for a plain grid seen from straight above, at any time
+- **Endless Finales** - The winning chain reaction carries on behind the result, often forever
+- **Living Menu** - AI players battle it out behind the menus, blurred and in the distance
+- **Themes** - Four dark and four light ones, including pure black for OLED displays. Switch at any time, even during a game
+- **Full Themes** - Play in pixel art or like a comic, with their own fonts, icons and drawing style, each in dark and light
+- **Accessibility** - Tap-to-confirm mode for users who need extra confirmation
+- **Undo** - Take back moves if you play accidentally
+- **Sound Effects** - Optional audio feedback, which you hear as soon as you turn it on
+- **Music** - Made up as you play, calm in menus and livelier the longer a chain reaction gets
+- **Responsive** - Works on desktop and mobile with touch support
 
 ## Quick Start
 
@@ -66,9 +67,15 @@ Choose **Help** and then **Learn to Play** in the menu to learn these by playing
 Undo returns to your previous turn, taking back any AI moves made since.
 
 **Settings** has the theme, 2D grid, sound effects, music and tap to confirm. It opens from every menu
-and, with ⚙️, during a game. The pause screen has the same options. The browser remembers these.
+and, with the gear, during a game. The pause screen has the same options. The browser remembers these.
 Most browsers only allow sound after the first tap or key press, so the game opens with **Tap to
-start**. Links to a room skip that, and so does turning the music off.
+start**. Links to a room skip that, and so does turning the music off. Then the name of the game writes
+itself above the menu.
+
+Four of the themes are full themes, which change the font, the icons and how everything is drawn:
+
+- **Arcade** (dark) and **Handheld** (light) are pixel art
+- **Comic Night** (dark) and **Comic** (light) have thick outlines and flat shading, like a comic
 
 The turn timer allows 15, 30, 60 or 90 seconds a turn, or can be turned off. When someone runs
 out of time, one of these happens:
@@ -94,13 +101,13 @@ The AI always plays at medium when it moves for a person, such as when their tim
 In games on one device, the timer pauses while the page is out of sight.
 
 **Hints** are off unless you turn them on in the menu, with 2, 3, 5 or unlimited hints for each player
-per game. Tap 💡 on your turn to see what a very hard AI player would do:
+per game. Tap the light bulb on your turn to see what a very hard AI player would do:
 
 - A hint stays until you have placed your ball. In Party mode, it covers power-ups as well.
 - Everyone sees that you used a hint, but not what it was.
 - Undo does not give hints back, and the turn timer keeps running.
 - With a choice such as **3 if behind**, only players who trail the leader when a game starts get
-  hints, for all of that game. They are marked with 💡 in the score. In a series, only its own score
+  hints, for all of that game. They are marked with a light bulb in the score. In a series, only its own score
   counts. Nobody trails in the first game, so there are no hints yet.
 - In a room, the host decides for everyone. Changing hints between the games of a series asks for
   confirmation, and tells everyone else.
@@ -109,7 +116,7 @@ per game. Tap 💡 on your turn to see what a very hard AI player would do:
 to plan. Undo and hints are not available until the game resumes. From here you can also change the
 settings above, or leave the game.
 
-**Say** (the 😊 button) sends an emoji or a short message, which pops up beside your name. You can
+**Say** (the smiling face) sends a face or a short message, which pops up beside your name. You can
 send one every 3 seconds, also once the game is over. AI players reply, and comment on the game
 themselves. **Mute others** hides everyone's messages except your own.
 
@@ -130,9 +137,9 @@ and then **Learn Party**.
 
 | Zone | What it does |
 | --- | --- |
-| 🚧 Closed | Reactions still go through, and so does every power-up except Double |
-| 🧱 Clear | Everything inside vanishes, and the zone becomes a wall that swallows balls. Anyone with no ball outside is out. At most twice per game |
-| ❄️ Freeze | Balls inside turn grey and nothing can touch them. Take someone's last ball outside, and their frozen ones are yours |
+| Closed | Reactions still go through, and so does every power-up except Double |
+| Clear | Everything inside vanishes, and the zone becomes a wall that swallows balls. Anyone with no ball outside is out. At most twice per game |
+| Freeze | Balls inside turn grey and nothing can touch them. Take someone's last ball outside, and their frozen ones are yours |
 
 - **Special cells** - every 5 rounds, a tenth to a fifth of the board changes, even under balls. The
   number above each cell starts at 3 and drops with every explosion. At zero, the cell is normal
@@ -140,21 +147,21 @@ and then **Learn Party**.
 
 | Special cell | What it does |
 | --- | --- |
-| 💥 Unstable | Explodes one ball early, but still sends one to every neighbour. The missing ball appears from nowhere |
-| 🔩 Sturdy | Needs one more ball to explode, and keeps it afterwards |
-| 🪨 Block | Nobody can place a ball there. It swallows 3 balls before it breaks, and stays until then |
+| Unstable | Explodes one ball early, but still sends one to every neighbour. The missing ball appears from nowhere |
+| Sturdy | Needs one more ball to explode, and keeps it afterwards |
+| Block | Nobody can place a ball there. It swallows 3 balls before it breaks, and stays until then |
 
 Crates, zones and special cells arrive before a different player's turn each time, because whoever
 moves first after that has an advantage.
 
 | Power-up | What it does |
 | --- | --- |
-| ✌️ Double | Place an extra ball |
-| 🧨 Fuse | Blow up one of your cells |
-| 🧲 Steal | Take an opponent's cell next to one of yours |
-| 🛡️ Shield | Until your next turn, balls from opponents blow up when they reach one of your cells |
-| ⛓️ Grounded | On their next turn, an opponent can only add to their own cells |
-| 🎲 Scatter | Three of your balls land on random empty cells |
+| Double | Place an extra ball |
+| Fuse | Blow up one of your cells |
+| Steal | Take an opponent's cell next to one of yours |
+| Shield | Until your next turn, balls from opponents blow up when they reach one of your cells |
+| Grounded | On their next turn, an opponent can only add to their own cells |
+| Scatter | Three of your balls land on random empty cells |
 
 **Hide power-ups** means others only see how many you have saved. The menu beside it sets
 whether zones are mixed, always of one type, or left out. **Crates** and **Special cells** turn
@@ -172,14 +179,14 @@ series:
 
 - Between games, everyone sees the standings for 10 seconds. On one device, **Start Now** skips the
   rest. In a room, the next game starts early once everyone is ready.
-- Surprise boards 🎲: with **Any board**, every game after the first picks another shape, and the
+- Surprise boards: with **Any board**, every game after the first picks another shape, and the
   size varies. With **Anything**, it picks Classic or Party as well. The break shows what is next,
   and boards that would be too crowded or take too long for the number of players are left out.
 - **Hold** stops the countdown and goes back to the menu or room, for example to change the board.
 - **End Series** stops early. The points stay, but nobody wins the series.
-- Most points wins a trophy 🏆. If that is a tie, whoever won more games does, or else they share it.
-- Awards at the end go to the longest chain reaction 💥, the most captured cells 🎯, and the best
-  comeback 🚀: winning a game after having the smallest part of the balls.
+- Most points wins a trophy. If that is a tie, whoever won more games does, or else they share it.
+- Awards at the end go to the longest chain reaction, the most captured cells, and the best
+  comeback: winning a game after having the smallest part of the balls.
 
 **Clear Score** takes everyone back to 0, after asking, and only between games.
 
@@ -206,8 +213,8 @@ If someone loses their connection, the game tries to put them back in their seat
 20 seconds away, the AI plays for them until they return. There is no undo online.
 
 The host's browser runs the game, but the room does not depend on it. If the host leaves, someone
-else becomes the host and the game carries on. That is the co-host ⭐, or else whoever joined first.
-The host 👑 can tap a player in the room to make them the co-host, or to hand over to them at once.
+else becomes the host and the game carries on. That is the co-host, marked with a star, or else whoever joined first.
+The host, with the crown, can tap a player in the room to make them the co-host, or to hand over to them at once.
 This takes about 5 seconds, or up to a couple of minutes if the host's connection drops without
 warning. Anyone who reloads the page can join again to get their seat back.
 
@@ -235,14 +242,15 @@ This project is configured for GitHub Pages deployment via GitHub Actions. Push 
 
 ## Future Enhancements
 
-Everything that was planned so far is in version 2.0.0, which is tagged `v2.0.0`. **Classic** mode is
+Everything that was planned so far is in version 2.1.0. Version 2.0.0, tagged `v2.0.0`, was the same game
+before the full themes and the new icons. **Classic** mode is
 pure strategy, with no luck involved. Its rules are finished, and the version tagged `classic-v1.0.0`
 marks them. New rules go into a separate mode.
 
 ### Next: a WebAssembly version
 
 Build the game again with WebAssembly (WASM), to find out how much faster it gets. The
-[design](docs/design/README.md) describes version 2.0.0 completely, without depending on a programming
+[design](docs/design/README.md) describes version 2.1.0 completely, without depending on a programming
 language or framework, so the new version can be written in anything that compiles to WASM.
 
 **What stays the same:** the rules, the luck of Party mode, what AI players choose, and the messages of
@@ -253,12 +261,12 @@ phones. They should gain the most. Drawing is mostly up to the graphics chip, so
 to change much.
 
 - [x] Describe the design without depending on a language, with recorded games to check against
-- [x] Measure how fast version 2.0.0 is
+- [x] Measure how fast version 2.1.0 is
 - [ ] Choose a language, and build the rules until all recorded games match
 - [ ] Add the AI players, and compare their speed on a computer and a phone
 - [ ] Use both in this version of the game, if they turn out to be worth it
 - [ ] Build the board, menus, sound and online rooms, and compare loading, drawing and size
-- [ ] Write down the results, next to those of version 2.0.0
+- [ ] Write down the results, next to those of version 2.1.0
 
 ### Done: Party mode
 
@@ -285,6 +293,18 @@ A more chaotic way to play, where luck matters and power-ups build up during the
 
 - [x] Hint system showing optimal moves
 - [x] Background music
+- [x] One set of icons instead of emoji
+- [x] A title that writes itself
+- [x] Full themes: pixel art and comic
+
+## Credits
+
+- [Phosphor Icons](https://phosphoricons.com), and [Pixelarticons](https://pixelarticons.com) in the pixel art
+  themes (MIT). A few icons in the same styles were drawn for this game
+- The fonts [Fredoka](https://github.com/hafontia/Fredoka-One) and
+  [Jersey 10](https://github.com/scfried/soft-type-jersey) (SIL Open Font License)
+
+Their licences are in [`public/licenses.txt`](public/licenses.txt), which comes with the game.
 
 ## License
 

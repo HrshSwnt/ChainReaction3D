@@ -1,6 +1,6 @@
 # 8. Speed
 
-How to compare another version, such as one that uses WebAssembly, with version 2.0.0.
+How to compare another version, such as one that uses WebAssembly, with version 2.1.0.
 
 ## What is likely to be faster
 
@@ -15,7 +15,7 @@ So expect quicker AI players, or better ones in the same time, rather than smoot
 
 To get an idea, the rules and AI were also written in plain C++ from these pages, and run on the same computer as below. They
 chose the same moves, 3 to 4 times as fast at `veryHard`, and 30 times as fast at `medium` on the biggest board. This was a
-normal program, not WebAssembly in a browser, which is usually somewhat slower. `medium` gains so much because version 2.0.0
+normal program, not WebAssembly in a browser, which is usually somewhat slower. `medium` gains so much because version 2.1.0
 makes new objects for every move that it tries. Changing that would speed up the TypeScript version as well, so it is worth
 comparing with that, too.
 
@@ -38,20 +38,21 @@ browser, built for release, with nothing else running. Measure on a phone as wel
 Calling from JavaScript into WebAssembly and back costs time. So measure from JavaScript, as the game would use it, and have
 one call do as much as possible: a whole AI choice, or a whole move with its waves.
 
-[`bench/`](../../bench) does this for version 2.0.0. Run `npm run dev`, and open `http://localhost:3000/bench/` in any browser.
+[`bench/`](../../bench) does this for version 2.1.0. Run `npm run dev`, and open `http://localhost:3000/bench/` in any browser.
 
-## Version 2.0.0
+## Version 2.1.0
 
-Measured on 1 January 2027 on a fast desktop computer (AMD Ryzen 7 9850X3D, Linux), in Chromium 156. A second run was
-within about 6% of the first. Phones were not measured, and will be slower.
+Measured on 1 January 2027 in the `neon` theme, on a fast desktop computer (AMD Ryzen 7 9850X3D, Linux), in Chromium 156. Runs were
+within about 6% of each other. Phones were not measured, and will be slower.
 
 | | |
 | --- | --- |
-| Rules | 57,000 to 60,000 actions per second |
+| Rules | 57,000 to 62,500 actions per second |
 | Endless chain | 27,000 waves per second |
-| Page busy for each frame, full board | 0.5 ms |
+| Page busy for each frame, full board | 0.5 to 0.6 ms |
 | Page busy for each frame, endless chain | 0.7 ms |
-| Size, compressed | 218 kB, and 31 kB more for online rooms |
+| Frames, both of these | 160 per second, which is as many as the screen shows |
+| Size, compressed | 242 kB, 31 kB more for online rooms, and 13 or 29 kB for the font of a full theme |
 
 | Slowest choice | `medium` | `hard` | `veryHard` |
 | --- | --- | --- | --- |
@@ -60,4 +61,4 @@ within about 6% of the first. Phones were not measured, and will be slower.
 | Classic, 9×9 ring, three players | 0.6 ms | 1.1 ms | 29 ms |
 | Party, 7×7 fold, five players | 3.1 ms | 5.4 ms | 36 ms |
 
-Frames per second are not listed, because the page was not in view while measuring.
+Version 2.0.0 had the same rules and AI players, and was just as fast. It was 218 kB, without the icons and full themes.

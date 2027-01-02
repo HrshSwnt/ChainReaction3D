@@ -1,4 +1,7 @@
 import * as THREE from 'three';
+import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
+import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
+import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import type { Position } from '../game/types';
 import { DEFAULT_THEME, THEMES, getHintColor } from '../theme';
 import type { Theme } from '../theme';
@@ -16,6 +19,8 @@ const WALL_OPACITY = 0.16;
 const BENT = { wallOpacity: 0.07, depthOpacity: 0.25, rimContrast: 0.3 };
 /** The same for a plain grid, which has nothing but its lines. */
 const FLAT_CONTRAST = 0.2;
+/** Comics have thick lines, in cells, and more colour between them. */
+const CEL = { lineWidth: 0.045, floorOpacity: 0.16, wallOpacity: 0.3, markerSize: 0.91 };
 /** How strongly a marked floor shows. Dark tints on a light board are much harder to see. */
 const MARKED_FLOOR = { dark: 0.12, light: 0.35 };
 const HINTED_FLOOR = 0.45;
@@ -59,12 +64,18 @@ export class BoardGrid {
   );
   private readonly walls = new THREE.Mesh(new THREE.BufferGeometry(), createTint(WALL_OPACITY));
 
+  /** Takes the place of the rim in comics. Other lines are always as thin as they can be. */
+  private readonly thickRim = new LineSegments2(
+    new LineSegmentsGeometry(),
+    new LineMaterial({ worldUnits: true }),
+  );
+
   private theme: Theme = THEMES[DEFAULT_THEME];
   private isBent = false;
   private isFlat = false;
 
   constructor() {
-    this.group.add(this.floor, this.walls, this.depths, this.rim);
+    this.group.add(this.floor, this.walls, this.depths, this.rim, this.thickRim);
   }
 
   setTheme(theme: Theme) {
@@ -106,7 +117,12 @@ export class BoardGrid {
     const rim = [...edges.values()].filter(({ isBright }) => isBright);
     const depths = [...edges.values()].filter(({ isBright }) => !isBright);
     const toTriangles = ({ corners: [a, b, c, d] }: Face) => [a, b, c, a, c, d];
-    replacePoints(this.rim, rim.flatMap(({ points }) => points));
+    const rimPoints = rim.flatMap(({ points }) => points);
+    replacePoints(this.rim, rimPoints);
+    this.thickRim.geometry.dispose();
+    this.thickRim.geometry = new LineSegmentsGeometry();
+    this.thickRim.geometry.setPositions(rimPoints.flatMap((point) => point.toArray()));
+    this.thickRim.material.linewidth = CEL.lineWidth * layout.cellSize;
     replacePoints(this.depths, depths.flatMap(({ points }) => points));
     replacePoints(this.floor, floors.flatMap(toTriangles));
     replacePoints(this.walls, walls.flatMap(toTriangles));
@@ -118,8 +134,13 @@ export class BoardGrid {
     for (const { material } of [rim, depths, floor, walls]) material.color.set(theme.grid);
     const contrast = isBent ? BENT.rimContrast : isFlat ? FLAT_CONTRAST : 0;
     rim.material.color.lerp(new THREE.Color(theme.text), contrast);
+    const isCel = theme.style === 'cel';
+    rim.visible = !isCel;
+    this.thickRim.visible = isCel;
+    this.thickRim.material.color.copy(rim.material.color);
     depths.material.opacity = isBent ? BENT.depthOpacity : DEPTH_OPACITY;
-    walls.material.opacity = isBent ? BENT.wallOpacity : WALL_OPACITY;
+    floor.material.opacity = isCel ? CEL.floorOpacity : FLOOR_OPACITY;
+    walls.material.opacity = isBent ? BENT.wallOpacity : isCel ? CEL.wallOpacity : WALL_OPACITY;
   }
 }
 
@@ -128,6 +149,8 @@ export class CellMarker {
   readonly group = new THREE.Group();
   protected readonly edges: THREE.LineSegments<THREE.EdgesGeometry, THREE.LineBasicMaterial>;
   protected readonly floor: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  /** Takes the place of the edges in comics, just inside the thick lines of the board. */
+  protected readonly thickEdges: LineSegments2;
 
   private position: Position | null = null;
 
@@ -140,18 +163,24 @@ export class CellMarker {
       new THREE.PlaneGeometry().rotateX(-Math.PI / 2).translate(0, -0.5, 0),
       new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false }),
     );
-    this.group.add(this.edges, this.floor);
+    this.thickEdges = new LineSegments2(
+      new LineSegmentsGeometry().fromEdgesGeometry(this.edges.geometry),
+      new LineMaterial({ worldUnits: true, transparent: true, opacity }),
+    );
+    this.thickEdges.scale.setScalar(CEL.markerSize);
+    this.group.add(this.edges, this.floor, this.thickEdges);
     this.group.visible = false;
   }
 
-  setTheme({ text, isLight }: Theme) {
-    this.setColor(text);
+  setTheme({ text, isLight, style }: Theme) {
+    this.setStyle(style, text);
     this.floor.material.opacity = this.opacity * MARKED_FLOOR[isLight ? 'light' : 'dark'];
   }
 
-  protected setColor(color: string) {
-    this.edges.material.color.set(color);
-    this.floor.material.color.set(color);
+  protected setStyle(style: Theme['style'], color: string) {
+    for (const { material } of [this.edges, this.floor, this.thickEdges]) material.color.set(color);
+    this.edges.visible = style !== 'cel';
+    this.thickEdges.visible = style === 'cel';
   }
 
   /** Call when the board is laid out in another way. */
@@ -165,12 +194,13 @@ export class CellMarker {
     if (!position) return;
     this.group.position.copy(layout.toWorld(position));
     this.group.scale.setScalar(layout.cellSize);
+    this.thickEdges.material.linewidth = CEL.lineWidth * layout.cellSize;
     const [side] = layout.getOpenSides(position);
     this.group.quaternion.setFromUnitVectors(THREE.Object3D.DEFAULT_UP, side);
   }
 
   dispose() {
-    for (const { geometry, material } of [this.edges, this.floor]) {
+    for (const { geometry, material } of [this.edges, this.floor, this.thickEdges]) {
       geometry.dispose();
       material.dispose();
     }
@@ -186,7 +216,7 @@ export class HintMarker extends CellMarker {
   }
 
   override setTheme(theme: Theme) {
-    this.setColor(getHintColor(theme));
+    this.setStyle(theme.style, getHintColor(theme));
     this.setStrength(1);
   }
 
@@ -198,6 +228,7 @@ export class HintMarker extends CellMarker {
 
   private setStrength(strength: number) {
     this.edges.material.opacity = strength;
+    this.thickEdges.material.opacity = strength;
     this.floor.material.opacity = strength * HINTED_FLOOR;
   }
 }

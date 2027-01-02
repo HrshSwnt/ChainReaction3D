@@ -1,11 +1,14 @@
-/** Everything players can say. People can only pick from these, so nobody can type abuse. */
+/**
+ * Everything players can say. People can only pick from these, so nobody can type abuse. What is in
+ * curly brackets is a picture.
+ */
 export const EMOTES = {
-  laugh: '😂',
-  cool: '😎',
-  wow: '😮',
-  cry: '😢',
-  angry: '😡',
-  clap: '👏',
+  laugh: '{laugh}',
+  cool: '{cool}',
+  wow: '{wow}',
+  cry: '{cry}',
+  angry: '{angry}',
+  clap: '{clap}',
   luck: 'Good luck!',
   nice: 'Nice move!',
   played: 'Well played!',

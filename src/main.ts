@@ -1,4 +1,5 @@
 import './ui/styles.css';
+import './ui/themeStyles.css';
 import { GameController } from './app/controller';
 import { DemoGame } from './app/demoGame';
 import { LocalPlay } from './app/local';

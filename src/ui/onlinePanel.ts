@@ -14,6 +14,8 @@ import { GameForm } from './gameForm';
 import type { GameFormHandlers } from './gameForm';
 import { describeHints } from './hintSetting';
 import { describeMode } from './modeSetting';
+import { icon } from './icons/icons';
+import type { IconName } from './icons/icons';
 import { PlayerDialog } from './playerDialog';
 import { describeSeries } from './seriesSetting';
 import { findScore, showScore } from './standings';
@@ -198,11 +200,13 @@ export class OnlinePanel {
       ...lobby.players.map((name, seat) => {
         const row = createPlayerRow(name, seat, seat === lobby.you ? 'You' : '');
         const badges = query(row, '.player-badges');
-        if (seat === 0) badges.append(createBadge('👑', 'Host'));
-        if (seat === lobby.coHost) badges.append(createBadge('⭐', 'Co-host'));
+        if (seat === 0) badges.append(createBadge('host', 'Host'));
+        if (seat === lobby.coHost) badges.append(createBadge('coHost', 'Co-host'));
         showScore(row, lobby, findScore(lobby, seat));
         if (isHost && seat !== lobby.you) {
-          const button = createElement('<button type="button" class="player-menu-btn">⋯</button>');
+          const button = createElement(
+            `<button type="button" class="player-menu-btn">${icon('more')}</button>`,
+          );
           button.setAttribute('aria-label', `Options for ${name}`);
           row.append(button);
           // The whole row is easier to hit, and includes the button.
@@ -287,9 +291,9 @@ export class OnlinePanel {
 }
 
 /** A picture, because names need the space on phones. */
-function createBadge(icon: string, meaning: string): HTMLElement {
+function createBadge(name: IconName, meaning: string): HTMLElement {
   return createElement(
-    `<span class="player-badge" role="img" aria-label="${meaning}" title="${meaning}">${icon}</span>`,
+    `<span class="player-badge" role="img" aria-label="${meaning}" title="${meaning}">${icon(name)}</span>`,
   );
 }
 

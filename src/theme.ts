@@ -1,5 +1,13 @@
+/**
+ * How everything is drawn. `sleek` is smooth and glows. The others are the full themes, which also
+ * have their own font and icons: `pixel` is pixel art, and `cel` has flat tones and outlines, like
+ * a comic.
+ */
+export type ThemeStyle = 'sleek' | 'pixel' | 'cel';
+
 export interface Theme {
   name: string;
+  style: ThemeStyle;
   isLight: boolean;
   /** Behind the board and menus. */
   background: string;
@@ -25,6 +33,7 @@ export interface Theme {
 
 const NEON: Theme = {
   name: 'Neon',
+  style: 'sleek',
   isLight: false,
   background: '#0a0a0f',
   surface: '#12121a',
@@ -55,6 +64,7 @@ export const THEMES = {
   },
   nebula: {
     name: 'Nebula',
+    style: 'sleek',
     isLight: false,
     background: '#140c26',
     surface: '#1d1336',
@@ -71,6 +81,7 @@ export const THEMES = {
   },
   ember: {
     name: 'Ember',
+    style: 'sleek',
     isLight: false,
     background: '#170d0a',
     surface: '#21140f',
@@ -87,6 +98,7 @@ export const THEMES = {
   },
   daylight: {
     name: 'Daylight',
+    style: 'sleek',
     isLight: true,
     background: '#f3f6fb',
     surface: '#ffffff',
@@ -103,6 +115,7 @@ export const THEMES = {
   },
   paper: {
     name: 'Paper',
+    style: 'sleek',
     isLight: true,
     background: '#f6efe0',
     surface: '#fffaf0',
@@ -119,6 +132,7 @@ export const THEMES = {
   },
   blossom: {
     name: 'Blossom',
+    style: 'sleek',
     isLight: true,
     background: '#fdf0f4',
     surface: '#ffffff',
@@ -135,6 +149,7 @@ export const THEMES = {
   },
   mint: {
     name: 'Mint',
+    style: 'sleek',
     isLight: true,
     background: '#ecf7f1',
     surface: '#fbfffd',
@@ -149,6 +164,74 @@ export const THEMES = {
     grid: '#7bb399',
     players: ['#0a84a5', '#b8299f', '#a37500', '#1f8a35', '#d9540d', '#3354cf'],
   },
+  arcade: {
+    name: 'Arcade',
+    style: 'pixel',
+    isLight: false,
+    background: '#0f1020',
+    surface: '#1b1d38',
+    raised: '#282b50',
+    border: '#50559a',
+    text: '#f4f4f8',
+    mutedText: '#acb0dc',
+    accent: '#ffd23f',
+    secondAccent: '#ff5c8a',
+    onAccent: '#1b1d38',
+    danger: '#ff6b6b',
+    grid: '#50559a',
+    players: ['#29d3f5', '#ff4fd0', '#ffe03d', '#2fe36d', '#ff8b1f', '#5f82ff'],
+  },
+  handheld: {
+    name: 'Handheld',
+    style: 'pixel',
+    isLight: true,
+    background: '#dbe4bd',
+    surface: '#edf2d8',
+    raised: '#d0daab',
+    border: '#7d8c5a',
+    text: '#1f2a14',
+    mutedText: '#48552f',
+    accent: '#2c661d',
+    secondAccent: '#8a4b00',
+    onAccent: '#ffffff',
+    danger: '#a81f1f',
+    grid: '#8b9a66',
+    players: ['#00748f', '#b0208f', '#8a6a00', '#1c7a33', '#c2470a', '#2a49c0'],
+  },
+  comicNight: {
+    name: 'Comic Night',
+    style: 'cel',
+    isLight: false,
+    background: '#1b1740',
+    surface: '#2a2360',
+    raised: '#3a3180',
+    border: '#08060f',
+    text: '#ffffff',
+    mutedText: '#c9c2f2',
+    accent: '#ffcf2e',
+    secondAccent: '#ff6a88',
+    onAccent: '#1b1740',
+    danger: '#ff8585',
+    grid: '#7464d8',
+    players: ['#2fd6ff', '#ff5ad0', '#ffe23f', '#3dee80', '#ff9430', '#7f9fff'],
+  },
+  comic: {
+    name: 'Comic',
+    style: 'cel',
+    isLight: true,
+    background: '#fff1c2',
+    surface: '#ffffff',
+    raised: '#ffe9ad',
+    border: '#1a1423',
+    text: '#1a1423',
+    mutedText: '#5a4d62',
+    accent: '#cf1f2d',
+    secondAccent: '#1d5fd1',
+    onAccent: '#ffffff',
+    danger: '#b3121f',
+    grid: '#4b3f57',
+    players: ['#0088a8', '#c81fb0', '#a67c00', '#13883f', '#dd5200', '#2b50dd'],
+  },
 } satisfies Record<string, Theme>;
 
 export type ThemeId = keyof typeof THEMES;
@@ -156,6 +239,16 @@ export const THEME_IDS = Object.keys(THEMES) as ThemeId[];
 export const DEFAULT_THEME: ThemeId = 'neon';
 
 export const isThemeId = (value: unknown): value is ThemeId => THEME_IDS.includes(value as ThemeId);
+
+/** The themes as they are offered. */
+export const THEME_GROUPS: readonly { name: string; ids: readonly ThemeId[] }[] = [
+  { name: 'Dark Themes', isShown: ({ style, isLight }: Theme) => style === 'sleek' && !isLight },
+  { name: 'Light Themes', isShown: ({ style, isLight }: Theme) => style === 'sleek' && isLight },
+  { name: 'Full Themes', isShown: ({ style }: Theme) => style !== 'sleek' },
+].map(({ name, isShown }) => ({ name, ids: THEME_IDS.filter((id) => isShown(THEMES[id])) }));
+
+/** Whether bright things light up what is around them. That only shows on dark boards. */
+export const hasBloom = ({ style, isLight }: Theme) => style === 'sleek' && !isLight;
 
 /** A player's colour, for use in CSS. It follows the theme. */
 export const playerColor = (playerId: number) => `var(--player-${playerId})`;

@@ -15,7 +15,7 @@ import type {
   Wave,
 } from '../game/types';
 import { prefersReducedMotion } from '../reducedMotion';
-import { DEFAULT_THEME, THEMES } from '../theme';
+import { DEFAULT_THEME, THEMES, hasBloom } from '../theme';
 import type { Theme } from '../theme';
 import { BallLayer } from './ballLayer';
 import { BoardCamera } from './boardCamera';
@@ -23,12 +23,16 @@ import { BoardGrid, CellMarker, HintMarker } from './boardGrid';
 import { BoardLayout } from './boardLayout';
 import { PartyLayer } from './partyLayer';
 import { SpecialLayer } from './specialLayer';
+import { setToon } from './toon';
 import { ZoneLayer } from './zoneLayer';
 
 /** Longest step fed to animations, so they resume smoothly after a hidden tab. */
 const MAX_FRAME_SECONDS = 0.25;
 
 const BACKDROP_PIXEL_RATIO = 0.5;
+const SAMPLES = 4;
+/** Pixel art has this many pixels along each side of a cell, unless they would be too small to see. */
+const PIXELS_PER_CELL = { game: 24, backdrop: 13 };
 const getPixelRatio = () => Math.min(window.devicePixelRatio, 2);
 
 /** Dark boards are lit softly because the balls glow. Without bloom they need more light. */
@@ -65,6 +69,7 @@ export class Renderer implements BoardView {
   /** Where the animation that is running leads, if any. */
   private running: GameState | null = null;
 
+  private isBackdrop = false;
   /** Whether the view was last reported as moved. */
   private isViewMoved = false;
 
@@ -78,7 +83,7 @@ export class Renderer implements BoardView {
     container.appendChild(this.renderer.domElement);
 
     // Post-processing bypasses the canvas's own antialiasing, so multisample here.
-    const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+    const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: SAMPLES });
     this.composer = new EffectComposer(this.renderer, target);
     this.composer.addPass(new RenderPass(this.scene, this.view.camera));
     this.composer.addPass(this.bloom);
@@ -226,7 +231,16 @@ export class Renderer implements BoardView {
     for (const marker of [...this.targets, ...this.hints]) marker.setTheme(theme);
     // On a light board, the board itself would glow and wash everything out. The balls
     // have halos there instead.
-    this.bloom.enabled = !theme.isLight;
+    this.bloom.enabled = hasBloom(theme);
+    const isPixelated = theme.style === 'pixel';
+    setToon(theme.style !== 'sleek', isPixelated);
+    this.renderer.domElement.style.imageRendering = isPixelated ? 'pixelated' : '';
+    // The edges of pixel art are not smooth.
+    for (const target of [this.composer.renderTarget1, this.composer.renderTarget2]) {
+      target.samples = isPixelated ? 0 : SAMPLES;
+      target.dispose();
+    }
+    this.resize();
     const { key, ambient } = theme.isLight ? LIGHT.light : LIGHT.dark;
     this.keyLight.intensity = key;
     this.ambientLight.intensity = ambient;
@@ -246,9 +260,7 @@ export class Renderer implements BoardView {
   setBackdrop(isBackdrop: boolean) {
     this.view.reset({ animate: false });
     this.reportView();
-    const ratio = isBackdrop ? BACKDROP_PIXEL_RATIO : getPixelRatio();
-    this.renderer.setPixelRatio(ratio);
-    this.composer.setPixelRatio(ratio);
+    this.isBackdrop = isBackdrop;
     this.resize();
   }
 
@@ -288,6 +300,8 @@ export class Renderer implements BoardView {
     this.zone.setLayout(this.layout);
     this.specials.setLayout(this.layout);
     this.fitBoard();
+    // Pixel art depends on how large the cells are.
+    if (this.getRatio() !== this.renderer.getPixelRatio()) this.resize();
     this.reportView();
   }
 
@@ -301,10 +315,22 @@ export class Renderer implements BoardView {
     const { clientWidth: width, clientHeight: height } = this.container;
     if (width === 0 || height === 0) return;
     this.fitBoard();
+    const ratio = this.getRatio();
+    this.renderer.setPixelRatio(ratio);
+    this.composer.setPixelRatio(ratio);
     this.renderer.setSize(width, height);
     this.composer.setSize(width, height);
     // Resizing clears the canvas, which would show until the next frame.
     this.composer.render();
+  }
+
+  /** How many pixels to draw for each of the page's. */
+  private getRatio(): number {
+    if (this.theme.style !== 'pixel') return this.isBackdrop ? BACKDROP_PIXEL_RATIO : getPixelRatio();
+    const { game, backdrop } = PIXELS_PER_CELL;
+    const size = this.view.cellPixels / (this.isBackdrop ? backdrop : game);
+    // Whole pixels of the screen, so that all of them are equally large.
+    return window.devicePixelRatio / Math.max(2, Math.round(size * window.devicePixelRatio));
   }
 
   private fitBoard() {

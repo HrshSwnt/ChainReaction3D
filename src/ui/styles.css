@@ -5,6 +5,12 @@
   box-sizing: border-box;
 }
 
+button,
+input,
+select {
+  font-family: inherit;
+}
+
 [hidden] {
   display: none !important;
 }
@@ -13,7 +19,7 @@ html, body {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: var(--font);
   background: var(--bg-primary);
   color: var(--text-primary);
 }
@@ -68,6 +74,52 @@ html, body {
   }
 }
 
+/* Icons are as large as the text around them. */
+.icon {
+  display: inline-block;
+  width: 1.3em;
+  height: 1.3em;
+  vertical-align: -0.3em;
+}
+
+.icon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: currentColor;
+}
+
+.icon .pixels {
+  display: none;
+}
+
+/* Areas between the lines */
+.icon .tint {
+  opacity: 0.25;
+}
+
+.icon.gold {
+  color: var(--hint);
+}
+
+.icon.face {
+  color: #47300a;
+}
+
+.icon.face .tint {
+  fill: #ffc933;
+  opacity: 1;
+}
+
+.icon .tear {
+  fill: #2f8fe8;
+}
+
+/* What follows the icon is left out on small screens, along with its space. */
+.turn-note .icon {
+  margin-right: 3px;
+}
+
 /* Before the main menu */
 .title-screen {
   position: absolute;
@@ -88,20 +140,12 @@ html, body {
   animation: title-appear 0.5s 0.3s backwards;
 }
 
-.title-screen h1 {
-  font-size: clamp(1.8rem, 9vmin, 4.5rem);
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-
 .title-screen button {
   background: none;
   border: none;
   color: var(--text-primary);
   font-family: inherit;
-  font-size: 1.6rem;
+  font-size: clamp(1.6rem, 6vmin, 2.4rem);
   cursor: pointer;
 }
 
@@ -140,11 +184,173 @@ html, body {
   background: var(--bg-secondary);
   border: 1px solid var(--border);
   border-radius: 16px;
-  padding: 32px 40px;
+  --menu-top: 32px;
+  --menu-side: 40px;
+  padding: var(--menu-top) var(--menu-side);
   max-width: 450px;
   width: 90%;
   max-height: 94vh;
   overflow-y: auto;
+}
+
+/* The main menu has its title above the box. */
+.menu-content.titled {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  background: none;
+  border: none;
+  overflow: visible;
+}
+
+.menu-box {
+  min-height: 0;
+  padding: var(--menu-top) var(--menu-side);
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow-y: auto;
+}
+
+.title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  /* As wide as the box, without making it wider. */
+  width: 0;
+  min-width: 100%;
+  margin-bottom: 14px;
+  padding: 0 4px;
+}
+
+/* Readable on top of the game behind the menu. */
+.title-row .link-btn {
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--bg-secondary) 85%, transparent);
+}
+
+.title-art {
+  flex: 1;
+  min-width: 0;
+  margin-right: 14px;
+}
+
+.title-art svg {
+  display: block;
+  width: 100%;
+  max-width: min(600px, 80vh);
+  overflow: visible;
+}
+
+.title-art .squares {
+  display: none;
+}
+
+.title-art path {
+  fill: none;
+  stroke: color-mix(in oklch, var(--accent-2) var(--at), var(--accent));
+  stroke-width: 12;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+}
+
+/* A glow */
+.title-art .under {
+  opacity: 0.55;
+  filter: blur(9px);
+}
+
+.title-art circle {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.title-art .ball-0 {
+  fill: var(--player-2);
+}
+
+.title-art .ball-1 {
+  fill: var(--player-3);
+}
+
+.writing path {
+  animation: title-write 0.3s both cubic-bezier(0.4, 0, 0.3, 1);
+}
+
+.writing circle {
+  animation: title-drop 0.5s both;
+}
+
+.writing rect {
+  animation: title-pixel 0.1s steps(1) both;
+}
+
+.titled:has(.writing) .menu-box,
+.titled:has(.writing) .link-btn {
+  animation: menu-rise 0.6s ease-out backwards;
+}
+
+/* A line of no length would still show its round end, so it is hidden until its turn. */
+@keyframes title-write {
+  from {
+    opacity: 0;
+    stroke-dashoffset: 1;
+  }
+
+  1% {
+    opacity: 1;
+  }
+
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes title-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-500%);
+  }
+
+  55% {
+    opacity: 1;
+    transform: none;
+  }
+
+  70% {
+    transform: translateY(-60%);
+  }
+
+  85% {
+    transform: none;
+  }
+
+  92% {
+    transform: translateY(-15%);
+  }
+}
+
+@keyframes title-pixel {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes menu-rise {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .writing :is(path, circle, rect),
+  .titled:has(.writing) .menu-box,
+  .titled:has(.writing) .link-btn {
+    animation: none;
+  }
 }
 
 .menu-content h1 {
@@ -248,6 +454,8 @@ html, body {
   background: none;
   color: var(--text-primary);
   font: inherit;
+  /* Shows that a long name goes on. */
+  text-overflow: ellipsis;
 }
 
 .name-row input::placeholder,
@@ -538,7 +746,7 @@ button:focus-visible,
   }
 
   .theme-list + .setting-label {
-    margin-top: 8px;
+    margin-top: 6px;
   }
 
   .theme-list {
@@ -579,6 +787,10 @@ button:focus-visible,
 }
 
 .theme-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
   padding: 10px 12px;
   border: 1px solid;
   border-radius: 10px;
@@ -587,9 +799,10 @@ button:focus-visible,
   cursor: pointer;
 }
 
-@media (max-height: 500px) {
+@media (max-height: 700px) {
   .theme-btn {
-    padding: 6px 12px;
+    padding-top: 6px;
+    padding-bottom: 6px;
   }
 }
 
@@ -598,15 +811,16 @@ button:focus-visible,
   outline-offset: 1px;
 }
 
+/* Two rows of three, to fit beside the name. */
 .theme-dots {
-  display: flex;
-  gap: 5px;
-  margin-top: 8px;
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(3, 9px);
+  gap: 3px;
 }
 
 .theme-dots span {
-  width: 12px;
-  height: 12px;
+  height: 9px;
   border-radius: 50%;
 }
 
@@ -847,7 +1061,7 @@ button:focus-visible,
   border: none;
   border-radius: 6px;
   color: var(--text-primary);
-  font-size: 1.1rem;
+  font-size: 1rem;
   line-height: 1;
   cursor: pointer;
 }
@@ -1122,16 +1336,6 @@ button:focus-visible,
   bottom: 12px;
 }
 
-.hud-btn svg {
-  height: 0.75em;
-  fill: currentColor;
-}
-
-.hud-btn .door-icon {
-  height: 1.05em;
-  vertical-align: -0.15em;
-}
-
 .hud-btn:disabled {
   opacity: 0.4;
   cursor: not-allowed;
@@ -1187,7 +1391,7 @@ button:focus-visible,
   flex: none;
   margin-left: auto;
   font-size: 0.8rem;
-  letter-spacing: 1px;
+  white-space: nowrap;
 }
 
 /* Along the bottom edge of a player, so that it takes no room. */
@@ -1374,7 +1578,7 @@ button:focus-visible,
   animation: emote-pop 0.25s ease-out;
 }
 
-.emote-bubble.emoji {
+.emote-bubble.picture {
   padding: 2px 8px;
   font-size: 1.7rem;
   line-height: 1.2;
@@ -1431,7 +1635,7 @@ button:focus-visible,
   cursor: pointer;
 }
 
-.emote-btn.emoji {
+.emote-btn.picture {
   grid-column: span 1;
   padding: 6px 0;
   font-size: 1.4rem;
@@ -1905,6 +2109,13 @@ button:focus-visible,
   }
 }
 
+/* Leaves more for the name beside them. */
+@media (max-aspect-ratio: 7/5) and (max-width: 600px) {
+  .hud-controls .hud-btn {
+    padding: 10px 12px;
+  }
+}
+
 /* The narrowest phones, where the longest lesson texts need another line. */
 @media (max-width: 350px) {
   /* Leaves more for the name beside them. */
@@ -1924,7 +2135,8 @@ button:focus-visible,
 
 /* Players go beside the other settings when there is room, which keeps the menus short. */
 @media (min-width: 601px) {
-  .with-form {
+  .with-form,
+  .titled {
     width: calc(100% - 24px);
     max-width: none;
   }
@@ -1949,7 +2161,8 @@ button:focus-visible,
 }
 
 @media (min-width: 760px) {
-  .with-form {
+  .with-form,
+  .titled {
     width: auto;
   }
 
@@ -1987,7 +2200,21 @@ button:focus-visible,
   }
 
   .menu-content {
-    padding: 20px 24px;
+    --menu-top: 20px;
+    --menu-side: 24px;
+  }
+
+  .title-row {
+    margin-bottom: 8px;
+  }
+
+  .title-row .btn-label {
+    display: none;
+  }
+
+  .title-row .link-btn {
+    padding: 4px 6px;
+    font-size: 1.2rem;
   }
 
   /* Small enough to share one line with the links. */
@@ -2010,11 +2237,19 @@ button:focus-visible,
     font-size: min(0.95rem, 3.9vw);
   }
 
-  /* On the edge, like power-ups in a game, to leave room for names. */
-  .name-row {
+  /* Names share these with "(AI)" and a score. */
+  .name-list .name-row {
     position: relative;
+    gap: 4px;
+    padding-left: 6px;
+    padding-right: 6px;
   }
 
+  .name-list .name-suffix {
+    font-size: 0.75rem;
+  }
+
+  /* On the edge, like power-ups in a game, to leave room for names. */
   .name-row .player-badges {
     position: absolute;
     top: -9px;
@@ -2100,15 +2335,13 @@ button:focus-visible,
     background: var(--bg-secondary);
     border-radius: 6px;
     font-size: 0.7rem;
-    letter-spacing: 0;
   }
 }
 
 /* Short screens, such as laptops with browser chrome and phones on their side. */
 @media (max-height: 850px), (max-width: 759px) and (max-height: 1040px) {
   .menu-content {
-    padding-top: 16px;
-    padding-bottom: 16px;
+    --menu-top: 16px;
   }
 
   .subtitle,
@@ -2145,6 +2378,10 @@ button:focus-visible,
 }
 
 @media (min-width: 760px) and (max-height: 670px) {
+  .title-row {
+    margin-bottom: 8px;
+  }
+
   .room-code-row {
     margin-bottom: 8px;
   }
@@ -2223,8 +2460,7 @@ button:focus-visible,
   .menu-content {
     /* Of what the browser's own bars leave. */
     max-height: calc(100% - 16px);
-    padding-top: 12px;
-    padding-bottom: 12px;
+    --menu-top: 12px;
   }
 
   .setting-group {
@@ -2262,10 +2498,9 @@ button:focus-visible,
 }
 
 /* The smallest phones, with the browser's own bars in the way. */
-@media (max-width: 759px) and (max-height: 600px), (max-height: 500px) {
+@media (max-width: 759px) and (max-height: 640px), (max-height: 500px) {
   .menu-content {
-    padding-top: 8px;
-    padding-bottom: 8px;
+    --menu-top: 8px;
   }
 
   .online-room {
@@ -2285,6 +2520,51 @@ button:focus-visible,
 
   .form-actions {
     margin-top: 3px;
+  }
+}
+
+/* Held upright, everything is below each other, so every gap counts. */
+@media (max-width: 500px) and (max-height: 590px) {
+  .menu-content {
+    max-height: calc(100% - 8px);
+    --menu-top: 6px;
+  }
+
+  .title-row {
+    margin-bottom: 5px;
+  }
+
+  .title-row .link-btn {
+    padding-top: 1px;
+    padding-bottom: 1px;
+  }
+
+  .setting-group,
+  .players-column,
+  .party-options {
+    margin-bottom: 5px;
+  }
+
+  .players-column .setting-group,
+  .mode-setting .button-group {
+    margin-bottom: 5px;
+  }
+
+  .name-list {
+    gap: 4px 6px;
+  }
+
+  .name-row input {
+    padding: 2px 0;
+  }
+
+  .start-row .start-btn {
+    min-height: 38px;
+  }
+
+  .form-actions .secondary-btn {
+    padding-top: 7px;
+    padding-bottom: 7px;
   }
 }
 
@@ -2323,15 +2603,28 @@ button:focus-visible,
 
 /* Phones on their side have the least height, so the way to start goes under the players. */
 @media (min-width: 501px) and (max-height: 500px) {
+  .title-row {
+    margin-bottom: 4px;
+  }
+
+  .title-row .link-btn {
+    padding-top: 0;
+    padding-bottom: 0;
+  }
+
+  .title-art svg {
+    max-width: 230px;
+  }
+
   .menu-content {
     width: calc(100% - 24px);
     max-width: 580px;
     max-height: calc(100% - 8px);
-    padding-left: 20px;
-    padding-right: 20px;
+    --menu-side: 20px;
   }
 
-  .menu-content.with-form {
+  .menu-content.with-form,
+  .menu-content.titled {
     max-width: 760px;
   }
 
@@ -2450,8 +2743,7 @@ button:focus-visible,
 @media (min-width: 501px) and (max-width: 640px) and (max-height: 500px) {
   .menu-content {
     width: calc(100% - 12px);
-    padding-left: 14px;
-    padding-right: 14px;
+    --menu-side: 14px;
   }
 
   .with-form:not(:has(.online-room)),
@@ -2483,12 +2775,6 @@ button:focus-visible,
   .name-row,
   .name-row input {
     font-size: 0.85rem;
-  }
-
-  .name-list .name-row {
-    gap: 5px;
-    padding-left: 7px;
-    padding-right: 7px;
   }
 }
 
@@ -2890,7 +3176,7 @@ button:focus-visible,
     font-size: 0.8rem;
   }
 
-  .standings .emote-bubble.emoji {
+  .standings .emote-bubble.picture {
     font-size: 1.3rem;
   }
 }
@@ -2955,10 +3241,9 @@ button:focus-visible,
 }
 
 /* The narrowest phones, where the texts in a row barely fit beside each other. */
-@media (max-width: 350px) {
+@media (max-width: 374px) {
   .menu-content {
-    padding-left: 16px;
-    padding-right: 16px;
+    --menu-side: 16px;
   }
 
   .party-options {
@@ -2968,6 +3253,12 @@ button:focus-visible,
   .party-options > * {
     padding-left: 3px;
     padding-right: 3px;
+    font-size: 0.7rem;
+  }
+}
+
+@media (max-width: 350px) {
+  .party-options > * {
     font-size: 0.65rem;
   }
 }
@@ -2983,6 +3274,21 @@ button:focus-visible,
 
   .start-row .surprise:not([hidden]) + .start-btn {
     min-width: 0;
+  }
+
+  .name-row,
+  .name-row input {
+    font-size: 0.9rem;
+  }
+
+  .name-list .name-row {
+    gap: 3px;
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+
+  .name-list .name-suffix {
+    font-size: 0.7rem;
   }
 
   .room-code-row,

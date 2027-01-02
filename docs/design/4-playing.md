@@ -148,7 +148,7 @@ For each player, over the games of a series:
   players who are not out. It only counts if it is less than half of an equal share.
 
 What happens in a turn belongs to the current player, even if someone else decided. After a series, there is
-an award each for the longest chain 💥, the most captures 🎯 and the best comeback 🚀. Players who did equally
+an award each for the longest chain, the most captures and the best comeback. Players who did equally
 well share it. Awards that nobody earned are left out.
 
 ## Series

@@ -5,6 +5,7 @@ import type { Action, GameState, PartyState, Position, Special } from '../game/t
 
 export type Course = 'basics' | 'party';
 
+/** In all of these texts, what is in curly brackets is an icon. */
 export interface LessonStep {
   /** What to know and what to do. */
   text: string;
@@ -197,7 +198,7 @@ const PARTY: readonly Lesson[] = [
     ],
   },
   {
-    title: '✌️ Double',
+    title: '{double} Double',
     steps: [
       {
         text: 'You can use one power-up per turn, before your ball. Double is an extra ball. Tap Double, then the marked cell.',
@@ -213,7 +214,7 @@ const PARTY: readonly Lesson[] = [
     party: { saved: [['double'], []] },
   },
   {
-    title: '🧨 Fuse',
+    title: '{fuse} Fuse',
     steps: [
       {
         text: 'Fuse blows up one of your cells, however few balls it has. Tap Fuse, then the marked cell.',
@@ -225,7 +226,7 @@ const PARTY: readonly Lesson[] = [
     party: { saved: [['fuse'], []] },
   },
   {
-    title: '🧲 Steal',
+    title: '{steal} Steal',
     steps: [
       {
         text: 'Steal takes an opponent’s cell next to one of yours, balls and all. Tap Steal, then the marked cell.',
@@ -238,7 +239,7 @@ const PARTY: readonly Lesson[] = [
     party: { saved: [['steal'], []] },
   },
   {
-    title: '🛡️ Shield',
+    title: '{shield} Shield',
     steps: [
       {
         text: 'Magenta’s corner is about to explode into your cell. Tap Shield, then the marked cell.',
@@ -252,7 +253,7 @@ const PARTY: readonly Lesson[] = [
     party: { saved: [['shield'], []] },
   },
   {
-    title: '⛓️ Grounded',
+    title: '{grounded} Grounded',
     steps: [
       {
         text: 'Grounded keeps an opponent to their own cells for a turn. Tap Grounded, then any of Magenta’s cells.',
@@ -264,12 +265,12 @@ const PARTY: readonly Lesson[] = [
         action: { x: 1, y: 1 },
       },
     ],
-    done: 'Use it to keep someone off a crate or a key cell. A 🔒 beside a name shows who is held back.',
+    done: 'Use it to keep someone off a crate or a key cell. A {heldBack} beside a name shows who is held back.',
     board: ['.. .. .. .. ..', '.. b1 .. b1 ..', '.. .. .. .. ..', '.. .. a1 .. ..', '.. .. .. .. ..'],
     party: { saved: [['grounded'], []] },
   },
   {
-    title: '🎲 Scatter',
+    title: '{scatter} Scatter',
     steps: [
       {
         text: 'Scatter drops three of your balls on random empty cells. Tap Scatter, then Drop.',

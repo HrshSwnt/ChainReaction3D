@@ -1,7 +1,7 @@
 import { Color } from 'three';
 import { describe, expect, it } from 'vitest';
 import { MAX_PLAYERS } from './game/engine';
-import { THEMES, THEME_IDS, getHintColor } from './theme';
+import { THEMES, THEME_GROUPS, THEME_IDS, getHintColor } from './theme';
 
 /** Contrast as defined by WCAG, from 1 to 21. */
 function contrast(a: string, b: string): number {
@@ -29,6 +29,20 @@ function difference(a: string, b: string): number {
   });
   return Math.hypot(...p.map((value, i) => value - q[i]));
 }
+
+describe('the groups of themes', () => {
+  it('offer every theme once', () => {
+    expect(THEME_GROUPS.flatMap(({ ids }) => ids).sort()).toEqual([...THEME_IDS].sort());
+  });
+
+  it('have a dark and a light one of every full style', () => {
+    const full = THEME_GROUPS.at(-1)!.ids.map((id) => THEMES[id]);
+    for (const style of ['pixel', 'cel']) {
+      const found = full.filter((theme) => theme.style === style).map(({ isLight }) => isLight);
+      expect(found.sort()).toEqual([false, true]);
+    }
+  });
+});
 
 describe.each(THEME_IDS.map((id) => THEMES[id]))('the $name theme', (theme) => {
   const { background, surface, raised, text, mutedText, accent, onAccent, danger, players } = theme;

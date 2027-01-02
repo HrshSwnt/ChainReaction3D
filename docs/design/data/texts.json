@@ -45,12 +45,12 @@
     "Zoe"
   ],
   "emotes": {
-    "laugh": "😂",
-    "cool": "😎",
-    "wow": "😮",
-    "cry": "😢",
-    "angry": "😡",
-    "clap": "👏",
+    "laugh": "{laugh}",
+    "cool": "{cool}",
+    "wow": "{wow}",
+    "cry": "{cry}",
+    "angry": "{angry}",
+    "clap": "{clap}",
     "luck": "Good luck!",
     "nice": "Nice move!",
     "played": "Well played!",
@@ -110,42 +110,42 @@
   },
   "powerUps": {
     "double": {
-      "icon": "✌️",
+      "icon": "double",
       "name": "Double",
       "effect": "Place an extra ball",
       "prompt": "Tap a cell for your extra ball",
       "help": "Place an extra ball, which can set off a cell that needed two more."
     },
     "fuse": {
-      "icon": "🧨",
+      "icon": "fuse",
       "name": "Fuse",
       "effect": "Blow up your cell",
       "prompt": "Tap one of your cells to blow it up",
       "help": "Blow up one of your cells, however few balls it has."
     },
     "steal": {
-      "icon": "🧲",
+      "icon": "steal",
       "name": "Steal",
       "effect": "Take a cell beside yours",
       "prompt": "Tap an opponent’s cell next to yours",
       "help": "Take an opponent’s cell next to one of yours, with all its balls."
     },
     "shield": {
-      "icon": "🛡️",
+      "icon": "shield",
       "name": "Shield",
       "effect": "Guard a cell for a round",
       "prompt": "Tap one of your cells to guard it",
       "help": "Until your next turn, balls from opponents blow up when they reach one of your cells."
     },
     "grounded": {
-      "icon": "⛓️",
+      "icon": "grounded",
       "name": "Grounded",
       "effect": "Hold someone back",
       "prompt": "Tap an opponent to keep them to their own cells next turn",
       "help": "On their next turn, an opponent can only add to their own cells, not to empty ones."
     },
     "scatter": {
-      "icon": "🎲",
+      "icon": "scatter",
       "name": "Scatter",
       "effect": "Drop 3 balls",
       "prompt": "Three balls land on random empty cells",
@@ -180,15 +180,15 @@
       "text": "In Party games, nobody can place a ball in part of the board for 3 rounds between crates. Its border pulses for a round before that. Anyone without a move outside misses their turn. There are three kinds, which mixed zones choose from at random:",
       "choices": [
         [
-          "🚧 Closed",
+          "{closed} Closed",
           "reactions still go through, and so does every power-up except Double."
         ],
         [
-          "🧱 Clear",
+          "{clear} Clear",
           "everything inside vanishes, and anyone with no ball outside is out. The zone then swallows balls that fly into it. This happens at most twice per game."
         ],
         [
-          "❄️ Freeze",
+          "{freeze} Freeze",
           "balls inside lose their colour and nothing can touch them. Take someone’s last ball outside, and their frozen ones are yours."
         ]
       ]
@@ -198,15 +198,15 @@
       "text": "In Party games, some random cells change every 5 rounds. The number above each starts at 3 and drops with every explosion. At zero, the cell is normal again. Nothing explodes by itself: a cell that is suddenly full enough waits for one more ball.",
       "choices": [
         [
-          "💥 Unstable",
+          "{unstable} Unstable",
           "explodes one ball early, but still sends one to every neighbour. The missing ball appears from nowhere."
         ],
         [
-          "🔩 Sturdy",
+          "{sturdy} Sturdy",
           "needs one more ball to explode, and keeps it afterwards."
         ],
         [
-          "🪨 Block",
+          "{block} Block",
           "nobody can place a ball there. It swallows 3 balls before it breaks, and stays until then."
         ]
       ]
@@ -216,27 +216,27 @@
       "text": "Save up to 2, and use one per turn before placing your ball. If power-ups are hidden, others only see how many you have.",
       "choices": [
         [
-          "✌️ Double",
+          "{double} Double",
           "Place an extra ball, which can set off a cell that needed two more."
         ],
         [
-          "🧨 Fuse",
+          "{fuse} Fuse",
           "Blow up one of your cells, however few balls it has."
         ],
         [
-          "🧲 Steal",
+          "{steal} Steal",
           "Take an opponent’s cell next to one of yours, with all its balls."
         ],
         [
-          "🛡️ Shield",
+          "{shield} Shield",
           "Until your next turn, balls from opponents blow up when they reach one of your cells."
         ],
         [
-          "⛓️ Grounded",
+          "{grounded} Grounded",
           "On their next turn, an opponent can only add to their own cells, not to empty ones."
         ],
         [
-          "🎲 Scatter",
+          "{scatter} Scatter",
           "Three of your balls land on random empty cells."
         ]
       ]
@@ -296,7 +296,7 @@
     },
     {
       "name": "Hints",
-      "text": "Tap 💡 on your turn to see what a very hard AI player would do, including with power-ups. The hint stays until you have placed your ball, and everyone sees that you used one. You choose how many each player gets per game. Undo does not give any back. If hints are only for players who are behind, whoever trails the leader when a game starts gets them, marked with 💡 in the score. In a series, only its own score counts. Nobody trails in the first game, so there are no hints yet."
+      "text": "Tap {hint} on your turn to see what a very hard AI player would do, including with power-ups. The hint stays until you have placed your ball, and everyone sees that you used one. You choose how many each player gets per game. Undo does not give any back. If hints are only for players who are behind, whoever trails the leader when a game starts gets them, marked with {hint} in the score. In a series, only its own score counts. Nobody trails in the first game, so there are no hints yet."
     },
     {
       "name": "Score",
@@ -304,7 +304,7 @@
     },
     {
       "name": "Series",
-      "text": "Plays several games back to back, with a short break to look at the score. Whoever gets the most points wins a 🏆, and there are awards for the longest chain reaction, the most captures and the best comeback. The total carries on. Hold stops the countdown, so that you can change something."
+      "text": "Plays several games back to back, with a short break to look at the score. Whoever gets the most points wins a {trophy}, and there are awards for the longest chain reaction, the most captures and the best comeback. The total carries on. Hold stops the countdown, so that you can change something."
     },
     {
       "name": "Surprise Boards",
@@ -326,15 +326,15 @@
     },
     {
       "name": "View",
-      "text": "During a game, drag the board to turn it. Pinch or scroll to zoom in, then move around with two fingers or the right mouse button. Tap 🧭 to go back."
+      "text": "During a game, drag the board to turn it. Pinch or scroll to zoom in, then move around with two fingers or the right mouse button. Tap {view} to go back."
     },
     {
       "name": "Theme",
-      "text": "Colours for the board and menus. To switch during a game, pause it or tap ⚙️. AMOLED is pure black, which saves power on OLED screens."
+      "text": "Colours for the board and menus. The full themes also change the font, the icons and how everything is drawn: as pixel art, or like a comic. To switch during a game, pause it or tap {settings}. AMOLED is pure black, which saves power on OLED screens."
     },
     {
       "name": "2D Grid",
-      "text": "Shows a plain grid from straight above instead of cubes. Dragging it only moves it, once zoomed in. To switch during a game, pause it or tap ⚙️. Fold and Corner always stay in 3D."
+      "text": "Shows a plain grid from straight above instead of cubes. Dragging it only moves it, once zoomed in. To switch during a game, pause it or tap {settings}. Fold and Corner always stay in 3D."
     },
     {
       "name": "Tap to Confirm",

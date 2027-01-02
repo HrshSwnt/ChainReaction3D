@@ -7,7 +7,9 @@ import { ChoiceGroup } from './choiceGroup';
 import { createElement, query } from './dom';
 import { GameForm } from './gameForm';
 import type { GameFormHandlers } from './gameForm';
+import { icon } from './icons/icons';
 import { findScore, showScore } from './standings';
+import { TitleArt } from './titleArt';
 
 interface SetupPanelHandlers extends Omit<GameFormHandlers, 'onChange'> {
   onChange(change: Partial<GameSettings>): void;
@@ -20,16 +22,19 @@ interface SetupPanelHandlers extends Omit<GameFormHandlers, 'onChange'> {
 export class SetupPanel {
   readonly element = createElement(`
     <div class="menu-panel">
-      <div class="menu-content with-form">
-        <div class="menu-header">
-          <h1>Chain Reaction 3D</h1>
-          <div>
-            <button type="button" class="link-btn help-btn">Help</button>
-            <button type="button" class="link-btn settings-btn">Settings</button>
-          </div>
+      <div class="menu-content titled">
+        <div class="title-row">
+          <button type="button" class="link-btn help-btn" aria-label="Help">
+            ${icon('help')} <span class="btn-label">Help</span>
+          </button>
+          <button type="button" class="link-btn settings-btn" aria-label="Settings">
+            ${icon('settings')} <span class="btn-label">Settings</span>
+          </button>
         </div>
-        <div class="menu-columns">
-          <div class="players-column"></div>
+        <div class="menu-box with-form">
+          <div class="menu-columns">
+            <div class="players-column"></div>
+          </div>
         </div>
       </div>
     </div>
@@ -64,7 +69,8 @@ export class SetupPanel {
     onlineButton.addEventListener('click', handlers.onPlayOnline);
     this.form.actions.append(onlineButton);
     query(this.element, '.menu-columns').append(this.form.options);
-    query(this.element, '.menu-content').append(this.form.startRow, this.form.actions);
+    query(this.element, '.title-row').prepend(new TitleArt().element);
+    query(this.element, '.menu-box').append(this.form.startRow, this.form.actions);
     query(this.element, '.help-btn').addEventListener('click', handlers.onHelp);
     query(this.element, '.settings-btn').addEventListener('click', handlers.onSettings);
   }

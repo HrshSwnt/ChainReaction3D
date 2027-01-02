@@ -7,7 +7,8 @@ import type { Theme } from '../theme';
 import { Animator } from './animator';
 import { BoardLayout } from './boardLayout';
 import { createFrame } from './frame';
-import { discTexture, getNumberTexture } from './numbers';
+import { discTexture, getNumberTexture, getPixelNumberTexture, plateTexture } from './numbers';
+import { allowToon } from './toon';
 
 /** In cells. Balls blow up just before they touch a block. */
 const SIZES: Record<SpecialKind, number> = { unstable: 0.96, sturdy: 0.96, block: 0.84 };
@@ -19,6 +20,8 @@ const COLORS: Record<SpecialKind, { dark: string; light: string }> = {
 const CRACK_COLORS = { dark: '#12141b', light: '#3d4450' };
 /** In cells. */
 const NUMBER_SIZE = 0.36;
+/** Pixel art needs more room for them. */
+const PIXEL_NUMBER_SIZE = 0.42;
 /** From the middle of a cell, in cells. Most go to a corner, where they do not cover the balls. */
 const NUMBER_PLACE = new THREE.Vector3(0.29, 0.5, -0.29);
 const BLOCK_NUMBER_PLACE = new THREE.Vector3(0, 0.5, 0);
@@ -156,7 +159,6 @@ export class SpecialLayer {
     this.placeNumber(item);
     this.group.add(item.group);
     this.items.set(toKey(position), item);
-    this.showLeft(item);
     this.paint(item);
     return item;
   }
@@ -175,6 +177,7 @@ export class SpecialLayer {
     const material = new THREE.MeshStandardMaterial({
       ...{ transparent: true, metalness: 0.2, roughness: 0.5 },
     });
+    allowToon(material, false);
     const isBlock = kind === 'block';
     body.add(new THREE.Mesh(isBlock ? this.boxGeometry : this.frameGeometry, material));
     parts.push({ material, opacity: 1 });
@@ -189,12 +192,17 @@ export class SpecialLayer {
     body.add(...cracks);
   }
 
-  private paint({ kind, parts, cracks, number, digit }: Item) {
+  private paint(item: Item) {
+    const { kind, parts, cracks, number, digit } = item;
     const shade = this.theme.isLight ? 'light' : 'dark';
     for (const { material } of parts) material.color.set(COLORS[kind][shade]);
     if (cracks.length > 0) parts[1].material.color.set(CRACK_COLORS[shade]);
-    (number.children[0] as THREE.Sprite).material.color.set(this.theme.surface);
+    const disc = (number.children[0] as THREE.Sprite).material;
+    disc.color.set(this.theme.surface);
+    disc.map = this.isPixelated ? plateTexture : discTexture;
     digit.color.set(this.theme.text);
+    number.scale.setScalar(this.numberSize);
+    this.showLeft(item);
   }
 
   private placeNumber({ position, kind, number }: Item) {
@@ -203,11 +211,19 @@ export class SpecialLayer {
     } else {
       number.position.copy(kind === 'block' ? BLOCK_NUMBER_PLACE : NUMBER_PLACE);
     }
-    number.scale.setScalar(NUMBER_SIZE);
+    number.scale.setScalar(this.numberSize);
+  }
+
+  private get isPixelated(): boolean {
+    return this.theme.style === 'pixel';
+  }
+
+  private get numberSize(): number {
+    return this.isPixelated ? PIXEL_NUMBER_SIZE : NUMBER_SIZE;
   }
 
   private showLeft({ left, digit, cracks }: Item) {
-    digit.map = getNumberTexture(left);
+    digit.map = this.isPixelated ? getPixelNumberTexture(left) : getNumberTexture(left);
     cracks.forEach((crack, i) => (crack.visible = left <= cracks.length - i));
   }
 
@@ -216,7 +232,7 @@ export class SpecialLayer {
     this.showLeft(item);
     void this.animator.run(HIT_SECONDS, (t) => {
       const jolt = Math.sin(t * Math.PI);
-      item.number.scale.setScalar(NUMBER_SIZE * (1 + 0.6 * jolt));
+      item.number.scale.setScalar(this.numberSize * (1 + 0.6 * jolt));
       const size = item.kind === 'block' ? 1 - 0.08 * jolt : 1;
       item.body.scale.setScalar(SIZES[item.kind] * size);
     });

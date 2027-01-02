@@ -66,6 +66,21 @@ export class BoardCamera {
     return !this.isResetting && VIEW_KEYS.some((key) => this.view[key] !== this.defaultView[key]);
   }
 
+  /** How wide a cell in the middle of the board is on the screen, when not zoomed in. */
+  get cellPixels(): number {
+    const { cellSize } = this.layout;
+    const { width, height } = this.viewport;
+    const middle = new THREE.Box3().setFromPoints([...this.layout.corners]).getCenter(new THREE.Vector3());
+    const project = (point: THREE.Vector3) => point.project(this.camera);
+    const start = project(middle.clone());
+    // On a bent board, some directions are seen from the side.
+    const lengths = [0, 1, 2].map((axis) => {
+      const end = project(middle.clone().setComponent(axis, middle.getComponent(axis) + cellSize));
+      return Math.hypot((end.x - start.x) * width, (end.y - start.y) * height) / 2;
+    });
+    return Math.max(...lengths) / this.view.zoom;
+  }
+
   /** Fits the whole board inside the clear area, as large as possible. */
   fit(layout: BoardLayout, viewport: Viewport) {
     const isNewShape = layout.shape !== this.layout.shape || layout.isFlat !== this.layout.isFlat;

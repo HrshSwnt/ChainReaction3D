@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AudioManager } from './manager';
 
 const { start } = vi.hoisted(() => ({ start: vi.fn() }));
+/** Pitches of all sounds so far. */
+const played: number[] = [];
 vi.mock('./music', () => ({ Music: class { start = start; } }));
 
 /** A browser that allows sound straight away, or only once something was pressed. */
@@ -18,6 +20,17 @@ function setup(allowsSound: boolean) {
     'AudioContext',
     class {
       state = 'suspended';
+      currentTime = 0;
+      destination = {};
+      createOscillator() {
+        const frequency = { value: 0 };
+        const connect = (node: unknown) => node;
+        return { frequency, connect, start: () => played.push(frequency.value), stop: () => {} };
+      }
+      createGain() {
+        const gain = { setValueAtTime: () => {}, exponentialRampToValueAtTime: () => {} };
+        return { gain, connect: (node: unknown) => node };
+      }
       constructor() {
         contexts.push(this);
       }
@@ -33,17 +46,19 @@ function setup(allowsSound: boolean) {
     },
   );
   let isReported = false;
-  void new AudioManager().allowed.then(() => (isReported = true));
+  const audio = new AudioManager();
+  void audio.allowed.then(() => (isReported = true));
   const press = (type: string) => {
     isAllowed = true;
     listeners.get(type)!();
   };
-  return { contexts, press, isReported: () => isReported };
+  return { audio, contexts, press, isReported: () => isReported };
 }
 
 afterEach(() => {
   vi.unstubAllGlobals();
   start.mockClear();
+  played.length = 0;
 });
 
 describe('AudioManager', () => {
@@ -62,6 +77,17 @@ describe('AudioManager', () => {
     press(type);
     expect(contexts[0].state).toBe('running');
     await vi.waitFor(() => expect(isReported()).toBe(true));
+  });
+
+  it('makes a sound when sounds are turned on, and only then', () => {
+    const { audio } = setup(true);
+    // They are on from the start.
+    audio.setEnabled(true);
+    audio.setEnabled(false);
+    audio.playPlace();
+    expect(played).toEqual([]);
+    audio.setEnabled(true);
+    expect(played).toEqual([587, 880]);
   });
 
   it('comes back after the browser took sound away', () => {

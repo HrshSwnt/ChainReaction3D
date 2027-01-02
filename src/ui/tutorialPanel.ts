@@ -1,5 +1,6 @@
 import type { LessonView } from '../app/tutorial';
 import { createElement, query } from './dom';
+import { withIcons } from './icons/icons';
 import { PowerTray } from './powerTray';
 import type { PowerTrayHandlers } from './powerTray';
 
@@ -44,8 +45,8 @@ export class TutorialPanel {
   update({ title, text, step, stepCount, progress, powerUps }: LessonView) {
     this.progress = progress;
     this.step.textContent = `Step ${step} of ${stepCount}`;
-    this.title.textContent = title;
-    this.text.textContent = text;
+    this.title.innerHTML = withIcons(title);
+    this.text.innerHTML = withIcons(text);
     const isLast = step === stepCount;
     const labels = { todo: 'Skip', failed: 'Try Again', done: isLast ? 'Finish' : 'Next' };
     this.button.textContent = labels[progress];

@@ -5,11 +5,12 @@
 ```
 docs/design/              # How the whole game works, for building it in another language
 └── data/                 # Recorded games and other data to check such a version with
+public/                   # Copied to the site as it is: licences of icons and fonts
 bench/                    # A page that measures how fast the game is
 src/
 ├── designData.test.ts    # Keeps docs/design/data up to date
 ├── main.ts               # Creates the parts below and connects them
-├── theme.ts              # Themes: colours for the page, board and players
+├── theme.ts              # Themes: colours for the page, board and players, and how everything is drawn
 ├── reducedMotion.ts      # Whether the device asks for less movement
 ├── game/                 # Rules. Pure functions, no DOM or Three.js
 │   ├── types.ts
@@ -28,7 +29,7 @@ src/
 │   ├── score.ts          # Points for a finished game, and who is ahead
 │   ├── awards.ts         # What stood out in a series, and who gets an award for it
 │   ├── timeUp.ts         # What happens when time runs out
-│   ├── emotes.ts         # The messages and emoji that can be sent
+│   ├── emotes.ts         # The messages and emotes that can be sent
 │   ├── aiEmotes.ts       # What AI players say, and when
 │   ├── names.ts          # Random names and the "(AI)" label
 │   ├── shapes.ts         # Which cells each shape of board has, and where they are in space
@@ -70,7 +71,8 @@ src/
 │   ├── specialLayer.ts   # Special cells, and the numbers above them
 │   ├── numbers.ts        # What those numbers look like
 │   ├── frame.ts          # The edges of a cube, for crates and sturdy cells
-│   ├── halo.ts           # The glow of balls on light themes
+│   ├── halo.ts           # The glow of balls on light themes, and stars in the full themes
+│   ├── toon.ts           # Flat tones instead of smooth light, for the full themes
 │   ├── boardLayout.ts    # Cell and world coordinates
 │   └── animator.ts       # Timed animations driven by the render loop
 ├── ui/
@@ -99,6 +101,7 @@ src/
 │   ├── playerDialog.ts   # What a host can do with another player
 │   ├── settingsDialog.ts # Theme, 2D grid, sounds, music and tap to confirm
 │   ├── pageTheme.ts      # Passes a theme's colours to the style sheet
+│   ├── titleArt.ts       # The name of the game, which writes itself
 │   ├── titleScreen.ts    # Asks for a tap first, where the browser needs one to allow sound
 │   ├── toast.ts          # Short messages that go away by themselves
 │   ├── emotePicker.ts    # Choosing something to say
@@ -108,7 +111,9 @@ src/
 │   ├── gameOverPanel.ts
 │   ├── tutorialPanel.ts  # Lesson text beside or below the board
 │   ├── dom.ts            # Small DOM helpers
-│   └── styles.css
+│   ├── icons/            # Every icon, as lines and as pixels
+│   ├── styles.css
+│   └── themeStyles.css   # Fonts, and what the full themes change
 └── audio/
     ├── manager.ts        # Synthesised sound effects
     ├── music.ts          # Plays the music, and fades it in and out
@@ -353,6 +358,17 @@ The style sheet only uses the variables set in `src/ui/pageTheme.ts`, never colo
 Light themes have no bloom, because the board itself would glow. Their balls have halos instead,
 in a brighter version of the ball's colour so that they do not look like shadows.
 
+A theme's `style` decides how things are drawn. `sleek` is the usual look. `pixel` and `cel` are the full
+themes: `themeStyles.css` has their fonts and menus, and `src/render` checks the style for the board.
+Pixel art is the same scene at a low resolution, which `Renderer.getRatio` chooses.
+
+### Icons
+Use `icon('hint')` for the markup, or write `{hint}` in a text that is shown with `withIcons`. Never use
+emoji, which look different on every device. To add one, give it an SVG of both packs in
+`src/ui/icons/icons.ts`: Phosphor (duotone) and Pixelarticons. For what they do not have, draw the pixels in
+`pixels.ts`. Something that has only an icon needs an `aria-label`.
+
+### The 2D Grid
 The 2D grid is the same scene with other lines and a camera straight above, so switching does not
 disturb a move. `BoardLayout.isFlat` says which one to draw. Boards that bend ignore the setting.
 
@@ -447,14 +463,15 @@ They do not cover layout, appearance or real WebRTC connections, so check these 
 - [ ] The setup menu fits without scrolling on desktop and upright phones, with 6 players
 - [ ] The HUD does not cover the board, in wide, square and tall windows and on phones held sideways
 - [ ] A room of six with scores, and the standings between games, on a small phone both ways up
-- [ ] Every theme, on the board and in the menus
+- [ ] Every theme, on the board and in the menus, including the font and icons of the full ones
+- [ ] The title writes itself once, in every style, and not if the device asks for reduced motion
 - [ ] Switching the 2D grid on and off during a game
 - [ ] The pause screen, with a score for six players, on a small phone both ways up
 - [ ] Hints on the board and for power-ups, in the 2D grid, on a bent board and on a light theme
 - [ ] Crates, shields and every power-up, on a flat board, the 2D grid and a bent board
 - [ ] The chain reaction carries on behind the result
 - [ ] Neither that nor the game behind the menus is shown if the device asks for reduced motion
-- [ ] Sound effects
+- [ ] Sound effects, and the one that plays when they are turned on
 - [ ] "Tap to start" shows in a browser that blocks sound, and the music starts with the tap
 - [ ] Music in menus, in a long chain reaction, during a pause and after returning to the page
 - [ ] Touch input, including dragging with one finger and pinching with two
@@ -462,7 +479,7 @@ They do not cover layout, appearance or real WebRTC connections, so check these 
 ## Performance Tips
 
 To measure the speed, run `npm run dev` and open `http://localhost:3000/bench/`. Keep that page in view.
-[The design](docs/design/8-speed.md) has the results of version 2.0.0, and what each of them means.
+[The design](docs/design/8-speed.md) has the results of version 2.1.0, and what each of them means.
 
 - The cubes' walls are drawn as whole rows and columns, in a single draw call
 - Bloom pass can be expensive on mobile

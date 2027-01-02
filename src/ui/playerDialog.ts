@@ -1,4 +1,5 @@
 import { createElement, query } from './dom';
+import { icon } from './icons/icons';
 
 interface PlayerDialogHandlers {
   /** Null means nobody is the co-host. */
@@ -12,7 +13,7 @@ export class PlayerDialog {
     <dialog class="player-dialog" aria-labelledby="player-dialog-title">
       <div class="player-dialog-content">
         <h2 id="player-dialog-title"></h2>
-        <p>If you leave, the co-host ⭐ becomes the host. Without one, it is whoever joined first.</p>
+        <p>If you leave, the co-host ${icon('coHost')} becomes the host. Without one, it is whoever joined first.</p>
         <button type="button" class="secondary-btn co-host-btn"></button>
         <button type="button" class="secondary-btn hand-over-btn">Make Host Now</button>
         <button type="button" class="text-btn close-btn">Cancel</button>

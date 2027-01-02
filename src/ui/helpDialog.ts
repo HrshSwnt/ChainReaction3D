@@ -4,10 +4,12 @@ import { POWER_UPS } from '../game/types';
 import { SPECIAL_COUNT } from '../game/specialCells';
 import { CLOSED_ROUNDS } from '../game/zones';
 import { createElement, query } from './dom';
+import { withIcons } from './icons/icons';
 import { POWER_UP_TEXTS } from './powerUpTexts';
 
 interface Explanation {
   name: string;
+  /** What is in curly brackets is an icon. */
   text: string;
   /** What each choice does, when their names do not say enough. */
   choices?: [name: string, text: string][];
@@ -36,18 +38,18 @@ export const OPTIONS: readonly Explanation[] = [
     name: 'Zones',
     text: `In Party games, nobody can place a ball in part of the board for ${CLOSED_ROUNDS} rounds between crates. Its border pulses for a round before that. Anyone without a move outside misses their turn. There are three kinds, which mixed zones choose from at random:`,
     choices: [
-      ['🚧 Closed', 'reactions still go through, and so does every power-up except Double.'],
-      ['🧱 Clear', 'everything inside vanishes, and anyone with no ball outside is out. The zone then swallows balls that fly into it. This happens at most twice per game.'],
-      ['❄️ Freeze', 'balls inside lose their colour and nothing can touch them. Take someone’s last ball outside, and their frozen ones are yours.'],
+      ['{closed} Closed', 'reactions still go through, and so does every power-up except Double.'],
+      ['{clear} Clear', 'everything inside vanishes, and anyone with no ball outside is out. The zone then swallows balls that fly into it. This happens at most twice per game.'],
+      ['{freeze} Freeze', 'balls inside lose their colour and nothing can touch them. Take someone’s last ball outside, and their frozen ones are yours.'],
     ],
   },
   {
     name: 'Special Cells',
     text: `In Party games, some random cells change every ${CRATE_ROUNDS} rounds. The number above each starts at ${SPECIAL_COUNT} and drops with every explosion. At zero, the cell is normal again. Nothing explodes by itself: a cell that is suddenly full enough waits for one more ball.`,
     choices: [
-      ['💥 Unstable', 'explodes one ball early, but still sends one to every neighbour. The missing ball appears from nowhere.'],
-      ['🔩 Sturdy', 'needs one more ball to explode, and keeps it afterwards.'],
-      ['🪨 Block', `nobody can place a ball there. It swallows ${SPECIAL_COUNT} balls before it breaks, and stays until then.`],
+      ['{unstable} Unstable', 'explodes one ball early, but still sends one to every neighbour. The missing ball appears from nowhere.'],
+      ['{sturdy} Sturdy', 'needs one more ball to explode, and keeps it afterwards.'],
+      ['{block} Block', `nobody can place a ball there. It swallows ${SPECIAL_COUNT} balls before it breaks, and stays until then.`],
     ],
   },
   {
@@ -55,7 +57,7 @@ export const OPTIONS: readonly Explanation[] = [
     text: `Save up to ${MAX_SAVED}, and use one per turn before placing your ball. If power-ups are hidden, others only see how many you have.`,
     choices: POWER_UPS.map((powerUp) => {
       const { icon, name, help } = POWER_UP_TEXTS[powerUp];
-      return [`${icon} ${name}`, help];
+      return [`{${icon}} ${name}`, help];
     }),
   },
   { name: 'Board Size', text: 'Bigger boards make for longer games. Shapes with gaps have more corners and edges, where cells explode sooner. Fold and Corner wrap the board over a box, and balls fly around its edges.' },
@@ -82,7 +84,7 @@ export const OPTIONS: readonly Explanation[] = [
   },
   {
     name: 'Hints',
-    text: 'Tap 💡 on your turn to see what a very hard AI player would do, including with power-ups. The hint stays until you have placed your ball, and everyone sees that you used one. You choose how many each player gets per game. Undo does not give any back. If hints are only for players who are behind, whoever trails the leader when a game starts gets them, marked with 💡 in the score. In a series, only its own score counts. Nobody trails in the first game, so there are no hints yet.',
+    text: 'Tap {hint} on your turn to see what a very hard AI player would do, including with power-ups. The hint stays until you have placed your ball, and everyone sees that you used one. You choose how many each player gets per game. Undo does not give any back. If hints are only for players who are behind, whoever trails the leader when a game starts gets them, marked with {hint} in the score. In a series, only its own score counts. Nobody trails in the first game, so there are no hints yet.',
   },
   {
     name: 'Score',
@@ -90,7 +92,7 @@ export const OPTIONS: readonly Explanation[] = [
   },
   {
     name: 'Series',
-    text: 'Plays several games back to back, with a short break to look at the score. Whoever gets the most points wins a 🏆, and there are awards for the longest chain reaction, the most captures and the best comeback. The total carries on. Hold stops the countdown, so that you can change something.',
+    text: 'Plays several games back to back, with a short break to look at the score. Whoever gets the most points wins a {trophy}, and there are awards for the longest chain reaction, the most captures and the best comeback. The total carries on. Hold stops the countdown, so that you can change something.',
   },
   {
     name: 'Surprise Boards',
@@ -103,15 +105,15 @@ export const OPTIONS: readonly Explanation[] = [
   },
   {
     name: 'View',
-    text: 'During a game, drag the board to turn it. Pinch or scroll to zoom in, then move around with two fingers or the right mouse button. Tap 🧭 to go back.',
+    text: 'During a game, drag the board to turn it. Pinch or scroll to zoom in, then move around with two fingers or the right mouse button. Tap {view} to go back.',
   },
   {
     name: 'Theme',
-    text: 'Colours for the board and menus. To switch during a game, pause it or tap ⚙️. AMOLED is pure black, which saves power on OLED screens.',
+    text: 'Colours for the board and menus. The full themes also change the font, the icons and how everything is drawn: as pixel art, or like a comic. To switch during a game, pause it or tap {settings}. AMOLED is pure black, which saves power on OLED screens.',
   },
   {
     name: '2D Grid',
-    text: 'Shows a plain grid from straight above instead of cubes. Dragging it only moves it, once zoomed in. To switch during a game, pause it or tap ⚙️. Fold and Corner always stay in 3D.',
+    text: 'Shows a plain grid from straight above instead of cubes. Dragging it only moves it, once zoomed in. To switch during a game, pause it or tap {settings}. Fold and Corner always stay in 3D.',
   },
   {
     name: 'Tap to Confirm',
@@ -169,10 +171,11 @@ export class HelpDialog {
 
 function createExplanation({ name, text, choices, isLocal }: Explanation): HTMLElement {
   const list = choices?.map(([choice, effect]) => `<li><b>${choice}:</b> ${effect}</li>`).join('');
+  const details = `${text}${list ? `<ul>${list}</ul>` : ''}`;
   return createElement(`
     <div class="${isLocal ? 'local-option' : ''}">
       <dt>${name}</dt>
-      <dd>${text}${list ? `<ul>${list}</ul>` : ''}</dd>
+      <dd>${withIcons(details)}</dd>
     </div>
   `);
 }

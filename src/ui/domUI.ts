@@ -18,6 +18,7 @@ import { GameOverPanel } from './gameOverPanel';
 import type { GameOverHandlers, MatchView } from './gameOverPanel';
 import { HelpDialog } from './helpDialog';
 import { Hud } from './hud';
+import { icon } from './icons/icons';
 import { OnlinePanel } from './onlinePanel';
 import type { OnlinePanelHandlers } from './onlinePanel';
 import { applyPageTheme } from './pageTheme';
@@ -75,7 +76,9 @@ export class DomUI implements GameUI, LocalUI, OnlineUI, TutorialUI {
   /** Of the game or room on screen, or the last one. */
   private view: MatchView | null = null;
   private readonly resetView = createElement(
-    '<button type="button" class="hud-btn reset-view-btn" title="Reset view" aria-label="Reset view" hidden>🧭</button>',
+    `<button type="button" class="hud-btn reset-view-btn" title="Reset view" aria-label="Reset view" hidden>
+      ${icon('view')}
+    </button>`,
   );
   private readonly reconnecting = createElement(
     '<div class="connection-notice" role="status"><p>Connection lost. Reconnecting…</p></div>',

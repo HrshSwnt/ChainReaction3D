@@ -4,11 +4,15 @@ import * as THREE from 'three';
 const HALO_SIZE = 3.2;
 /** How far behind its ball a halo counts as being, compared to its width. */
 const DEPTH = 2.5 / (2 * HALO_SIZE);
-const TEXTURE_SIZE = 64;
+/** Compared to the ball's radius. */
+const BURST_INNER = 1.25;
+const BURST_OUTER = 1.75;
+const BURST_POINTS = 11;
 const MIN_LIGHTNESS = 0.55;
 
 /** A soft round spot that fades out towards its rim. Shared by every halo. */
 const haloTexture = createHaloTexture();
+const burstTexture = createBurstTexture();
 
 /**
  * The glow of a ball on a light board. Bloom adds light, which cannot show on a background
@@ -19,6 +23,11 @@ export function createHalo(material: THREE.SpriteMaterial): THREE.Sprite {
   // Balls have a radius of 1 before scaling, and the halo is scaled along with its ball.
   halo.scale.setScalar(2 * HALO_SIZE);
   return halo;
+}
+
+/** Shows a star with sharp edges instead, like a comic does for something about to go off. */
+export function setBurst(material: THREE.SpriteMaterial, isBurst: boolean) {
+  material.map = isBurst ? burstTexture : haloTexture;
 }
 
 export function createHaloMaterial(opacity: number): THREE.SpriteMaterial {
@@ -43,14 +52,28 @@ export function toHaloColor(color: string): THREE.Color {
 }
 
 function createHaloTexture(): THREE.DataTexture {
-  const pixels = new Uint8Array(TEXTURE_SIZE * TEXTURE_SIZE * 4).fill(255);
-  for (let i = 0; i < TEXTURE_SIZE * TEXTURE_SIZE; i++) {
-    const x = ((i % TEXTURE_SIZE) + 0.5) / TEXTURE_SIZE - 0.5;
-    const y = (Math.floor(i / TEXTURE_SIZE) + 0.5) / TEXTURE_SIZE - 0.5;
-    const fade = Math.max(0, 1 - 2 * Math.hypot(x, y));
-    pixels[i * 4 + 3] = Math.round(255 * fade ** 1.5);
+  return createSpot(64, (x, y) => Math.max(0, 1 - 2 * Math.hypot(x, y)) ** 1.5);
+}
+
+function createBurstTexture(): THREE.DataTexture {
+  const size = 256;
+  return createSpot(size, (x, y) => {
+    const turn = (Math.atan2(y, x) / (2 * Math.PI) + 1) * BURST_POINTS;
+    const point = Math.abs((turn % 1) * 2 - 1);
+    const edge = (BURST_INNER + (BURST_OUTER - BURST_INNER) * point) / (2 * HALO_SIZE);
+    return Math.min(1, Math.max(0, (edge - Math.hypot(x, y)) * size + 0.5));
+  });
+}
+
+/** Fills a texture with white. `getOpacity` takes places from -0.5 to 0.5. */
+function createSpot(size: number, getOpacity: (x: number, y: number) => number) {
+  const pixels = new Uint8Array(size * size * 4).fill(255);
+  for (let i = 0; i < size * size; i++) {
+    const x = ((i % size) + 0.5) / size - 0.5;
+    const y = (Math.floor(i / size) + 0.5) / size - 0.5;
+    pixels[i * 4 + 3] = Math.round(255 * getOpacity(x, y));
   }
-  const texture = new THREE.DataTexture(pixels, TEXTURE_SIZE, TEXTURE_SIZE);
+  const texture = new THREE.DataTexture(pixels, size, size);
   texture.magFilter = THREE.LinearFilter;
   texture.minFilter = THREE.LinearFilter;
   texture.needsUpdate = true;

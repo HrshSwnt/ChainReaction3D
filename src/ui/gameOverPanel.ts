@@ -6,6 +6,7 @@ import { AwardList } from './awardList';
 import { describeBoard } from './boardSetting';
 import { Countdown } from './countdown';
 import { createElement, query } from './dom';
+import { withIcons } from './icons/icons';
 import { Standings, describeSeriesWinner, hasScores } from './standings';
 
 /** A game, or its result, along with what it is part of. */
@@ -120,7 +121,7 @@ export class GameOverPanel {
     this.nextSetup.hidden = !isGoingOn || match.surprise === 'none';
     if (!isGoingOn) return;
 
-    this.nextSetup.textContent = describeNext(match);
+    this.nextSetup.innerHTML = withIcons(describeNext(match));
     if (nextGameAt === null) {
       this.nextGame.textContent =
         match.break && people
@@ -146,8 +147,8 @@ export class GameOverPanel {
   }
 }
 
-/** Such as "🎲 Next: 7×7 Ring board", with the mode if that changes as well. */
+/** Such as "Next: 7×7 Ring board", with the mode if that changes as well. */
 function describeNext(match: Match): string {
   const mode = match.mode === 'party' ? 'Party' : 'Classic';
-  return `🎲 Next: ${match.surprise === 'all' ? `${mode}, ` : ''}${describeBoard(match)}`;
+  return `{surprise} Next: ${match.surprise === 'all' ? `${mode}, ` : ''}${describeBoard(match)}`;
 }

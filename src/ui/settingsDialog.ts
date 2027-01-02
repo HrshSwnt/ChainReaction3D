@@ -1,4 +1,4 @@
-import { THEMES, THEME_IDS } from '../theme';
+import { THEMES, THEME_GROUPS } from '../theme';
 import type { ThemeId } from '../theme';
 import { createElement, query } from './dom';
 import { PreferenceToggles } from './preferenceToggles';
@@ -20,10 +20,6 @@ export class SettingsDialog {
           <h2 id="settings-title">Settings</h2>
           <button type="button" class="link-btn close-btn">Done</button>
         </div>
-        <div class="setting-label">Dark Themes</div>
-        <div class="theme-list dark-themes"></div>
-        <div class="setting-label">Light Themes</div>
-        <div class="theme-list light-themes"></div>
         <div class="toggles"></div>
       </div>
     </dialog>
@@ -34,11 +30,16 @@ export class SettingsDialog {
   constructor(handlers: SettingsDialogHandlers) {
     this.preferences = new PreferenceToggles(handlers);
     query(this.element, '.toggles').append(...this.preferences.elements);
-    for (const id of THEME_IDS) {
-      const button = createThemeButton(id);
-      button.addEventListener('click', () => handlers.onTheme(id));
-      this.buttons.set(id, button);
-      query(this.element, THEMES[id].isLight ? '.light-themes' : '.dark-themes').append(button);
+    for (const { name, ids } of THEME_GROUPS) {
+      const list = createElement(`<div class="theme-list" role="group" aria-label="${name}"></div>`);
+      for (const id of ids) {
+        const button = createThemeButton(id);
+        button.addEventListener('click', () => handlers.onTheme(id));
+        this.buttons.set(id, button);
+        list.append(button);
+      }
+      const label = createElement(`<div class="setting-label">${name}</div>`);
+      query(this.element, '.toggles').before(label, list);
     }
     query(this.element, '.close-btn').addEventListener('click', () => this.element.close());
     this.element.addEventListener('click', (event) => {
@@ -57,12 +58,12 @@ export class SettingsDialog {
   }
 }
 
-/** Shown in the theme's own colours. */
+/** Shown in the theme's own colours and font. */
 function createThemeButton(id: ThemeId): HTMLElement {
-  const { name, background, text, border, players } = THEMES[id];
+  const { name, style, background, text, border, players } = THEMES[id];
   const dots = players.map((color) => `<span style="background: ${color}"></span>`).join('');
   return createElement(`
-    <button type="button" class="theme-btn"
+    <button type="button" class="theme-btn ${style}-font"
       style="background: ${background}; color: ${text}; border-color: ${border}">
       ${name}<span class="theme-dots" aria-hidden="true">${dots}</span>
     </button>

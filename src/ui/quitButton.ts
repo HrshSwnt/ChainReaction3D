@@ -1,14 +1,8 @@
 import { createElement } from './dom';
+import { icon } from './icons/icons';
 
 /** How long there is to confirm. */
 const CONFIRM_MS = 3000;
-
-/** An open door, with a hole for its handle. */
-const DOOR_ICON = `
-  <svg class="door-icon" viewBox="0 0 16 16" aria-hidden="true">
-    <path fill-rule="evenodd" d="M3 2l7-2v16l-7-2zM7.2 7v2h1.3V7z" />
-    <path d="M11 2h3v12h2v1.5h-5V14h1.5V3.5H11zM0 14h2v1.5H0z" />
-  </svg>`;
 
 /**
  * Ends a game on this device, or leaves an online room. Leaving affects other people, so
@@ -38,7 +32,7 @@ export class QuitButton {
     clearTimeout(this.timer);
     this.timer = undefined;
     const label = this.online ? 'Leave' : 'Exit';
-    this.element.innerHTML = `${DOOR_ICON} <span class="btn-label">${label}</span>`;
+    this.element.innerHTML = `${icon('exit')} <span class="btn-label">${label}</span>`;
     this.element.title = this.online ? 'Leave the room' : 'Exit to the menu';
     this.element.ariaLabel = this.element.title;
   }

@@ -17,6 +17,8 @@ export function applyPageTheme(theme: Theme) {
     '--danger': theme.danger,
     '--hint': getHintColor(theme),
   };
+  // The style sheets have the font, the icons and the shapes of each style.
+  document.documentElement.dataset.style = theme.style;
   theme.players.forEach((color, id) => (colors[`--player-${id}`] = color));
   for (const [name, color] of Object.entries(colors)) style.setProperty(name, color);
   // For what the browser draws itself, such as lists and scrollbars.

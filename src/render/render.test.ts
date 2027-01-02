@@ -1,5 +1,5 @@
 import { Box3, Color, Vector3 } from 'three';
-import type { BufferGeometry, Mesh, MeshStandardMaterial, Sprite } from 'three';
+import type { BufferGeometry, Material, Mesh, MeshStandardMaterial, Sprite } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { chooseMove } from '../game/ai';
 import { allPositions, createBoard, getCell, getCells, getCriticalMass } from '../game/board';
@@ -655,6 +655,32 @@ describe('glowing', () => {
     layer.show(parseBoard('a1 .. ..', '.. b1 ..', '.. .. ..'));
     const [critical, resting] = getHalos(layer);
     expect(critical.opacity).toBeGreaterThan(resting.opacity);
+  });
+
+  it('is a star in the full themes, and only for balls that are about to explode', () => {
+    const layer = new BallLayer();
+    layer.setTheme(THEMES.daylight);
+    layer.show(parseBoard('a1 .. ..', '.. b1 ..', '.. .. ..'));
+    const soft = getHalos(layer)[0].map;
+    for (const id of ['arcade', 'handheld', 'comicNight', 'comic'] as const) {
+      layer.setTheme(THEMES[id]);
+      const [critical, resting] = getHalos(layer);
+      expect([critical.visible, resting.visible], id).toEqual([true, false]);
+      expect(critical.map, id).not.toBe(soft);
+    }
+    layer.setTheme(THEMES.daylight);
+    expect(getHalos(layer).every(({ visible, map }) => visible && map === soft)).toBe(true);
+  });
+
+  it('puts an outline around every ball in comics only', () => {
+    const layer = new BallLayer();
+    layer.show(parseBoard('a1 b2 ..', '.. .. ..', '.. .. ..'));
+    const isOutlined = () =>
+      layer.group.children.map(({ children }) => (children[1] as Mesh<BufferGeometry, Material>).material.visible);
+    for (const [id, expected] of [['neon', false], ['comic', true], ['arcade', false]] as const) {
+      layer.setTheme(THEMES[id]);
+      expect(isOutlined(), id).toEqual([expected, expected, expected]);
+    }
   });
 });
 

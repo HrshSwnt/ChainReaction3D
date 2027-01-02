@@ -23,8 +23,11 @@ export class AudioManager implements GameAudio {
     this.allowed = this.unlock();
   }
 
+  /** Sound effects. Turning them on makes one, to show that they work. */
   setEnabled(enabled: boolean) {
+    const isTurnedOn = enabled && !this.enabled;
     this.enabled = enabled;
+    if (isTurnedOn) this.playTurnedOn();
   }
 
   setMusicEnabled(enabled: boolean) {
@@ -84,6 +87,11 @@ export class AudioManager implements GameAudio {
   playCollect() {
     this.playTone(784, 0.1, 'triangle');
     this.playTone(1047, 0.2, 'triangle', 0.08);
+  }
+
+  private playTurnedOn() {
+    this.playTone(587, 0.1);
+    this.playTone(880, 0.22, 'sine', 0.09);
   }
 
   private async unlock() {

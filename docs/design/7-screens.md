@@ -16,11 +16,23 @@ smaller.
 
 ### Title
 
-The name of the game and "Tap to start", over the [game behind the menus](4-playing.md#the-game-behind-the-menus). It is
+Only "Tap to start", over the [game behind the menus](4-playing.md#the-game-behind-the-menus). It is
 only there because browsers allow sound only after a tap, and music should start with the menu. Leave it out if sound is
-already allowed, if music is turned off, or for a link to a room.
+already allowed, if music is turned off, or for a link to a room. It does not mention the name of the game, which the main
+menu reveals.
 
 ### Main menu
+
+The name of the game stands above the box with the options, and **writes itself** the first time the menu shows:
+
+- It is drawn with lines, like those of a pen. They follow each other at an even speed for 1.5 seconds, and each one starts
+  before the last is done. The colour goes from `accent` on the left to `secondAccent` on the right.
+- Then the dots on both letters i drop in and bounce. They are balls, in the colours of two players.
+- In `sleek`, the lines glow. In `cel`, they have a thick outline. In `pixel`, the name is made of squares instead, which
+  appear one by one from left to right in 1.3 seconds.
+- Meanwhile, the box rises into place in 0.6 seconds. It can be used straight away.
+
+Without movement, the name is just there.
 
 | Part | What is in it |
 | --- | --- |
@@ -41,7 +53,7 @@ greyed out, such as more AI players than players.
 
 To enter: your name, a room code with Join, and Create a Room.
 
-The room shows its code with a button to copy the link, and everyone in it: 👑 is the host and ⭐ the co-host. The host has
+The room shows its code with a button to copy the link, and everyone in it, with icons for the host (a crown) and the co-host (a star). The host has
 the same choices as in the main menu, in the same places. Guests see them as one sentence. By tapping someone, the host
 can make them the co-host, or hand the room over to them.
 
@@ -54,9 +66,9 @@ from another tab, lost the host.
 - One short note, whichever comes first: only own cells (grounded), a hint is shown, moving for someone else, someone had
   no move, someone skipped, the zone, the number of the game in a series.
 - All players, in order of turns. The current one stands out, and those who are out are crossed out. In Party, also their
-  power bar and saved power-ups, and 🔒 if they are grounded. With hidden power-ups, others only show ❓ for each.
-- Buttons: Say, Pause, Undo (one device only), Hint (with how many are left), Exit or Leave (a door), ⚙️ for settings, and
-  🧭 when the view has changed. Leaving a room asks "Really leave?" for 3 seconds.
+  power bar and saved power-ups, and a lock if they are grounded. With hidden power-ups, others only show a question mark for each.
+- Buttons: Say, Pause, Undo (one device only), Hint (with how many are left), Exit or Leave (a door), a gear for settings, and a
+  compass when the view has changed. Leaving a room asks "Really leave?" for 3 seconds.
 - In Party, a tray with the power bar and power-ups of whoever uses this device. On a shared device, that is the person
   whose turn it is. If there is only one person, it is always theirs. It shows one of: the two to pick from, the saved ones,
   or what to do while aiming.
@@ -81,7 +93,7 @@ send messages. Then, depending on the situation:
 ### Help and settings
 
 Help has the rules in short, the two courses of the tutorial, and a text about every option (`help` in `texts.json`).
-Settings has the eight themes, each in its own colours, and the switches for the 2D grid, sound effects, music and tap to
+Settings has all themes in three groups (dark, light and full), each in its own colours and font, and the switches for the 2D grid, sound effects, music and tap to
 confirm. Everything applies right away.
 
 ### Questions first
@@ -99,8 +111,40 @@ or does not matter enough.
 
 ## Themes
 
-`themes.json` has four dark and four light ones. `neon` is the first. Each player has about the same hue in all of them,
+`themes.json` has four dark and four light ones, and four full themes. `neon` is the first. Each player has about the same hue in all of them,
 because people in a room can have different themes. The theme can change at any moment, even during an animation.
+
+Most themes only change colours. Their `style` is `sleek`. The **full themes** change everything that can be seen: the
+[board](6-board.md#other-styles), the menus, the font and the icons. Each style has a dark and a light theme.
+
+| | `sleek` | `pixel` | `cel` |
+| --- | --- | --- | --- |
+| Themes | the first eight | `arcade`, `handheld` | `comicNight`, `comic` |
+| Font | The system's own | Jersey 10 | Fredoka |
+| Corners | Round | Square | Round |
+| Buttons and boxes | Thin lines | Lighter at the top left and darker at the bottom right, like a raised key | Thick outlines, and a hard shadow that a pressed button moves into |
+| Icons | Lines, lightly filled | Pixels | Like `sleek` |
+| Balls next to names | Glowing dots | Squares | Dots |
+
+Both fonts are larger or smaller than usual ones. Adjust them so that no line of text gets taller when the theme changes.
+
+## Icons
+
+There are no emoji, because every device draws them differently. All icons come from two packs, one drawn with lines and one
+with pixels, and what was missing was drawn in the same styles. They have the colour of the text around them, except for
+faces, which are yellow, and the gold of hints, trophies and crowns.
+
+Texts refer to icons by name, in curly brackets: `{hint}` is a light bulb. These names are in use:
+
+| For | Names |
+| --- | --- |
+| Buttons | `say` `pause` `undo` `hint` `settings` `help` `exit` `view` `more` |
+| Modes, rooms and scores | `party` `surprise` `host` `coHost` `trophy` `chain` `captures` `comeback` |
+| During a game | `noMove` `secret` `heldBack` |
+| Power-ups | `double` `fuse` `steal` `shield` `grounded` `scatter` |
+| Zones | `closed` `clear` `freeze` |
+| Special cells | `unstable` `sturdy` `block` |
+| Emotes | `laugh` `cool` `wow` `cry` `angry` `clap` |
 
 ## What is remembered
 
@@ -127,6 +171,7 @@ half of that.
 | A message | 880 Hz 0.08 s, then 1175 Hz 0.1 s after 0.07 s |
 | A power-up | Triangle waves: 330 Hz 0.12 s, 494 Hz 0.12 s after 0.07 s, 740 Hz 0.25 s after 0.14 s |
 | A ball is destroyed | Noise, 0.15 s, at 0.25. 1480 Hz triangle, 0.25 s |
+| Sound effects are turned on | 587 Hz 0.1 s, then 880 Hz 0.22 s after 0.09 s. Turning them off is silent |
 | Something from a crate | Triangle waves: 784 Hz 0.1 s, 1047 Hz 0.2 s after 0.08 s |
 
 Tones are sine waves at 0.3, unless it says otherwise.

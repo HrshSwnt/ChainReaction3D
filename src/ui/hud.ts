@@ -7,16 +7,17 @@ import type { Match } from '../match/contest';
 import { playerColor } from '../theme';
 import { Countdown } from './countdown';
 import { createElement, query } from './dom';
+import { icon, withIcons } from './icons/icons';
 import { PlayerList, playerSuffix, setPlayerLabel } from './playerList';
 import { PowerTray } from './powerTray';
 import type { PowerTrayHandlers } from './powerTray';
 import { QuitButton } from './quitButton';
 
-/** What is in square brackets is left out on small screens. */
+/** What is in square brackets is left out on small screens. Curly brackets are icons. */
 const ZONE_NOTES: Record<ZoneKind, { soon: string; now: string }> = {
-  closed: { soon: '🚧 Closes', now: '🚧 [Closed for ]' },
-  clear: { soon: '🧱 Clears', now: '🧱 [Wall for ]' },
-  freeze: { soon: '❄️ Freezes', now: '❄️ [Frozen for ]' },
+  closed: { soon: '{closed} Closes', now: '{closed} [Closed for ]' },
+  clear: { soon: '{clear} Clears', now: '{clear} [Wall for ]' },
+  freeze: { soon: '{freeze} Freezes', now: '{freeze} [Frozen for ]' },
 };
 
 /** When the countdown changes colour. */
@@ -51,6 +52,8 @@ export class Hud {
   private readonly emoteButton: HTMLButtonElement;
   private readonly players = new PlayerList();
   private readonly powerTray: PowerTray;
+  /** The markup of the note on screen. */
+  private shownNote = '';
   /** Which game of a series this is, if it is one. */
   private gameNumber = '';
 
@@ -71,21 +74,22 @@ export class Hud {
           </div>
           <div class="hud-controls">
             <button type="button" class="hud-btn emote-open-btn" aria-label="Send a message">
-              😊 <span class="btn-label">Say</span>
+              ${icon('say')} <span class="btn-label">Say</span>
             </button>
             <button type="button" class="hud-btn pause-btn" aria-label="Pause">
-              <svg viewBox="0 0 10 12" aria-hidden="true"><path d="M1 0h3v12H1zM6 0h3v12H6z" /></svg>
-              <span class="btn-label">Pause</span>
+              ${icon('pause')} <span class="btn-label">Pause</span>
             </button>
             <button type="button" class="hud-btn undo-btn" title="Undo your last move" aria-label="Undo">
-              ↶ <span class="btn-label">Undo</span>
+              ${icon('undo')} <span class="btn-label">Undo</span>
             </button>
             <button type="button" class="hud-btn hint-btn">
-              💡 <span class="btn-label">Hint</span> <b class="hints-left"></b>
+              ${icon('hint')} <span class="btn-label">Hint</span> <b class="hints-left"></b>
             </button>
           </div>
         </div>
-        <button type="button" class="hud-btn settings-open-btn" title="Settings" aria-label="Settings">⚙️</button>
+        <button type="button" class="hud-btn settings-open-btn" title="Settings" aria-label="Settings">
+          ${icon('settings')}
+        </button>
       </div>
     `);
     this.currentPlayer = query(this.element, '.current-player');
@@ -162,16 +166,16 @@ export class Hud {
     const current = getCurrentPlayer(state);
     const last = state.actions.at(-1);
     if (state.moverId === current.id && state.party?.grounded.includes(current.id)) {
-      this.setNote('⛓️ [Only their ]own cells');
+      this.setNote('{grounded} [Only their ]own cells');
       return;
     }
     if (state.phase === 'playing' && hasHint(state)) {
-      this.setNote('💡 [With a ]hint');
+      this.setNote('{hint} [With a ]hint');
       return;
     }
     const missed = state.party?.missed.at(-1);
     if (state.moverId !== current.id) this.setPlayerNote('Moving for ', current);
-    else if (missed !== undefined) this.setPlayerNote('🚫 [No move for ]', state.players[missed]);
+    else if (missed !== undefined) this.setPlayerNote('{noMove} [No move for ]', state.players[missed]);
     else if (last?.action === 'skip') this.setPlayerNote('Skipped ', state.players[last.moverId]);
     else this.setNote(describeZone(state) || this.gameNumber);
   }
@@ -182,8 +186,9 @@ export class Hud {
     const name = document.createElement('span');
     name.className = 'player-name';
     name.textContent = playerName;
-    this.note.innerHTML = toNoteHtml(text);
+    this.note.innerHTML = this.shownNote = toNoteHtml(text);
     this.note.append(name);
+    this.shownNote += name.outerHTML;
   }
 
   /** Shows a text, if there is one. */
@@ -191,13 +196,13 @@ export class Hud {
     this.note.hidden = !text;
     const html = toNoteHtml(text);
     // Setting the same note again could have it read out again.
-    if (this.note.innerHTML !== html) this.note.innerHTML = html;
+    if (this.shownNote !== html) this.note.innerHTML = this.shownNote = html;
   }
 }
 
-/** What is in square brackets is left out on small screens. */
+/** What is in square brackets is left out on small screens. Curly brackets are icons. */
 function toNoteHtml(text: string): string {
-  return text.replace('[', '<span class="note-detail">').replace(']', '</span>');
+  return withIcons(text).replace('[', '<span class="note-detail">').replace(']', '</span>');
 }
 
 function describeZone(state: GameState): string {

@@ -1,0 +1,274 @@
+/*
+ * What sets the full themes apart from the others: the font, and the shape of everything. Their
+ * colours come from theme.ts as well.
+ */
+
+/*
+ * Both fonts leave as much room above and below as the usual ones, so that every menu still fits
+ * on small phones. The pixel font is narrow and low, so it is enlarged as well.
+ */
+@font-face {
+  font-family: 'Jersey 10';
+  src: url('@fontsource/jersey-10/files/jersey-10-latin-ext-400-normal.woff2') format('woff2');
+  font-display: swap;
+  size-adjust: 122%;
+  ascent-override: 76%;
+  descent-override: 18%;
+  line-gap-override: 0%;
+  unicode-range: U+0100-02BA, U+1E00-1E9F, U+1EF2-1EFF;
+}
+
+@font-face {
+  font-family: 'Jersey 10';
+  src: url('@fontsource/jersey-10/files/jersey-10-latin-400-normal.woff2') format('woff2');
+  font-display: swap;
+  size-adjust: 122%;
+  ascent-override: 76%;
+  descent-override: 18%;
+  line-gap-override: 0%;
+  unicode-range: U+0000-00FF, U+2000-206F, U+20AC, U+2122;
+}
+
+@font-face {
+  font-family: 'Fredoka';
+  src: url('@fontsource-variable/fredoka/files/fredoka-latin-ext-wght-normal.woff2') format('woff2');
+  font-display: swap;
+  font-weight: 300 700;
+  ascent-override: 92%;
+  descent-override: 23%;
+  line-gap-override: 0%;
+  unicode-range: U+0100-02BA, U+1E00-1E9F, U+1EF2-1EFF;
+}
+
+@font-face {
+  font-family: 'Fredoka';
+  src: url('@fontsource-variable/fredoka/files/fredoka-latin-wght-normal.woff2') format('woff2');
+  font-display: swap;
+  font-weight: 300 700;
+  ascent-override: 92%;
+  descent-override: 23%;
+  line-gap-override: 0%;
+  unicode-range: U+0000-00FF, U+2000-206F, U+20AC, U+2122;
+}
+
+:root {
+  --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --pixel-font: 'Jersey 10', ui-monospace, monospace;
+  --cel-font: 'Fredoka', 'Arial Rounded MT Bold', sans-serif;
+}
+
+/* For the buttons that pick a theme */
+.pixel-font {
+  font-family: var(--pixel-font);
+}
+
+.cel-font {
+  font-family: var(--cel-font);
+  font-weight: 600;
+}
+
+/* Pixel art */
+[data-style='pixel'] {
+  --font: var(--pixel-font);
+  font-synthesis: none;
+
+  *,
+  *::before,
+  *::after {
+    border-radius: 0 !important;
+    text-shadow: none !important;
+  }
+
+  .icon .vector {
+    display: none;
+  }
+
+  .icon .pixels {
+    display: block;
+    shape-rendering: crispEdges;
+  }
+
+  .title-art .lines {
+    display: none;
+  }
+
+  .title-art .squares {
+    display: block;
+    /* A whole number of pixels for each square */
+    width: round(down, 100%, 86px);
+    filter: drop-shadow(3px 3px 0 var(--bg-primary)) drop-shadow(0 0 0 var(--bg-primary));
+  }
+
+  .title-art rect {
+    fill: var(--accent);
+  }
+
+  .title-art :is(.row-4, .row-5, .row-6) {
+    fill: var(--accent-2);
+  }
+
+  /* The board behind the menus has large pixels, which are blurry enough. */
+  &:has(.in-menus) #game-canvas {
+    filter: brightness(0.75);
+  }
+
+  :is(.menu-box, .menu-content:not(.titled), .pause-content, .gameover-content, .tutorial-panel, dialog) {
+    border: 3px solid var(--border);
+    box-shadow: 0 0 0 3px var(--bg-primary), 8px 8px 0 3px rgb(0 0 0 / 0.35);
+  }
+
+  :is(.primary-btn, .secondary-btn, .hud-btn, .power-btn, .emote-btn, .theme-btn, select),
+  .button-group button,
+  .party-options button {
+    border-width: 2px;
+    box-shadow:
+      inset 2px 2px 0 rgb(255 255 255 / 0.14),
+      inset -2px -2px 0 rgb(0 0 0 / 0.28);
+    transition: none;
+  }
+
+  :is(.primary-btn, .secondary-btn, .hud-btn, .power-btn, .emote-btn),
+  .button-group button,
+  .party-options button {
+    &:active:not(:disabled) {
+      box-shadow:
+        inset 2px 2px 0 rgb(0 0 0 / 0.28),
+        inset -2px -2px 0 rgb(255 255 255 / 0.14);
+    }
+  }
+
+  .primary-btn {
+    background: var(--accent);
+  }
+}
+
+/* Comics */
+[data-style='cel'] {
+  --font: var(--cel-font);
+  font-weight: 500;
+
+  .icon .tint {
+    opacity: 0.4;
+  }
+
+  .icon.face .tint {
+    opacity: 1;
+  }
+
+  /* Ink around flat letters */
+  .title-art .under {
+    opacity: 1;
+    filter: none;
+    transform: translate(3px, 5px);
+  }
+
+  .title-art .under path {
+    stroke: var(--border);
+    stroke-width: 30;
+  }
+
+  .title-art .over path {
+    stroke-width: 15;
+  }
+
+  .title-art circle {
+    stroke: var(--border);
+    stroke-width: 7;
+    r: 14px;
+  }
+
+  /* Dots, as in printed comics */
+  .menu-panel,
+  .title-screen {
+    background:
+      radial-gradient(circle, color-mix(in srgb, var(--border) 45%, transparent) 1.5px, transparent 2px) 0 0 / 9px 9px,
+      color-mix(in srgb, var(--bg-primary) 45%, transparent);
+  }
+
+  &:has(.in-menus) #game-canvas {
+    filter: blur(1.5px);
+  }
+
+  :is(.menu-box, .menu-content:not(.titled), .pause-content, .gameover-content, .tutorial-panel, dialog) {
+    border: 3px solid var(--border);
+    box-shadow: 6px 6px 0 var(--border);
+  }
+
+  :is(.primary-btn, .secondary-btn, .hud-btn, .power-btn, .emote-btn, .theme-btn, .name-row, .player-item, .current-player, select),
+  .text-input,
+  .button-group button,
+  .party-options button {
+    border: 2px solid var(--border);
+  }
+
+  :is(.primary-btn, .secondary-btn, .hud-btn, .power-btn, .emote-btn),
+  .button-group button {
+    box-shadow: 2px 2px 0 var(--border);
+    transition: transform 0.08s, box-shadow 0.08s;
+
+    &:active:not(:disabled) {
+      box-shadow: 0 0 0 var(--border);
+      transform: translate(2px, 2px);
+    }
+  }
+
+  .player-item.active {
+    border-color: var(--player-color);
+  }
+
+  /* Ink would look like a full bar. */
+  .power-bar,
+  .power-pips span:not(.filled) {
+    background-color: color-mix(in srgb, var(--border) 25%, var(--bg-tertiary));
+  }
+
+  /* The ink around them does not show which are on. */
+  .party-options button[aria-pressed='true'] {
+    background: color-mix(in srgb, var(--accent) 45%, var(--bg-tertiary));
+  }
+
+  /* These have no room to spare. */
+  .party-options > * {
+    letter-spacing: -0.02em;
+  }
+
+  .primary-btn {
+    background: linear-gradient(
+      var(--accent) 55%,
+      color-mix(in srgb, var(--accent) 82%, var(--border)) 55%
+    );
+  }
+}
+
+[data-style='pixel'] .title-row .link-btn {
+  border-radius: 0;
+}
+
+/* Headings fade between two colours elsewhere, which would be too smooth here. */
+:is([data-style='pixel'], [data-style='cel']) .menu-content h1 {
+  background: none;
+  -webkit-text-fill-color: var(--accent);
+}
+
+/* Four themes side by side */
+@media (max-height: 500px) and (min-width: 500px) {
+  .cel-font {
+    font-size: 0.85rem;
+    white-space: nowrap;
+  }
+}
+
+/* Thinner lines save height on the smallest screens. */
+@media (max-height: 640px) {
+  :is([data-style='pixel'], [data-style='cel']) {
+    :is(.primary-btn, .secondary-btn, .hud-btn, .power-btn, .emote-btn, .theme-btn, .name-row, select),
+    .button-group button,
+    .party-options button {
+      border-width: 1.5px;
+    }
+
+    :is(.menu-box, .menu-content:not(.titled), .pause-content, .gameover-content, .tutorial-panel, dialog) {
+      border-width: 2px;
+    }
+  }
+}

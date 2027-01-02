@@ -16,7 +16,17 @@ const STROKES: Record<number, Point[][]> = {
   ],
 };
 
+/** The same for pixel art, where smooth numbers would be too blurry to read. */
+const PIXELS: Record<number, string> = {
+  1: '..##. .###. ..##. ..##. ..##. ..##. .####',
+  2: '####. ...## ...## .###. ##... ##... #####',
+  3: '####. ...## ...## .###. ...## ...## ####.',
+};
+/** Of the plate that they stand on, in pixels. */
+const PLATE_SIZE = 9;
+
 const textures = new Map<number, THREE.DataTexture>();
+const pixelTextures = new Map<number, THREE.DataTexture>();
 
 /** A white number on nothing. Drawn by hand, because a canvas only exists in browsers. */
 export function getNumberTexture(number: number): THREE.DataTexture {
@@ -27,6 +37,29 @@ export function getNumberTexture(number: number): THREE.DataTexture {
     return Math.min(...lines) - STROKE_WIDTH / 2;
   });
   textures.set(number, texture);
+  return texture;
+}
+
+export function getPixelNumberTexture(number: number): THREE.DataTexture {
+  const rows = PIXELS[number].split(' ');
+  const texture = pixelTextures.get(number) ?? createPixelTexture((x, y) => rows[y - 1]?.[x - 2] === '#');
+  pixelTextures.set(number, texture);
+  return texture;
+}
+
+/** What they stand on. */
+export const plateTexture = createPixelTexture(() => true);
+
+function createPixelTexture(isFilled: (x: number, y: number) => boolean): THREE.DataTexture {
+  const pixels = new Uint8Array(PLATE_SIZE * PLATE_SIZE * 4).fill(255);
+  for (let i = 0; i < PLATE_SIZE * PLATE_SIZE; i++) {
+    // Textures start at the bottom.
+    const y = PLATE_SIZE - 1 - Math.floor(i / PLATE_SIZE);
+    pixels[i * 4 + 3] = isFilled(i % PLATE_SIZE, y) ? 255 : 0;
+  }
+  // Data textures have sharp pixels unless told otherwise.
+  const texture = new THREE.DataTexture(pixels, PLATE_SIZE, PLATE_SIZE);
+  texture.needsUpdate = true;
   return texture;
 }
 

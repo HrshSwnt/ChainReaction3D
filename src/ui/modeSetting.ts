@@ -1,6 +1,7 @@
 import type { GameMode } from '../app/settings';
 import type { ZoneChoice } from '../game/types';
 import { createElement, query } from './dom';
+import { icon } from './icons/icons';
 
 export interface ModeOptions {
   mode: GameMode;
@@ -24,7 +25,7 @@ export class ModeSetting {
     <div class="mode-setting" role="group" aria-label="Mode">
       <div class="button-group">
         <button type="button">Classic</button>
-        <button type="button">🎁 Party</button>
+        <button type="button">${icon('party')} Party</button>
       </div>
       <p class="subtitle">Pure strategy, with no luck involved</p>
       <div class="party-options">

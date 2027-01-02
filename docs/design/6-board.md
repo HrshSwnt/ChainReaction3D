@@ -1,6 +1,7 @@
 # 6. The board on screen
 
-Numbers are what version 2.0.0 uses. Sizes are in cells unless they say otherwise, and times in seconds.
+This page describes the `sleek` style, which most themes have. [Two other styles](#other-styles) draw the same
+things differently. Numbers are what version 2.1.0 uses. Sizes are in cells unless they say otherwise, and times in seconds.
 
 ## Layout
 
@@ -145,3 +146,25 @@ the balls: on a block in the middle, and otherwise in the corner at the far righ
 | `block` | `#717b8f`, `#8f98a8` | A solid cube with more cracks each time. In the end it breaks into 27 pieces |
 
 The number goes down for each explosion as the balls leave, and for a block as each ball hits it.
+
+## Other styles
+
+Each theme has a `style` in `themes.json`: `sleek`, `pixel` or `cel`. Layout, camera, input and timing are the same in
+all of them. The style can change at any moment, even during an animation.
+
+**Flat tones**, in both `pixel` and `cel`. Instead of smooth light, balls and everything solid have three tones of their own
+colour: 30% in the shade, 58% where the light only grazes them, and 100%. With `n · l` as how directly a place faces the
+light (1 is straight at it), the tones change at 0 and 0.5. The light comes from `(−0.55, 0.7, −0.5)`, lower than usual, so
+that balls seen from above still have a shady side. What glows is less dark: glowing at full strength takes away 45% of the
+shade. Balls also have a small white spot where the light would reflect.
+
+There is no bloom and no halo. A ball that is primed or flying has a **star** behind it instead, in the colour of a halo:
+11 points, from 1.25 to 1.75 times the ball's radius, with sharp edges.
+
+**Pixel art** (`pixel`): draw everything at a low resolution and enlarge it without smoothing. Aim for 24 pixels along each
+side of a cell, or 13 for the game behind the menus. Each one covers a whole number of the screen's pixels, and at least 2.
+No edge is smoothed, also not between tones. The numbers on special cells have digits made of pixels, on a square.
+
+**Comic** (`cel`): every ball has an outline in the theme's `border` colour, 13% larger than the ball. The lines around open
+sides are 0.045 wide. Marks have lines of that width too, just inside the others (91% of the size of the cube). Floors have
+a tint of 16% and walls of 30%.

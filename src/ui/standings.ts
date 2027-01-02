@@ -7,6 +7,7 @@ import type { Match, SeatScore } from '../match/contest';
 import { playerColor } from '../theme';
 import { createElement, query } from './dom';
 import { EmoteSpot } from './emoteSpot';
+import { icon } from './icons/icons';
 import { setPlayerLabel } from './playerList';
 
 /** Whether anyone has got anything yet. */
@@ -30,13 +31,13 @@ export function listNames(people: readonly { name: string }[]): string {
 
 function createTrophies(count: number): HTMLElement {
   const element = createElement('<span class="player-badge trophies" role="img"></span>');
-  element.textContent = count > 1 ? `🏆${count}` : '🏆';
+  element.innerHTML = `${icon('trophy')}${count > 1 ? count : ''}`;
   element.title = element.ariaLabel = `Series won: ${count}`;
   return element;
 }
 
 function createHintBadge(): HTMLElement {
-  const element = createElement('<span class="player-badge" role="img">💡</span>');
+  const element = createElement(`<span class="player-badge" role="img">${icon('hint')}</span>`);
   element.title = element.ariaLabel = 'Gets hints for being behind';
   return element;
 }

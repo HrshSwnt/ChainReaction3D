@@ -2,12 +2,11 @@ import { createElement, query } from './dom';
 
 /**
  * Comes before the main menu. Most browsers allow sound only after a tap, so this asks for one, to
- * have music from the start of the menu.
+ * have music from the start of the menu. It leaves the name of the game for the menu to reveal.
  */
 export class TitleScreen {
   readonly element = createElement(`
     <div class="title-screen">
-      <h1>Chain Reaction 3D</h1>
       <button type="button">Tap to start</button>
     </div>
   `);

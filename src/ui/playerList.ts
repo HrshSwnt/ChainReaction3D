@@ -7,6 +7,7 @@ import type { GameState, PartyState, Player, PowerUp } from '../game/types';
 import { playerColor } from '../theme';
 import { createElement, query } from './dom';
 import { EmoteSpot } from './emoteSpot';
+import { icon } from './icons/icons';
 import { getTrayOwner } from './powerTray';
 import { POWER_UP_TEXTS } from './powerUpTexts';
 
@@ -49,7 +50,7 @@ export class PlayerList {
 
   showPowerUp(playerId: number, powerUp: PowerUp) {
     const { icon, name } = POWER_UP_TEXTS[powerUp];
-    this.items[playerId]?.bubble.show(`${icon} ${name}`, 'words');
+    this.items[playerId]?.bubble.show(`{${icon}} ${name}`, 'words');
   }
 
   private rebuild(players: readonly Player[]) {
@@ -88,10 +89,11 @@ function showParty({ saved, bar }: Item, party: PartyState, id: number, isSecret
 
   const texts = party.saved[id].map((powerUp) => POWER_UP_TEXTS[powerUp]);
   const isGrounded = party.grounded.includes(id);
-  const icons = texts.map(({ icon }) => (isSecret ? '❓' : icon));
+  const icons = texts.map((text) => (isSecret ? 'secret' : text.icon));
   const names = isSecret ? [`${texts.length} power-ups`] : texts.map(({ name }) => name);
   saved.hidden = texts.length === 0 && !isGrounded;
-  saved.textContent = [...icons, ...(isGrounded ? ['🔒'] : [])].join('');
+  if (isGrounded) icons.push('heldBack');
+  saved.innerHTML = icons.map(icon).join('');
   saved.ariaLabel = saved.title = [...names, ...(isGrounded ? ['held back'] : [])].join(', ');
 }
 
