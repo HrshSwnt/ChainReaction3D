@@ -17,9 +17,9 @@ These are the same everywhere. In a room, the host sets them.
 | `boardSize` | 5, 7, 9, 11 | 7 |
 | `boardShape` | the eight [shapes](1-rules.md#boards) | `square` |
 | `aiCount` | 0 to the number of players | 0 |
-| `difficulty` | the five [levels](3-ai.md) | `medium` |
+| `difficulty` | the six [levels](3-ai.md) | `medium` |
 | `turnSeconds` | 0 (no limit), 15, 30, 60, 90 | 30 |
-| `timeUp` | `ai`, `skip`, `next` | `ai` |
+| `timeUp` | `next`, `skip`, `ai` | `next` |
 | `hintLimit` | 0, 2, 3, 5, `unlimited` | 0 |
 | `hintsFor` | `all`, `behind` | `all` |
 | `gameCount` | 1, 3, 5, 7, 10 | 1 |
@@ -57,7 +57,8 @@ Names are typed by people, so only ever show them as plain text.
 2. Wait for an action:
    - A person on this device taps a cell. With tap to confirm, the first tap selects it and a second tap
      on the same cell places the ball.
-   - An AI player waits 500 ms, so that people can follow, and then chooses.
+   - An AI player chooses, but takes at least 500 ms, so that people can follow. Grandmasters need longer, so
+     they choose in the background, or nothing would move in the meantime.
    - Anyone else's action comes from the network.
 3. Work out the new state, and stop the timer unless the turn goes on.
 4. Show it: play the sounds and [animations](6-board.md#animations). Input does not count meanwhile.
@@ -78,9 +79,9 @@ If time runs out while a person decides:
 
 | `timeUp` | What happens |
 | --- | --- |
-| `ai` | The [best move for right now](3-ai.md#the-best-move-for-right-now), good for the current player |
-| `skip` | They skip. If they have not placed a ball before, the same as `ai` |
 | `next` | The turn is handed over, and the next player gets a full turn of time to place the ball |
+| `skip` | They skip. If they have not placed a ball before, the same as `ai` |
+| `ai` | The [best move for right now](3-ai.md#the-best-move-for-right-now), good for the current player |
 
 If someone's time runs out after a hand-over, the AI makes a move that is good for the current player. If an
 AI player was handed the turn, it makes a move that is [bad for them](3-ai.md#the-best-move-for-right-now).

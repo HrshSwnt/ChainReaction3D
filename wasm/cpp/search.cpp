@@ -200,7 +200,7 @@ double Search::lookAhead(int turn, const Turn& now, int depth, double low, doubl
 
 Search::QuietRater::QuietRater(Search& search, Node& node, const Turn& now)
     : search(search), node(node), now(now), always(now) {
-  // Without zones, grounded players and blocks, who is next does not depend on the move.
+  // Without zones, skipped turns and blocks, who is next does not depend on the move.
   if (!search.party.isOn) always = search.passTurn(node, now);
 }
 
@@ -401,6 +401,7 @@ Turn Search::passTurn(Node& node, Turn now) const {
     now.isFirstRound = now.isFirstRound && next != me;
     now.player = next;
     if (!party.isOn || getNext(node, next) == next) return now;
+    if (now.isFirstRound && party.skipped[next] == SKIP_DUE) continue;
     if (isAlive(node, next) && canMove(node, now)) return now;
   }
 }
@@ -423,10 +424,9 @@ void Search::clearZone(Node& node) const {
 
 bool Search::canPlace(const Node& node, const Turn& now, int cell) const {
   int owner = node.owners[cell];
-  if (owner != now.player) {
-    if (owner != NOBODY) return false;
-    if (now.isFirstRound && party.grounded.has(now.player)) return false;
-  }
+  if (owner != now.player && owner != NOBODY) return false;
+  if (now.isFirstRound && party.grounded.has(now.player))
+    if (owner == NOBODY || !isQuiet(node, cell)) return false;
   return !(isBlock[cell] && node.specialsLeft[cell] > 0) && !(inZone[cell] && isClosedIn(now.round));
 }
 

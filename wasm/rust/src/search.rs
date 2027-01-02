@@ -62,6 +62,7 @@ struct Facts {
     is_party: bool,
     zone: Option<Zone>,
     grounded: List<u8, MAX_PLAYERS>,
+    is_skipped: [bool; MAX_PLAYERS],
     shielded_by: [i8; MAX_CELLS],
     in_zone: [bool; MAX_CELLS],
     is_block: [bool; MAX_CELLS],
@@ -101,6 +102,7 @@ impl Search<'_> {
             is_party: party.is_some(),
             zone: party.and_then(|party| party.zone),
             grounded: party.map_or(List::new(0), |party| party.grounded),
+            is_skipped: party.map_or([false; MAX_PLAYERS], |party| party.bars.map(|bar| bar.skipped == Skipped::Due)),
             shielded_by: [NOBODY; MAX_CELLS],
             in_zone: [false; MAX_CELLS],
             is_block: [false; MAX_CELLS],
@@ -388,7 +390,7 @@ struct QuietRater {
 
 impl QuietRater {
     fn new(search: &mut Search, turn: usize, now: Turn) -> QuietRater {
-        // Without zones, grounded players and blocks, who is next does not depend on the move.
+        // Without zones, skipped turns and blocks, who is next does not depend on the move.
         let is_party = search.facts.is_party;
         let always = (!is_party).then(|| search.facts.pass_turn(&mut search.nodes[turn], now));
         QuietRater { turn, now, always, base: 0, rated: None }
@@ -506,6 +508,9 @@ impl Facts {
             if !self.is_party || self.next_alive(node, next) == next {
                 return now;
             }
+            if now.is_first_round && self.is_skipped[next as usize] {
+                continue;
+            }
             if node.is_alive(next) && self.all_cells().any(|cell| self.can_place(node, now, cell)) {
                 return now;
             }
@@ -529,11 +534,12 @@ impl Facts {
 
     fn can_place(&self, node: &Node, now: Turn, cell: usize) -> bool {
         let owner = node.owners[cell];
-        if owner != now.player {
-            let is_grounded = || now.is_first_round && self.grounded.contains(&(now.player as u8));
-            if owner != NOBODY || is_grounded() {
-                return false;
-            }
+        if owner != now.player && owner != NOBODY {
+            return false;
+        }
+        let is_grounded = || now.is_first_round && self.grounded.contains(&(now.player as u8));
+        if (owner == NOBODY || !node.is_quiet(cell)) && is_grounded() {
+            return false;
         }
         !(self.is_block[cell] && node.specials_left[cell] > 0)
             && !(self.in_zone[cell] && self.is_closed_in(now.round))

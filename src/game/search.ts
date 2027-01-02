@@ -52,8 +52,8 @@ export interface RatedMove {
  * Finds the current player's best move by trying out every move, every answer to it and so
  * on, assuming that everyone else plays against them. Returns null if they cannot move.
  *
- * It knows about shields, grounded players, special cells and the zone on the board, but not about
- * the luck in a Party game.
+ * It knows about shields, players who are held back, special cells and the zone on the board, but
+ * not about the luck in a Party game.
  * `getBonus` is for anything else that makes a move worth more.
  */
 export function searchMove(
@@ -172,7 +172,7 @@ export function searchMove(
   function createQuietRater(turn: number, now: Turn): (at: number) => number {
     const node = nodes[turn];
     const { playerId } = now;
-    // Without zones, grounded players and blocks, who is next does not depend on the move.
+    // Without zones, skipped turns and blocks, who is next does not depend on the move.
     const always = party ? null : passTurn(node, now);
     let base = 0;
     let rated: Turn | null = null;
@@ -269,11 +269,12 @@ export function searchMove(
     return Array.from(sorted, (rank) => options[modulo(rank, cells.length)]);
   }
 
-  function getPlacementRule({ owners, specialsLeft }: Node, { playerId, round, isFirstRound }: Turn) {
+  function getPlacementRule({ owners, counts, masses, specialsLeft }: Node, { playerId, round, isFirstRound }: Turn) {
     const isGrounded = isFirstRound && party?.grounded.includes(playerId);
     const isClosed = isClosedIn(zone, round);
     return (at: number) =>
-      (owners[at] === playerId || (owners[at] === NOBODY && !isGrounded)) &&
+      (owners[at] === playerId || owners[at] === NOBODY) &&
+      !(isGrounded && (owners[at] === NOBODY || counts[at] + 1 >= masses[at])) &&
       !(isBlock[at] && specialsLeft[at] > 0) &&
       !(isClosed && inZone[at]);
   }
@@ -293,6 +294,7 @@ export function searchMove(
       const next = { playerId, round, turnsLeft, isFirstRound };
       if (!party || getNext(node, playerId) === playerId) return next;
       if (!isAlive(node, playerId)) continue;
+      if (isFirstRound && party.skipped[playerId] === 'due') continue;
       const canPlace = getPlacementRule(node, next);
       for (let at = 0; at < cells.length; at++) if (canPlace(at)) return next;
     }

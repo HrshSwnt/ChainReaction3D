@@ -20,11 +20,12 @@ import { SCORINGS } from '../game/score';
 import type { Score, Tally } from '../game/score';
 import { BOARD_SHAPES } from '../game/shapes';
 import { TIME_UP_RULES } from '../game/timeUp';
-import { POWER_UPS, STACK_SIZES, USE_LIMITS, ZONE_CHOICES } from '../game/types';
+import { POWER_UPS, STACK_SIZES, USE_LIMITS, ZONE_CHOICES, isAimedAtPlayer } from '../game/types';
 import type {
   Action,
   GameState,
   PartyAction,
+  PlayerPowerUp,
   Position,
   PowerUp,
   PowerUpUse,
@@ -40,7 +41,7 @@ import { CHOICE_COUNT, VOTE_MS } from '../match/vote';
 import type { Choice, Vote } from '../match/vote';
 
 /** Increase when a change would stop older pages from playing with newer ones. */
-export const PROTOCOL_VERSION = 20;
+export const PROTOCOL_VERSION = 21;
 
 /** An online game resumes by itself after this long, so nobody can hold it up forever. */
 export const MAX_PAUSE_MS = 120_000;
@@ -59,7 +60,7 @@ export type WireAction =
   | `pick:${PowerUp}`
   | `${CellUse}:${number}`
   /** Followed by the player who is held back. */
-  | `grounded:${number}`
+  | `${PlayerPowerUp}:${number}`
   | 'scatter';
 
 export interface Lobby extends Match {
@@ -169,7 +170,7 @@ export function toWire(action: Action, boardSize: number): WireAction {
   if (!isPartyAction(action)) return toNumber(action);
   if ('pick' in action) return `pick:${action.pick}`;
   if (action.use === 'scatter') return action.use;
-  if (action.use === 'grounded') return `${action.use}:${action.playerId}`;
+  if ('playerId' in action) return `${action.use}:${action.playerId}`;
   return `${action.use}:${toNumber(action.at)}`;
 }
 
@@ -188,7 +189,7 @@ function partyActionFromWire(
   if (name === 'pick') return { pick: target as PowerUp };
   const use = name as PowerUp;
   if (use === 'scatter') return { use };
-  if (use === 'grounded') return { use, playerId: Number(target) };
+  if (isAimedAtPlayer(use)) return { use, playerId: Number(target) };
   return { use, at: toPosition(Number(target)) };
 }
 

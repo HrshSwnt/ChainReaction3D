@@ -90,18 +90,21 @@ function showParty({ saved, bar }: Item, { board, party: state }: GameState, id:
 
   const texts = party.saved[id].map((powerUp) => POWER_UP_TEXTS[powerUp]);
   const isGrounded = party.grounded.includes(id);
+  const isSkipping = party.skipped[id] === 'due';
   const icons = texts.map((text) => (isSecret ? 'secret' : text.icon));
   const count = texts.length === 1 ? '1 power-up' : `${texts.length} power-ups`;
   const names = isSecret ? (texts.length > 0 ? [count] : []) : texts.map(({ name }) => name);
   const isHelped = getsHelp(party, board, id);
-  saved.hidden = texts.length === 0 && !isGrounded && !isHelped;
+  saved.hidden = texts.length === 0 && !isGrounded && !isSkipping && !isHelped;
   if (isGrounded) icons.push('heldBack');
+  if (isSkipping) icons.push('skip');
   if (isHelped) icons.unshift('comeback');
   saved.innerHTML = icons.map(icon).join('');
   saved.ariaLabel = saved.title = [
     ...(isHelped ? ['catching up'] : []),
     ...names,
     ...(isGrounded ? ['held back'] : []),
+    ...(isSkipping ? ['misses a turn'] : []),
   ].join(', ');
 }
 

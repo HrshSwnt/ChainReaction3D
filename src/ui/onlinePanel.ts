@@ -1,6 +1,7 @@
 import type { RoomView } from '../app/online';
 import { AI_COUNTS, pickOptions } from '../app/settings';
 import type { GameOptions } from '../app/settings';
+import type { EngineId } from '../engines/engine';
 import { MAX_PLAYERS } from '../game/engine';
 import { MAX_NAME_LENGTH } from '../game/names';
 import type { RoomErrorReason } from '../net/connection';
@@ -167,6 +168,10 @@ export class OnlinePanel {
   }
 
   /** Fills in what is already known. */
+  setEngine(id: EngineId) {
+    this.form.setEngine(id);
+  }
+
   prefill({ name, code }: { name: string; code?: string }) {
     this.nameInput.value = name;
     if (code) this.codeInput.value = code;

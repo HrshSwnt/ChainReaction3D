@@ -131,7 +131,8 @@ bool Game::play(ActionKind kind, int target, Waves& waves) {
 
 bool Game::canPlace(int cell) const {
   if (!grid->exists[cell] || cells[cell].special == BLOCK || isClosed(cell)) return false;
-  return isOwn(cell) || (cells[cell].owner == NOBODY && !party.grounded.has(current));
+  if (party.grounded.has(current)) return isOwn(cell) && cells[cell].count + 1 < criticalMass(cell);
+  return isOwn(cell) || cells[cell].owner == NOBODY;
 }
 
 bool Game::canMove() const {
@@ -284,15 +285,18 @@ bool Game::canAim(PowerUp powerUp, int target) const {
       if (isEmpty(cell) && !isWall(cell)) return true;
     return false;
   }
-  if (powerUp == GROUNDED) {
+  if (powerUp == GROUNDED || powerUp == SKIP_TURN) {
     if (target < 0 || target >= playerCount || target == current) return false;
-    return !party.grounded.has(target) && countBalls(target) > 0;
+    if (countBalls(target) == 0) return false;
+    SkipState skipped = party.skipped[target];
+    if (powerUp == SKIP_TURN) return skipped == NOT_SKIPPED;
+    return !party.grounded.has(target) && skipped != SKIP_DUE;
   }
 
   if (target < 0 || target >= grid->size * grid->size) return false;
   if (!grid->exists[target] || isWall(target)) return false;
   if (powerUp == DOUBLE) return canPlace(target);
-  if (powerUp == FUSE) return isOwn(target);
+  if (powerUp == FUSE) return isOwn(target) && !party.grounded.has(current);
   for (const Shield& shield : party.shields)
     if (shield.cell == target) return false;
   if (powerUp == SHIELD) return isOwn(target);
@@ -330,6 +334,7 @@ void Game::use(PowerUp powerUp, int target, Waves& waves) {
       break;
     case SHIELD: party.shields.push({uint8_t(target), current}); break;
     case GROUNDED: party.grounded.push(target); break;
+    case SKIP_TURN: party.skipped[target] = SKIP_DUE; break;
     default:
       for (int i = 0; i < 3; i++) {
         CellList free;
@@ -376,7 +381,9 @@ void Game::endTurn() {
     passTurn(from);
     if (endIfWon()) return;
     if (isOut(current)) continue;
-    if (canMove()) return;
+    SkipState& skipped = party.skipped[current];
+    if (skipped == SKIP_DUE) skipped = SKIP_DONE;
+    else if (canMove()) return;
     endTurnOf(current, findStanding(current), false);
     party.missed.push(current);
   }
@@ -388,6 +395,7 @@ void Game::passTurn(int from) {
     if (party.grounded[i] == from) party.grounded.removeAt(i);
   for (int i = party.shields.count - 1; i >= 0; i--)
     if (party.shields[i].player == current) party.shields.removeAt(i);
+  if (party.skipped[current] == SKIP_DONE) party.skipped[current] = NOT_SKIPPED;
 
   int passed = current > from ? current - from : current - from + playerCount;
   party.turnsLeft -= passed;

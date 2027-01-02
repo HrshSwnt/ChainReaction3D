@@ -49,11 +49,12 @@ with lists in the same order. Cells are listed in order of their number.
 | `used`: how many power-ups the current player used this turn | 0 |
 | `crates`: cell, and whether locked | none |
 | `shields`: cell and player | none |
-| `grounded`: players who can only add to their own cells | none |
+| `grounded`: players who can only add to their own cells, without setting anything off | none |
 | `clearsLeft`: how many more zones may clear | 2 |
 | `zone`: kind, area, `closesAt` and `opensAt` | none |
 | `quietTurns`: turns in a row without a reaction, for each player | 0 |
-| `missed`: who just missed their turn for having no move | none |
+| `skipped`: for each player, whether they are `due` to miss a turn or have just `done` so | neither |
+| `missed`: who just missed their turn, for having no move or being made to skip | none |
 
 ## What happens in a turn
 
@@ -72,10 +73,10 @@ Skipping updates the bar, without a reaction, and then ends the turn.
 
 1. Remove shields on cells that no longer belong to the shield's player.
 2. Go through the crates in order. Leave those that are locked or on an empty cell. Otherwise the crate
-   is gone, and its cell's owner gets a power-up drawn from all six. If they have no room,
+   is gone, and its cell's owner gets a power-up drawn from all seven. If they have no room,
    they get nothing and nothing is drawn.
 
-The six power-ups, in order: `double`, `fuse`, `steal`, `shield`, `grounded`, `scatter`.
+The seven power-ups, in order: `double`, `fuse`, `steal`, `shield`, `grounded`, `scatter`, `skip`.
 
 ### Ending a turn
 
@@ -84,11 +85,12 @@ repeat:
 
 1. The turn goes to the next player who is not out. They are also the mover.
 2. `used` is 0 again. Whoever had the turn before is no longer grounded. Shields of
-   whoever has it now are gone.
+   whoever has it now are gone, and if they were `done` skipping, they no longer are.
 3. Count the turns. If a round ended, [start the next one](#rounds).
 4. If one player is left, they win, as above. Stop.
 5. If a zone just cleared the last balls of whoever has the turn, start again at 1.
-6. If they have a move, stop. Otherwise update their bar, without a reaction, add them to `missed`, and start again at 1.
+6. If they are `due` to skip, they are `done` now. Otherwise, if they have a move, stop.
+7. Update their bar, without a reaction, add them to `missed`, and start again at 1.
 
 ### Rounds
 
@@ -131,8 +133,8 @@ board counts as it was **before** their ball:
    or else 1. Anyone who is catching up or in `trailing` gets twice as many.
 5. If they are catching up and the bar is not full yet, they get 1 more point.
 6. From the third quiet turn in a row, the bar loses `quiet turns − 2` points, but never goes below 0.
-7. With 6 points or more, they get an offer: draw one power-up from the six, then another from the other
-   five. If they are catching up, draw from `double`, `fuse`, `steal` instead.
+7. With 6 points or more, they get an offer: draw one power-up from the seven, then another from the other
+   six. If they are catching up, draw from `double`, `fuse`, `steal` instead.
 
 ### Catching up
 
@@ -159,11 +161,12 @@ Neither ends the turn. A cell inside a wall cannot be aimed at.
 | `fuse` | An own cell | Adds as many balls as are missing to its critical mass (0 if it is full), and then it explodes |
 | `steal` | An opponent's cell that has no shield and is next to an own cell outside any wall | It belongs to the player now, with its balls. Nothing explodes |
 | `shield` | An own cell without a shield | Until the player's next turn, balls of opponents that reach the cell are destroyed |
-| `grounded` | An opponent with balls who is not grounded yet | On their next turn, they can only place a ball in cells they own |
+| `grounded` | An opponent with balls who is neither grounded yet nor `due` to skip | On their next turn, they can only place a ball in cells they own, and only where it does not make the cell explode |
 | `scatter` | – | Three times: draw an empty cell that is not a block or in a wall, and put one ball there. Stops if there is none |
+| `skip` | An opponent with balls who is neither `due` to skip nor `done` | They are `due`, and [miss their next turn](#ending-a-turn) |
 
-Scatter can only be used if there is such a cell. Grounded also stops its target from using `double` on
-an empty cell.
+Scatter can only be used if there is such a cell. Grounded limits its target's `double` in the same way, and
+they cannot use `fuse` at all. Anyone left without a move by it misses their turn. After skipping, a player gets a real turn before they can be made to skip again.
 
 After using one, which adds 1 to `used`:
 

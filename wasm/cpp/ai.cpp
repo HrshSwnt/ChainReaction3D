@@ -1,5 +1,6 @@
 #include "ai.hpp"
 
+#include "planner.hpp"
 #include "scoring.hpp"
 #include "search.hpp"
 #include "sort.hpp"
@@ -13,8 +14,11 @@ struct Skill {
   int turns;
 };
 
-constexpr Skill SKILLS[LEVEL_COUNT] = {{0.04, 0}, {0.25, 0}, {1, 0}, {1, 3}, {1, 6}};
+/** Grandmasters decide in another way, except when moving for someone else. */
+constexpr Skill SKILLS[LEVEL_COUNT] = {{0.04, 0}, {0.25, 0}, {1, 0}, {1, 3}, {1, 6}, {1, 0}};
 constexpr int EFFORT = 150'000;
+/** For grandmasters. */
+constexpr int PLAN_EFFORT = 3'000'000;
 /** How closely players who look ahead check what each way of using a power-up leads to. */
 constexpr int USE_TURNS = 3, USE_EFFORT = 40'000;
 /** What knocking out the player being moved for is worth: a lot, but less than winning. */
@@ -175,7 +179,7 @@ class Player {
       if (game.canAim(powerUp, 0)) options.push({0, 0});
       return options;
     }
-    if (powerUp == GROUNDED) {
+    if (powerUp == GROUNDED || powerUp == SKIP_TURN) {
       // Whoever is next is the biggest danger.
       for (int i = 1; i <= game.playerCount && options.count == 0; i++) {
         int target = (me + i) % game.playerCount;
@@ -218,6 +222,8 @@ class Player {
 }  // namespace
 
 Choice chooseAction(const Game& game, Level level, Random& random) {
+  // Planning is about winning. Moving for someone else is about making them lose.
+  if (level == GRANDMASTER && game.mover == game.current) return planAction(game, PLAN_EFFORT, random);
   return Player(game, level, random).choose();
 }
 

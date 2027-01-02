@@ -1,4 +1,4 @@
-import { ENGINE_IDS } from '../engines/engine';
+import { ENGINE_IDS, ENGINE_NAMES } from '../engines/engine';
 import type { EngineId } from '../engines/engine';
 import { THEMES, THEME_GROUPS } from '../theme';
 import type { ThemeId } from '../theme';
@@ -11,12 +11,6 @@ interface SettingsDialogHandlers extends PreferenceHandlers {
   onTheme(id: ThemeId): void;
   onEngine(id: EngineId): void;
 }
-
-const ENGINE_NAMES: Record<EngineId, string> = {
-  typescript: 'TypeScript',
-  cpp: 'WASM (C++)',
-  rust: 'WASM (Rust)',
-};
 
 /**
  * How the game looks, sounds and responds on this device. It opens from every menu and during

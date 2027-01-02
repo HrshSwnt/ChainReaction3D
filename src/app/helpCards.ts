@@ -186,7 +186,7 @@ const PLAYERS: HelpTopic = {
     {
       id: 'ai',
       title: 'AI Players',
-      text: '<b>Very easy</b> mostly plays at random, and <b>easy</b> overlooks most good moves. <b>Medium</b> finds the best move for now. <b>Hard</b> also thinks about the others, and <b>very hard</b> looks far ahead.',
+      text: '<b>Easy</b> levels overlook many good moves. <b>Medium</b> finds the best move for now. <b>Hard</b> and <b>very hard</b> look ahead. A <b>grandmaster</b> plays on in its head thousands of times, but needs WASM.',
       picture: play({
         board: ['.. a2 b2 ..', '.. .. a3 ..', '.. .. b1 ..', 'a1 .. .. ..'],
         actions: [at(0, 3), at(2, 0)],
@@ -195,7 +195,7 @@ const PLAYERS: HelpTopic = {
     {
       id: 'timer',
       title: 'Turn Timer',
-      text: 'When someone runs out of time, the <b>AI moves</b> for them, they <b>skip</b> the turn, or the <b>next player</b> places their ball. The AI always places a first ball.',
+      text: 'When someone runs out of time, the <b>next player</b> places their ball, they <b>skip</b> the turn, or the <b>AI moves</b> for them. Nobody skips their first ball, so the AI places it.',
       picture: {
         kind: 'rows',
         frames: [
@@ -282,8 +282,9 @@ const POWER_UPS: HelpTopic = {
     describePowerUp('fuse', 'Fuse', 'Blow up one of your cells, however few balls it has.'),
     describePowerUp('steal', 'Steal', 'Take an opponent’s cell next to one of yours, with all its balls.'),
     describePowerUp('shield', 'Shield', 'Until your next turn, balls from opponents blow up when they reach one of your cells.'),
-    describePowerUp('grounded', 'Grounded', 'On their next turn, an opponent can only add to their own cells, not to empty ones.'),
+    describePowerUp('grounded', 'Grounded', 'On their next turn, an opponent can only add to their own cells, and cannot set anything off.'),
     describePowerUp('scatter', 'Scatter', 'Three of your balls land on random empty cells.'),
+    describePowerUp('skip', 'Skip', 'An opponent misses their next turn. Nobody can be made to skip twice in a row.'),
     {
       id: 'stack',
       title: 'Saving and Using',

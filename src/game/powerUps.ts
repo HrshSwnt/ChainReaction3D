@@ -1,8 +1,9 @@
 import { allPositions, canPlace, cloneBoard, getCell, getCriticalMass, getNeighbors } from './board';
-import { canGround, cloneParty, getEmptyCells, isShielded, spend } from './party';
+import { canHoldBack, cloneParty, getEmptyCells, isShielded, spend } from './party';
 import { draw } from './random';
 import { placeAndReact } from './reaction';
 import { isClosedOff, isWalledOff, takeFrozenBalls } from './zones';
+import { isAimedAtPlayer } from './types';
 import type {
   Board,
   GameState,
@@ -19,10 +20,15 @@ const SCATTERED_BALLS = 3;
 /** Where the current player may place a ball. */
 export function canPlaceNow(state: GameState, position: Position): boolean {
   const { board, party, currentPlayerId } = state;
-  if (isClosedOff(party, position)) return false;
-  return party?.grounded.includes(currentPlayerId)
-    ? getCell(board, position)?.owner === currentPlayerId
-    : canPlace(board, position, currentPlayerId);
+  if (isClosedOff(party, position) || !canPlace(board, position, currentPlayerId)) return false;
+  if (!isGrounded(state)) return true;
+  const { owner, count } = getCell(board, position)!;
+  return owner === currentPlayerId && count + 1 < getCriticalMass(board, position);
+}
+
+/** Whether the current player can neither place a ball in an empty cell nor set anything off. */
+export function isGrounded({ party, currentPlayerId }: GameState): boolean {
+  return party?.grounded.includes(currentPlayerId) ?? false;
 }
 
 /** Whether the current player's power-up can be aimed like this. Does not check they have it. */
@@ -35,7 +41,7 @@ export function isValidUse(state: GameState, action: PowerUpUse): boolean {
     case 'double':
       return canPlaceNow(state, action.at);
     case 'fuse':
-      return isOwn(action.at);
+      return isOwn(action.at) && !isGrounded(state);
     case 'shield':
       return isOwn(action.at) && !isShielded(party, action.at);
     case 'steal': {
@@ -48,7 +54,8 @@ export function isValidUse(state: GameState, action: PowerUpUse): boolean {
       );
     }
     case 'grounded':
-      return canGround(state, action.playerId);
+    case 'skip':
+      return canHoldBack(state, action.use, action.playerId);
     case 'scatter':
       return getLandingCells(board, party!).length > 0;
   }
@@ -62,8 +69,9 @@ function getLandingCells(board: Board, party: PartyState): Position[] {
 /** Aims a power-up by pointing at a cell. Null if that is not possible. */
 export function aimAt(state: GameState, use: PowerUp, at: Position): PowerUpUse | null {
   const owner = getCell(state.board, at)?.owner ?? null;
-  if (use === 'scatter' || (use === 'grounded' && owner === null)) return null;
-  const action: PowerUpUse = use === 'grounded' ? { use, playerId: owner! } : { use, at };
+  const isForPlayer = isAimedAtPlayer(use);
+  if (use === 'scatter' || (isForPlayer && owner === null)) return null;
+  const action: PowerUpUse = isForPlayer ? { use, playerId: owner! } : { use, at };
   return isValidUse(state, action) ? action : null;
 }
 
@@ -111,6 +119,9 @@ export function applyPowerUp(
       break;
     case 'grounded':
       party.grounded.push(action.playerId);
+      break;
+    case 'skip':
+      party.skipped[action.playerId] = 'due';
       break;
     case 'scatter':
       for (let i = 0; i < SCATTERED_BALLS; i++) {

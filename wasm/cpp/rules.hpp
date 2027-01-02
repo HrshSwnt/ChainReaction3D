@@ -15,7 +15,7 @@ constexpr int8_t NOBODY = -1;
 
 // The numbers of all of these are part of the interface.
 enum Shape : uint8_t { SQUARE, L_SHAPE, RING, CROSS, DIAMOND, BRIDGE, FOLD, CORNER, SHAPE_COUNT };
-enum PowerUp : uint8_t { DOUBLE, FUSE, STEAL, SHIELD, GROUNDED, SCATTER, POWER_UP_COUNT };
+enum PowerUp : uint8_t { DOUBLE, FUSE, STEAL, SHIELD, GROUNDED, SCATTER, SKIP_TURN, POWER_UP_COUNT };
 enum ZoneChoice : uint8_t { MIXED, CLOSED, CLEAR, FREEZE, NO_ZONE };
 enum Special : uint8_t { NORMAL, UNSTABLE, STURDY, BLOCK };
 /** What an action does. Using a power-up is `USE` plus its number. */
@@ -124,6 +124,9 @@ struct Zone {
   int closesAt, opensAt;
 };
 
+/** Whether someone made a player skip a turn: it is still to come, or it was their last one. */
+enum SkipState : uint8_t { NOT_SKIPPED, SKIP_DUE, SKIP_DONE };
+
 struct Offer {
   PowerUp first, second;
   bool isOpen;
@@ -160,6 +163,7 @@ struct Party {
   /** They last for a turn. */
   List<Shield, MAX_USES * MAX_PLAYERS> shields;
   List<int8_t, MAX_PLAYERS> grounded;
+  SkipState skipped[MAX_PLAYERS];
   int clearsLeft;
   Zone zone;
   int quietTurns[MAX_PLAYERS];

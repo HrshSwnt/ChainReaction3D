@@ -27,6 +27,7 @@ import plus from '@phosphor-icons/core/assets/duotone/plus-circle-duotone.svg?ra
 import prohibit from '@phosphor-icons/core/assets/duotone/prohibit-duotone.svg?raw';
 import question from '@phosphor-icons/core/assets/duotone/question-duotone.svg?raw';
 import shield from '@phosphor-icons/core/assets/duotone/shield-duotone.svg?raw';
+import skip from '@phosphor-icons/core/assets/duotone/skip-forward-duotone.svg?raw';
 import smiley from '@phosphor-icons/core/assets/duotone/smiley-duotone.svg?raw';
 import snowflake from '@phosphor-icons/core/assets/bold/snowflake-bold.svg?raw';
 import star from '@phosphor-icons/core/assets/duotone/star-duotone.svg?raw';
@@ -58,6 +59,7 @@ import pixelMore from 'pixelarticons/svg/more-horizontal.svg?raw';
 import pixelPause from 'pixelarticons/svg/pause.svg?raw';
 import pixelQuestion from 'pixelarticons/svg/circle-question.svg?raw';
 import pixelShield from 'pixelarticons/svg/shield.svg?raw';
+import pixelSkip from 'pixelarticons/svg/forward.svg?raw';
 import pixelSnowflake from 'pixelarticons/svg/snowflake.svg?raw';
 import pixelStar from 'pixelarticons/svg/star.svg?raw';
 import pixelTarget from 'pixelarticons/svg/target.svg?raw';
@@ -108,6 +110,7 @@ const SOURCES = {
   shield: [shield, pixelShield],
   grounded: [link, pixelLink],
   scatter: [dice, PIXELS.dice],
+  skip: [skip, pixelSkip],
   // Zones and special cells
   closed: [closed, PIXELS.closed],
   clear: [wall, pixelWall],

@@ -2,6 +2,7 @@ import { getSeated } from '../app/local';
 import type { LocalView } from '../app/local';
 import { AI_COUNTS, PLAYER_COUNTS } from '../app/settings';
 import type { GameSettings } from '../app/settings';
+import type { EngineId } from '../engines/engine';
 import { MAX_NAME_LENGTH } from '../game/names';
 import { playerColor } from '../theme';
 import { ChoiceGroup } from './choiceGroup';
@@ -94,6 +95,10 @@ export class SetupPanel {
   /** Draws the eye of new players to the tutorial. */
   setLearnGlowing(isGlowing: boolean) {
     this.learnButton.classList.toggle('glowing', isGlowing);
+  }
+
+  setEngine(id: EngineId) {
+    this.form.setEngine(id);
   }
 
   closeDialogs() {

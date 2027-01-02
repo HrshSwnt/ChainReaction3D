@@ -1,5 +1,6 @@
 //! What an AI player does, from docs/design/3-ai.md.
 
+use crate::planner::plan_action;
 use crate::random::Random;
 use crate::rules::Game;
 use crate::scoring::{WIN, count_threats, is_primed, rate_board, rate_game};
@@ -14,6 +15,8 @@ struct Skill {
 }
 
 const EFFORT: i32 = 150_000;
+/// For grandmasters.
+const PLAN_EFFORT: i32 = 3_000_000;
 /// How closely players who look ahead check what each way of using a power-up leads to.
 const USE_SEARCH: Limits = Limits { turns: 3, effort: 40_000 };
 /// What knocking out the player being moved for is worth: a lot, but less than winning.
@@ -27,6 +30,8 @@ impl Level {
             Level::Medium => (1.0, None),
             Level::Hard => (1.0, Some(3)),
             Level::VeryHard => (1.0, Some(6)),
+            // They decide in another way, except when moving for someone else.
+            Level::Grandmaster => (1.0, None),
         };
         Skill { attention, search: turns.map(|turns| Limits { turns, effort: EFFORT }) }
     }
@@ -42,6 +47,10 @@ struct Choice {
 /// What an AI player does next with its turn. In a Party game that can be picking or using a
 /// power-up, after which it is still its turn. Only for games that are not over.
 pub fn choose_action(game: &Game, level: Level, random: &mut Random) -> Action {
+    // Planning is about winning. Moving for someone else is about making them lose.
+    if level == Level::Grandmaster && game.mover == game.current {
+        return plan_action(game, PLAN_EFFORT, random);
+    }
     Player { skill: level.skill(), me: game.current, random, waves: Waves::default() }.choose(game)
 }
 
@@ -204,7 +213,7 @@ impl Player<'_> {
         let can_aim = |&target: &usize| game.can_aim(power_up, target);
         match power_up {
             PowerUp::Scatter => return Some(0).filter(can_aim).into_iter().collect(),
-            PowerUp::Grounded => {
+            PowerUp::Grounded | PowerUp::Skip => {
                 // Whoever is next is the biggest danger.
                 let count = game.player_count;
                 let in_order = (1..=count).map(|i| (usize::from(self.me) + i) % count);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { allPositions, countBalls, getCell, getCells, getCriticalMass, getNeighbors } from './board';
-import { DIFFICULTIES } from './difficulty';
+import { COMMON_DIFFICULTIES } from './difficulty';
 import { createGame, getLegalMoves, isLegalMove, playAction, playMove, undo } from './engine';
 import { formatBoard, parseBoard } from './notation';
 import { PARTY_DEFAULTS, createParty } from './party';
@@ -216,7 +216,7 @@ describe('special cells in a game', () => {
       const rows = ['a1 .. a2 .. ..', '.. a3 .. b1 ..', '.. .. b2 .. ..', '.. a1 .. b3 ..', '.. .. b2 .. b1'];
       const upcoming = { ...changes, turnsLeft: 1, saved: [['fuse' as const, 'scatter' as const], []] };
       const state = party(parseBoard(...rows), upcoming);
-      for (const difficulty of DIFFICULTIES) {
+      for (const difficulty of COMMON_DIFFICULTIES) {
         const choices = [1, 2, 3, 4, 5, 6].map((random) => {
           const lucky = { ...state, party: { ...state.party!, random } };
           return JSON.stringify(chooseAction(lucky, seededRandom(1), difficulty));

@@ -85,6 +85,12 @@ export class WasmEngine implements Engine {
   }
 }
 
+export async function loadWasmEngine(file: string): Promise<WasmEngine> {
+  const response = await fetch(file);
+  if (!response.ok) throw new Error(`Could not load ${file}: ${response.status}`);
+  return WasmEngine.create(await response.arrayBuffer());
+}
+
 function toWave({ exploded, captured, destroyed }: FlatWave, board: Board): Wave {
   const toPosition = (cell: number) => ({ x: cell % board.size, y: Math.floor(cell / board.size) });
   const explosions = exploded.map((cell) => {

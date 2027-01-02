@@ -141,8 +141,8 @@
       "icon": "grounded",
       "name": "Grounded",
       "effect": "Hold someone back",
-      "prompt": "Tap an opponent to keep them to their own cells next turn",
-      "help": "On their next turn, an opponent can only add to their own cells, not to empty ones."
+      "prompt": "Tap an opponent to keep them from setting anything off",
+      "help": "On their next turn, an opponent can only add to their own cells, and cannot set anything off."
     },
     "scatter": {
       "icon": "scatter",
@@ -150,6 +150,13 @@
       "effect": "Drop 3 balls",
       "prompt": "Three balls land on random empty cells",
       "help": "Three of your balls land on random empty cells."
+    },
+    "skip": {
+      "icon": "skip",
+      "name": "Skip",
+      "effect": "Cancel a turn",
+      "prompt": "Tap an opponent to make them miss their next turn",
+      "help": "An opponent misses their next turn. Nobody can be made to skip twice in a row."
     }
   },
   "help": [
@@ -502,7 +509,7 @@
         {
           "id": "ai",
           "title": "AI Players",
-          "text": "<b>Very easy</b> mostly plays at random, and <b>easy</b> overlooks most good moves. <b>Medium</b> finds the best move for now. <b>Hard</b> also thinks about the others, and <b>very hard</b> looks far ahead.",
+          "text": "<b>Easy</b> levels overlook many good moves. <b>Medium</b> finds the best move for now. <b>Hard</b> and <b>very hard</b> look ahead. A <b>grandmaster</b> plays on in its head thousands of times, but needs WASM.",
           "picture": {
             "kind": "board",
             "demo": {
@@ -528,7 +535,7 @@
         {
           "id": "timer",
           "title": "Turn Timer",
-          "text": "When someone runs out of time, the <b>AI moves</b> for them, they <b>skip</b> the turn, or the <b>next player</b> places their ball. The AI always places a first ball.",
+          "text": "When someone runs out of time, the <b>next player</b> places their ball, they <b>skip</b> the turn, or the <b>AI moves</b> for them. Nobody skips their first ball, so the AI places it.",
           "picture": {
             "kind": "rows",
             "frames": [
@@ -1014,15 +1021,15 @@
         {
           "id": "grounded",
           "title": "{grounded} Grounded",
-          "text": "On their next turn, an opponent can only add to their own cells, not to empty ones.",
+          "text": "On their next turn, an opponent can only add to their own cells, and cannot set anything off.",
           "picture": {
             "kind": "board",
             "demo": {
               "board": [
                 ".. .. .. .. ..",
-                ".. b1 .. b1 ..",
-                ".. .. .. .. ..",
-                ".. .. a1 .. ..",
+                ".. b3 .. b1 ..",
+                ".. a2 .. .. ..",
+                ".. .. .. .. b1",
                 ".. .. .. .. .."
               ],
               "party": {
@@ -1039,12 +1046,16 @@
                   "playerId": 1
                 },
                 {
-                  "x": 2,
-                  "y": 3
+                  "x": 1,
+                  "y": 2
+                },
+                {
+                  "x": 3,
+                  "y": 1
                 },
                 {
                   "x": 1,
-                  "y": 1
+                  "y": 2
                 }
               ]
             }
@@ -1081,6 +1092,46 @@
             }
           },
           "lesson": "{scatter} Scatter"
+        },
+        {
+          "id": "skip",
+          "title": "{skip} Skip",
+          "text": "An opponent misses their next turn. Nobody can be made to skip twice in a row.",
+          "picture": {
+            "kind": "board",
+            "demo": {
+              "board": [
+                ".. b1 a1 .. ..",
+                ".. .. b2 .. ..",
+                ".. .. .. .. ..",
+                ".. .. .. .. ..",
+                ".. .. .. .. b1"
+              ],
+              "party": {
+                "saved": [
+                  [
+                    "skip"
+                  ],
+                  []
+                ]
+              },
+              "actions": [
+                {
+                  "use": "skip",
+                  "playerId": 1
+                },
+                {
+                  "x": 2,
+                  "y": 0
+                },
+                {
+                  "x": 2,
+                  "y": 0
+                }
+              ]
+            }
+          },
+          "lesson": "{skip} Skip"
         },
         {
           "id": "stack",

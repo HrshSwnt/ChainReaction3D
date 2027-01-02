@@ -166,7 +166,7 @@ export class Hud {
     const current = getCurrentPlayer(state);
     const last = state.actions.at(-1);
     if (state.moverId === current.id && state.party?.grounded.includes(current.id)) {
-      this.setNote('{grounded} [Only their ]own cells');
+      this.setNote('{grounded} Grounded[, no blasts]');
       return;
     }
     if (state.phase === 'playing' && hasHint(state)) {
@@ -175,7 +175,9 @@ export class Hud {
     }
     const missed = state.party?.missed.at(-1);
     if (state.moverId !== current.id) this.setPlayerNote('Moving for ', current);
-    else if (missed !== undefined) this.setPlayerNote('{noMove} [No move for ]', state.players[missed]);
+    else if (missed !== undefined && state.party!.skipped[missed] === 'done') {
+      this.setPlayerNote('{skip} Skipped ', state.players[missed]);
+    } else if (missed !== undefined) this.setPlayerNote('{noMove} [No move for ]', state.players[missed]);
     else if (last?.action === 'skip') this.setPlayerNote('Skipped ', state.players[last.moverId]);
     else this.setNote(describeZone(state) || this.gameNumber);
   }

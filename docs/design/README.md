@@ -1,6 +1,6 @@
 # The design of Chain Reaction 3D
 
-This describes version 2.4.0 completely, without depending on a programming language, a graphics
+This describes version 2.4.1 completely, without depending on a programming language, a graphics
 library or a UI framework. With these pages and the files in [`data/`](data), you can build the game
 again in something else and check that it plays the same.
 
@@ -8,7 +8,7 @@ again in something else and check that it plays the same.
 | --- | --- |
 | [1. Rules](1-rules.md) | Boards, chain reactions, turns, winning, undo |
 | [2. Party mode](2-party.md) | Luck, power bar, power-ups, crates, zones, special cells |
-| [3. AI players](3-ai.md) | Five levels, and exactly how they choose |
+| [3. AI players](3-ai.md) | Six levels, and exactly how they choose |
 | [4. Playing](4-playing.md) | Turns on screen, timer, pauses, hints, messages, the order of turns, scores, series, votes, tutorial |
 | [5. Online rooms](5-online.md) | Messages, the host as referee, returning, changing hosts |
 | [6. The board on screen](6-board.md) | 3D and 2D layout, camera, input, animations |
@@ -55,7 +55,7 @@ should not change in another version either.
 
 ## Checking another version
 
-The data was written by version 2.4.0, and a test keeps it true to the code.
+The data was written by version 2.4.1, and a test keeps it true to the code.
 
 | File | What it is for |
 | --- | --- |
@@ -63,6 +63,7 @@ The data was written by version 2.4.0, and a test keeps it true to the code.
 | [`boards.json`](data/boards.json) | Every shape and size: how many balls each cell needs (`.` is a gap), the neighbours of each cell in order, and for bent boards where each cell is in space |
 | [`games.json`](data/games.json) | 26 whole games in both modes, with a check after every action |
 | [`choices.json`](data/choices.json) | What AI players choose in the middle of big games |
+| [`plans.json`](data/plans.json) | What grandmasters choose in those games when they only think for a moment |
 | [`messages.json`](data/messages.json) | Messages of online rooms that are valid, and some that must be refused |
 | [`lessons.json`](data/lessons.json) | Boards, steps and texts of the tutorial |
 | [`texts.json`](data/texts.json) | Names, messages and emotes, AI replies, power-ups, and the help |
@@ -92,7 +93,8 @@ Each game in `games.json` has:
 - `undone`: what undo leads to after some number of actions: how many actions are left, and the check.
 
 Each entry in `choices.json` is one decision. Replay `after` actions of `game`, and have the AI choose
-at `level`, with a new random generator that starts at `seed`.
+at `level`, with a new random generator that starts at `seed`. `plans.json` is the same for
+[grandmasters](3-ai.md#grandmasters), with `effort` instead of a level.
 
 ### Writing down a state
 
@@ -104,12 +106,13 @@ A state is written as one line of text, with these five parts separated by `|`:
 2. The current player. 3. The mover. 4. The winner, or `-`.
 5. `-` in Classic. In Party, these separated by `;`: the state of the luck as an unsigned number, the
    round, turns left in it, points, offers, saved power-ups, whether a power-up was used this turn (1
-   or 0), crates, shields, grounded players, clearing zones left, the zone, quiet turns, and who missed
-   their turn.
+   or 0), crates, shields, grounded players, clearing zones left, the zone, quiet turns, who missed
+   their turn, and skipping.
 
 In part 5, lists are separated by `,` and an empty list is `-`. Offers and saved power-ups have one
 entry per player, with the names joined by `+`, or `-` for none. Crates are `x.y`, with an `L` while
-locked. Shields are `x.y.player`. The zone is `kind.x.y.width.height.closesAt.opensAt`, or `-`. Lists
+locked. Shields are `x.y.player`. The zone is `kind.x.y.width.height.closesAt.opensAt`, or `-`. Skipping has a
+1 for each player who is `due`, a 2 if they are `done`, or else a 0. Lists
 keep the order in which things were added.
 
 The check is the 32-bit FNV-1a hash of that line, as 8 lower-case hexadecimal digits: start with

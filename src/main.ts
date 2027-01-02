@@ -9,7 +9,7 @@ import type { GameSettings } from './app/settings';
 import { Tutorial } from './app/tutorial';
 import { AudioManager } from './audio/manager';
 import { currentEngine } from './engines/current';
-import { isEngineId } from './engines/engine';
+import { DEFAULT_ENGINE, ENGINE_NAMES, isEngineId } from './engines/engine';
 import type { EngineId } from './engines/engine';
 import { MAX_PLAYERS } from './game/engine';
 import { generateNames } from './game/names';
@@ -76,7 +76,9 @@ const ui = new DomUI(app, settings.playerNames, {
     setFlat(isFlat);
     save(FLAT_KEY, String(isFlat));
   },
-  onEngine: (id) => void selectEngine(id),
+  onEngine: async (id) => {
+    if (await useEngine(id)) save(ENGINE_KEY, id);
+  },
   onChoice: () => audio.playClick(),
   onBoard: (board) => {
     if (demo.setBoard(board)) pop(canvasContainer);
@@ -154,7 +156,7 @@ setTheme(isThemeId(savedTheme) ? savedTheme : DEFAULT_THEME);
 setFlat(load(FLAT_KEY) === 'true');
 currentEngine.onFailure = () => ui.setEngine('typescript', 'The engine stopped working, so TypeScript took over.');
 const savedEngine = load(ENGINE_KEY);
-if (isEngineId(savedEngine)) void selectEngine(savedEngine);
+void useEngine(isEngineId(savedEngine) ? savedEngine : DEFAULT_ENGINE);
 const controller = new GameController(renderer, ui, audio, settings);
 const local = new LocalPlay(controller, ui, settings);
 const tutorial = new Tutorial(renderer, ui, audio);
@@ -192,16 +194,23 @@ function setFlat(isFlat: boolean) {
   ui.setFlat(isFlat);
 }
 
-/** Switches what runs the rules and AI players, even in the middle of a game. */
-async function selectEngine(id: EngineId) {
+/**
+ * Switches what runs the rules and AI players, even in the middle of a game. Resolves with whether
+ * it is in use. If not, it could not be loaded, or another one was chosen in the meantime.
+ */
+async function useEngine(id: EngineId): Promise<boolean> {
   try {
-    // Otherwise another one was chosen in the meantime.
-    if (!(await currentEngine.select(id))) return;
-    save(ENGINE_KEY, id);
-    ui.setEngine(id);
+    const isInUse = await currentEngine.select(id);
+    if (isInUse) {
+      const isTooSlow = id === 'typescript' && local.settings.difficulty === 'grandmaster';
+      ui.setEngine(id, isTooSlow ? 'Grandmasters need WASM. Until then, they play like Very hard.' : undefined);
+    }
+    return isInUse;
   } catch (error) {
     console.error(error);
-    ui.setEngine(currentEngine.id, 'This engine could not be loaded, so nothing has changed.');
+    const name = ENGINE_NAMES[currentEngine.id];
+    ui.setEngine(currentEngine.id, `${ENGINE_NAMES[id]} could not be loaded, so this is still ${name}.`);
+    return false;
   }
 }
 

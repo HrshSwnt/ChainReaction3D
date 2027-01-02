@@ -10,6 +10,7 @@ next, nor which power-ups others have saved (a game can keep those secret, so th
 | `medium` | 1 | – | |
 | `hard` | 1 | 3 turns | 150,000 |
 | `veryHard` | 1 | 6 turns | 150,000 |
+| `grandmaster` | 1 | [to the end](#grandmasters) | 3,000,000 |
 
 **Attention** is the chance of noticing each possible move. **Effort** counts balls and explosions that
 are tried out, instead of time. So a level plays equally well on a slow phone and a fast computer, and
@@ -23,7 +24,7 @@ which `random() < attention`.
 
 ## Choosing an action
 
-What an AI player does when it is the mover:
+What an AI player does when it is the mover, except for [grandmasters](#grandmasters) on their own turn:
 
 1. In Classic, or if it moves for someone else, [choose a ball](#choosing-a-ball).
 2. If it can pick from an offer, pick one. `notice` the two. If it notices none,
@@ -97,10 +98,10 @@ Nothing in Classic. Otherwise:
 ## Looking ahead
 
 This tries every move, every reply and so on, as if everyone else were against the player. Most of the
-time goes into this. It is worth having its own compact copy of the board: version 2.4.0 uses one array
+time goes into this. It is worth having its own compact copy of the board: version 2.4.1 uses one array
 each for owners, balls, critical masses and special numbers, and one such board for every turn ahead.
 
-It knows about shields, grounded players, special cells, the zone on the board and when rounds end. It
+It knows about shields, grounded players, who has to skip, special cells, the zone on the board and when rounds end. It
 ignores everything that luck or power-ups could bring, and crates.
 
 ```
@@ -162,19 +163,87 @@ things are easy to get wrong:
 
 **next** finds whose turn is next, and the round, as in [ending a turn](2-party.md#ending-a-turn):
 players who are out are passed over, a `clear` zone clears when its round comes, and in Party mode whoever
-cannot move is passed over. Grounded players and shields only count as long as it has not been my turn
-again. If only one player is left, stop.
+cannot move is passed over. So is whoever is `due` to skip, once. Grounded players and shields only count as
+long as it has not been my turn again. If only one player is left, stop.
 
 **rate** is what the [board is worth](#what-a-board-is-worth), with these changes: 1,000,000 if the
 player is the only one left and −1,000,000 if they are out. If it is their own turn next, none of their
 cells is threatened. Whether a zone is closed depends on the round given. Crates, bars and saved
 power-ups are not part of it, which is what the bonus is for.
 
+## Grandmasters
+
+Trying everything gets slow quickly, and everyone else is not really against one player. So grandmasters do something else:
+they play the game on from here many times, with the real rules, and more and more often in the ways that turned out
+well. The version in TypeScript would take too long, so there they play like `veryHard`. So they also do everywhere when they move for
+someone else.
+
+They remember a tree of actions. Each node has an action, who did it, a **prior** (how promising it looked), how
+often it was tried (`visits`), and the `total` of that player's chances of winning after it.
+
+```
+plan(state, effort):
+  expand(root, state)
+  while effort > 0, and the root has several actions, none of which wins at once:
+    now = a copy of state
+    in Party: the luck of now starts at floor(random() × 4294967296)
+      for each other player: draw each saved power-up again, from all seven, and any offer as well,
+      with the second one from the other six
+    node = root
+    loop:
+      if now is over, or 200 actions were played: chances = estimate(now); stop
+      if node has not been expanded: chances = expand(node, now); stop
+      node = select(node, now). If there is none: chances = estimate(now); stop
+      play the action of node on now
+    add 1 to the visits of the root and of every node on the way, and the chances of its player to its total
+  return the root's action with the most visits, then the highest prior, then the first
+
+expand(node, now):
+  list every action: both picks if the player can pick. Otherwise every allowed use of each kind
+  of power-up, in order, and then every ball
+  for each: after = play(now, action); value = estimate(after) for the current player
+  prior = e^((value − highest value) / 0.4), divided by the sum of all of these
+  return estimate(after) of the first action with the highest value
+
+select(node, now):
+  average = the totals of all its actions, divided by node.visits. 0.5 if that is 0
+  for each action that is allowed now:
+    value = total / visits, or average if it was never tried
+    value = value + √(node.visits + 1) × prior / (1 + visits)
+  return the first with the highest value
+```
+
+**play** is the real rules, with everything that luck brings. It costs 1 effort, and 1 for each explosion. That also counts in
+`expand`. Since the luck is another each time, an action may not be allowed any more, or what is at stake may have changed. That is
+fine: what is remembered is how things go on average.
+
+**estimate** says how likely each player is to win. That is 1 for a winner. Otherwise, for everyone who is not out, their strength is what
+the [board](#what-a-board-is-worth) and the [party](#what-the-party-is-worth) are worth to them, except that:
+
+- They lose nothing for the balls of others, nor for having nothing outside a zone that will clear.
+- Nobody threatens the cells of whoever has the turn.
+
+Their chance is `e^((strength − highest strength) × 0.05)`, divided by the sum of all of these.
+
+This is how often one grandmaster wins when everyone else plays at `veryHard`:
+
+| Board | Players | Classic | Party | By chance |
+| --- | --- | --- | --- | --- |
+| 7×7 | 2 | 95% | 71% | 50% |
+| 7×7 | 4 | 54% | 43% | 25% |
+| 9×9 | 3 | 67% | – | 33% |
+
+These are 192 games each in Party, 96 in Classic and 48 on the largest board, so they can be off by 5 to 14 points. Luck
+decides more in Party.
+
+To get the same numbers in every language, `e^x` is `(1 + max(x, −700) / 1024)^1024`, by squaring ten times. Totals
+and priors are kept as 32-bit floats. [`plans.json`](data/plans.json) has what grandmasters choose with an effort of 20,000.
+
 ## Power-ups
 
 ### Using a power-up
 
-Go through the six kinds in order, skipping those it has not saved or cannot use this turn. For each,
+Go through the seven kinds in order, skipping those it has not saved or cannot use this turn. For each,
 make a [shortlist](#shortlist) and `notice` its entries. For each of those:
 
 1. If this is the first one, work out how good things [look](#how-things-look) without using anything.
@@ -194,7 +263,7 @@ equal. A power-up without any use counts as −∞.
 The most promising ways to use a power-up, of those that are allowed:
 
 - `scatter`: the only one.
-- `grounded`: the next player in turn for whom it is allowed.
+- `grounded`, `skip`: the next player in turn for whom it is allowed.
 - `shield`: for each cell, in order: its balls, plus 10 if it is threatened, plus `random() × 0.5`.
 - `double`, `fuse`, `steal`: for each cell, in order: try it, score the result for the player, and add
   `random() × 0.5`.

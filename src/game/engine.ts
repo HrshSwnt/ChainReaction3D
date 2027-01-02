@@ -136,8 +136,8 @@ function endIfWon(state: GameState): GameState {
 }
 
 /**
- * Passes the turn to the next player who can do something with it. In a Party game, a zone can
- * leave people without a move, and can clear the board of someone's last balls. `missed` is
+ * Passes the turn to the next player who can do something with it. In a Party game, people can be
+ * made to skip it, and a zone can leave them without a move or clear the board of their last balls. `missed` is
  * the current player, if they had no move either.
  * Changes `state.party` and `state.board`, so those have to be copies already.
  */
@@ -154,7 +154,8 @@ function endTurn(state: GameState, missed: number[] = []): GameState {
     state = endIfWon(state);
     if (state.phase === 'gameover') return state;
     if (!isAlive(state, nextId)) continue;
-    if (canMove(state)) return state;
+    if (party.skipped[nextId] === 'due') party.skipped[nextId] = 'done';
+    else if (canMove(state)) return state;
     endTurnOf(party, board, nextId, false);
     party.missed.push(nextId);
   }

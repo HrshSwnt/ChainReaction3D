@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import boards from '../docs/design/data/boards.json';
 import choices from '../docs/design/data/choices.json';
 import games from '../docs/design/data/games.json';
-import { DIFFICULTIES } from '../src/game/difficulty';
+import { COMMON_DIFFICULTIES } from '../src/game/difficulty';
 import type { Difficulty } from '../src/game/difficulty';
 import { PARTY_VALUES, evaluateParty } from '../src/game/ai';
 import { createGame, getLegalMoves, playAction, playMove } from '../src/game/engine';
@@ -14,7 +14,7 @@ import { searchMove } from '../src/game/search';
 import { BOARD_SHAPES } from '../src/game/shapes';
 import type { BoardShape } from '../src/game/shapes';
 import { fingerprint, seededRandom } from '../src/game/testing';
-import { POWER_UPS, STACK_SIZES, USE_LIMITS, ZONE_CHOICES } from '../src/game/types';
+import { POWER_UPS, STACK_SIZES, USE_LIMITS, ZONE_CHOICES, isAimedAtPlayer } from '../src/game/types';
 import type { Action, GameState, PartyOptions, Position, Wave } from '../src/game/types';
 import { fromWire, toWire } from '../src/net/protocol';
 import type { WireAction } from '../src/net/protocol';
@@ -27,6 +27,8 @@ const RANDOM_GAMES = 150;
 const AI_GAMES = 40;
 /** In how many it compares what looking ahead finds, after every action. */
 const RATED_GAMES = 120;
+/** How much grandmasters try out here, which is far less than in a game. */
+const PLAN_EFFORT = 20_000;
 
 type RecordedGame = (typeof games)[number];
 
@@ -125,6 +127,40 @@ export function describeRules(language: string, url: string) {
       }
     });
 
+    it('has grandmasters choose the same in every language', async () => {
+      const plans = games.flatMap((game) => {
+        const actions = toActions(game);
+        return [0.1, 0.4, 0.7, 0.9].map((part) => {
+          const after = Math.floor(actions.length * part);
+          rules.start(toSetup(game));
+          for (const action of actions.slice(0, after)) rules.play(action);
+          rules.setLuck(after);
+          const action = rules.planAction(PLAN_EFFORT);
+          expect(rules.play(action), `${game.name} ${after}`).toBe(true);
+          return { game: game.name, after, seed: after, effort: PLAN_EFFORT, action: toWire(action, game.size) };
+        });
+      });
+      const list = plans.map((plan) => `  ${JSON.stringify(plan)}`).join(',\n');
+      await expect(`[\n${list}\n]\n`).toMatchFileSnapshot('../docs/design/data/plans.json');
+    });
+
+    // At full strength they also win nearly every game against very hard, but that takes minutes.
+    it.each([null, { ...PARTY_DEFAULTS, seed: 1 }])('has grandmasters win, even in a hurry', (party) => {
+      let wins = 0;
+      for (let seed = 0; seed < 20; seed++) {
+        rules.start({ size: 5, shape: 'square', players: 2, first: seed % 2, party: party && { ...party, seed } });
+        rules.setLuck(seed);
+        // So that not all games are the same.
+        rules.play({ x: seed % 5, y: seed % 4 });
+        while (rules.getState().phase === 'playing') {
+          const isGrandmaster = rules.getState().moverId === 0;
+          rules.play(isGrandmaster ? rules.planAction(PLAN_EFFORT) : rules.chooseAction('easy'));
+        }
+        if (rules.getState().winnerId === 0) wins++;
+      }
+      expect(wins).toBeGreaterThan(15);
+    });
+
     it('chooses the same as TypeScript in random games', { timeout: 120_000 }, () => {
       const random = seededRandom(2);
       const pick = <T>(items: readonly T[]) => items[Math.floor(random() * items.length)];
@@ -132,7 +168,7 @@ export function describeRules(language: string, url: string) {
         const size = pick([5, 5, 7, 7, 9]);
         const shape = pick(BOARD_SHAPES);
         const players = 2 + Math.floor(random() * 5);
-        const levels = Array.from({ length: players }, () => pick(DIFFICULTIES));
+        const levels = Array.from({ length: players }, () => pick(COMMON_DIFFICULTIES));
         const party = random() < 0.2 ? null : drawParty(random, players);
         let state: GameState = createGame(players, players, size, [], shape, party);
         rules.start({ size, shape, players, first: 0, party });
@@ -189,6 +225,7 @@ export function describeRules(language: string, url: string) {
         const options: Action[] = [
           ...[{ pick: 'shield' }, { pick: 'grounded' }] as const,
           ...state.players.map(({ id }) => ({ use: 'grounded', playerId: id }) as const),
+          ...state.players.map(({ id }) => ({ use: 'skip', playerId: id }) as const),
           ...[0, 1, 2].map(() => ({ use: 'shield', at: pick(cells) }) as const),
         ];
         return options.find((action) => playAction(state, action)) ?? null;
@@ -237,7 +274,7 @@ export function describeRules(language: string, url: string) {
           if (chance > 0.4) return anyCell();
           const use = pick(POWER_UPS);
           if (use === 'scatter') return { use };
-          return use === 'grounded' ? { use, playerId: Math.floor(random() * players) } : { use, at: anyCell() };
+          return isAimedAtPlayer(use) ? { use, playerId: Math.floor(random() * players) } : { use, at: anyCell() };
         };
         for (let tries = 0; tries < 1500 && state.phase === 'playing'; tries++) {
           const action = anyAction();

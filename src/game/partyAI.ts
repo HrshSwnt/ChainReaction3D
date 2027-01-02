@@ -7,7 +7,7 @@ import { canPick, withoutSurprises } from './party';
 import { isValidUse } from './powerUps';
 import { searchMove } from './search';
 import type { SearchLimits } from './search';
-import { POWER_UPS } from './types';
+import { POWER_UPS, isAimedAtPlayer } from './types';
 import type { Action, GameState, Position, PowerUp, PowerUpUse } from './types';
 
 /** How many ways to aim each power-up are looked at closely. */
@@ -128,7 +128,7 @@ function shortlist(state: GameState, use: PowerUp, random: () => number): PowerU
   const { board, players, currentPlayerId } = state;
   let options: PowerUpUse[];
   if (use === 'scatter') options = [{ use }];
-  else if (use === 'grounded') {
+  else if (isAimedAtPlayer(use)) {
     // Whoever is next is the biggest danger.
     const inOrder = players.map((_, i) => (currentPlayerId + 1 + i) % players.length);
     options = inOrder.map((playerId) => ({ use, playerId }));
@@ -136,7 +136,7 @@ function shortlist(state: GameState, use: PowerUp, random: () => number): PowerU
 
   const valid = options.filter((option) => isValidUse(state, option));
   if (use === 'scatter') return valid;
-  if (use === 'grounded') return valid.slice(0, 1);
+  if (isAimedAtPlayer(use)) return valid.slice(0, 1);
   const rated = valid.map((option) => ({ option, value: rate(option) }));
   rated.sort((a, b) => b.value - a.value);
   return rated.slice(0, SHORTLIST).map(({ option }) => option);

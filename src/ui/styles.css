@@ -248,6 +248,7 @@ html, body {
 
 /* What follows the icon is left out on small screens, along with its space. */
 .turn-note .icon {
+  flex: none;
   margin-right: 3px;
 }
 
@@ -4258,7 +4259,8 @@ button:focus-visible,
   }
 
   .in-party .hud-panel :is(.power-btn, .power-slot) {
-    flex: 1;
+    /* Longer names get more of the row. */
+    flex: 1 1 auto;
     min-width: 0;
     padding: 2px 4px;
     gap: 3px;
@@ -4267,6 +4269,23 @@ button:focus-visible,
 
   .in-party .hud-panel .power-icon {
     font-size: 0.8rem;
+  }
+}
+
+/* The longest names have to fit beside their icons. */
+@media (max-aspect-ratio: 7/5) and (max-width: 379px) {
+  .turn-note {
+    grid-column: 1 / -1;
+  }
+
+  .hud-panel .tray-body:not(.crowded) .power-btn {
+    gap: 4px;
+    padding: 6px 5px;
+    font-size: 0.75rem;
+  }
+
+  .hud-panel .tray-body:not(.crowded) .power-icon {
+    font-size: 1rem;
   }
 }
 

@@ -2,7 +2,7 @@
 #pragma once
 #include "rules.hpp"
 
-enum Level : uint8_t { VERY_EASY, EASY, MEDIUM, HARD, VERY_HARD, LEVEL_COUNT };
+enum Level : uint8_t { VERY_EASY, EASY, MEDIUM, HARD, VERY_HARD, GRANDMASTER, LEVEL_COUNT };
 
 struct Choice {
   ActionKind kind;

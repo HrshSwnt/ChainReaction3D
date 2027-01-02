@@ -14,14 +14,14 @@ A sleek 3D Chain Reaction board game built with Three.js and Vite.
 - **Board Shapes** - Square, L-shape, ring, cross, diamond and bridge, at every size
 - **Bent Boards** - Fold the board over the edge of a box, or wrap it around a corner with three sides
 - **Flexible Players** - 2-6 players, with any number of AI opponents
-- **AI Difficulty** - Five levels, from very easy to very hard
+- **AI Difficulty** - Six levels, from very easy to grandmaster
 - **Online Multiplayer** - Share a room code or link and play from your own devices
 - **Turn Order** - Decide who goes when, or shuffle it, with AI players anywhere in between
 - **Votes** - Let everyone in a room pick the next game out of three random ones
 - **Player Names** - Everyone gets a random name, which you can change before starting
 - **Turn Timer** - 15 to 90 seconds a turn or no limit, with a choice of what happens when time runs out
 - **Scores and Series** - Keep score from game to game, and play up to 10 back to back, on one device or online
-- **Hints** - Optional help from the best AI player, as often as you allow
+- **Hints** - Optional help from a very hard AI player, as often as you allow
 - **Pausing** - Take a break, on one device or online
 - **Messages and Emotes** - Cheer or tease the others, and watch the AI players answer back
 - **Movable View** - Drag to turn and tilt the board, pinch or scroll to zoom in
@@ -30,7 +30,7 @@ A sleek 3D Chain Reaction board game built with Three.js and Vite.
 - **Living Menu** - AI players battle it out behind the menus, blurred and in the distance
 - **Themes** - Four dark and four light ones, including pure black for OLED displays. Switch at any time, even during a game
 - **Full Themes** - Play in pixel art or like a comic, with their own fonts, icons and drawing style, each in dark and light
-- **Three Engines** - Run the rules and AI players in TypeScript, or in C++ or Rust through WebAssembly. Switch at any time
+- **Three Engines** - Run the rules and AI players in C++ or Rust through WebAssembly, or in TypeScript. Switch at any time
 - **Accessibility** - Tap-to-confirm mode for users who need extra confirmation
 - **Undo** - Take back moves if you play accidentally
 - **Sound Effects** - Optional audio feedback, which you hear as soon as you turn it on
@@ -83,10 +83,10 @@ Four of the themes are full themes, which change the font, the icons and how eve
 The turn timer allows 15, 30, 60 or 90 seconds a turn, or can be turned off. When someone runs
 out of time, one of these happens:
 
-- **AI moves** - the AI makes a good move for them
-- **Skip turn** - they miss the turn, except that the AI places their first ball
 - **Next player moves** - the next player places the ball for them, wherever they like, and then
   takes their own turn. If they run out of time too, the AI makes a good move instead
+- **Skip turn** - they miss the turn, except that the AI places their first ball
+- **AI moves** - the AI makes a good move for them
 
 AI players show no mercy when they are the next player. They pick a move that hurts whoever ran
 out of time and sets up their own turn.
@@ -98,6 +98,8 @@ The list beside **AI Players** sets how well all of them play:
 - **Medium** - finds the best move for right now
 - **Hard** - also thinks about what the others could do next
 - **Very hard** - looks as many turns ahead as it can
+- **Grandmaster** - plays the game on in its head thousands of times before each move. That takes about a
+  second on a computer, so it needs the C++ or Rust engine
 
 The AI always plays at medium when it moves for a person, such as when their time runs out.
 
@@ -164,8 +166,9 @@ moves first after that has an advantage.
 | Fuse | Blow up one of your cells |
 | Steal | Take an opponent's cell next to one of yours |
 | Shield | Until your next turn, balls from opponents blow up when they reach one of your cells |
-| Grounded | On their next turn, an opponent can only add to their own cells |
+| Grounded | On their next turn, an opponent can only add to their own cells, and cannot set anything off |
 | Scatter | Three of your balls land on random empty cells |
+| Skip | An opponent misses their next turn. Nobody can be made to skip twice in a row |
 
 Tap the line below **Party** to change what its games are like:
 
@@ -267,7 +270,8 @@ This project is configured for GitHub Pages deployment via GitHub Actions. Push 
 
 ## Future Enhancements
 
-The latest finished version is 2.4.0. Version 2.3.0, tagged `v2.3.0`, had fixed rules for power-ups
+The latest finished version is 2.4.1. Version 2.4.0, tagged `v2.4.0`, had neither grandmasters nor
+Skip, and a weaker Grounded. Version 2.3.0, tagged `v2.3.0`, had fixed rules for power-ups
 and all of the help on one page. Version 2.2.0, tagged `v2.2.0`, ran only in TypeScript. Version 2.1.0, tagged `v2.1.0`, had slower AI
 players, and neither votes nor a choice of the turn order. Version 2.0.0, tagged `v2.0.0`, came before the
 full themes and the new icons. **Classic** mode is
@@ -293,6 +297,13 @@ what that brings. It says what limits WebAssembly in a browser today, and when i
 - The board comes first. Most of its gain would come from a renderer of our own instead of Three.js, which is more
   than half of the program code.
 - Menus, sound and rooms would not get noticeably faster, and every new feature would have to be built twice.
+
+### Done: version 2.4.1
+
+- [x] AI players that are grandmasters, in C++ and Rust
+- [x] A seventh power-up, which makes an opponent skip a turn
+- [x] Grounded also keeps an opponent from setting anything off
+- [x] C++ as the usual engine, and the next player moves when time runs out, unless changed
 
 ### Done: version 2.4.0
 

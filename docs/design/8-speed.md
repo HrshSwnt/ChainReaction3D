@@ -106,6 +106,21 @@ The game can run on either of them. It hands over the whole state before every a
 time. With that included, `hard` and `veryHard` are still about 3 times as fast, and `medium` 7 to 10 times. A single action
 takes longer than in TypeScript, 0.009 instead of 0.004 ms in Party games on the largest board, which nobody can notice.
 
+### Grandmasters
+
+They came in version 2.4.1, and [only exist in C++ and Rust](3-ai.md#grandmasters). Measured on 2 January 2027 on the same
+computer, in the positions of `choices.json` for `veryHard`, once each.
+
+| Slowest choice | C++ | Rust |
+| --- | --- | --- |
+| Classic, 11×11, six players | 1.0 s | 1.3 s |
+| Party, 11×11, six players | 1.3 s | 1.6 s |
+| Classic, 9×9 ring, three players | 0.4 s | 0.6 s |
+| Party, 7×7 fold, five players | 0.7 s | 0.8 s |
+
+That is too long for the page to stand still, so they think in a worker. Then the longest time between two updates of the page
+was 14 ms. A phone has not been measured yet, and would take about 2 to 3 seconds if it is as much slower as with the other levels.
+
 ### On a phone
 
 Measured once, on the same day, on an iPhone 13 in Safari 27.2.

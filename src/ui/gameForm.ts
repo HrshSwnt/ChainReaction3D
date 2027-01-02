@@ -1,4 +1,5 @@
 import type { GameOptions } from '../app/settings';
+import type { EngineId } from '../engines/engine';
 import { isSeriesOn } from '../match/contest';
 import type { Match } from '../match/contest';
 import { AISetting } from './aiSetting';
@@ -115,6 +116,10 @@ export class GameForm {
     const change = () => onChange(hints);
     if (this.match && isSeriesOn(this.match)) onAsk(askAboutHints(this.match, hints), change);
     else change();
+  }
+
+  setEngine(id: EngineId) {
+    this.ai.setEngine(id);
   }
 
   closeDialogs() {

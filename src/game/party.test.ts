@@ -24,8 +24,8 @@ import { aimAt, getTargets, isUseful, isValidUse } from './powerUps';
 import { BOARD_SHAPES } from './shapes';
 import type { BoardShape } from './shapes';
 import { seededRandom } from './testing';
-import { POWER_UPS, ZONE_CHOICES } from './types';
-import type { Action, GameState, Move, PartyState, PowerUp, PowerUpUse } from './types';
+import { POWER_UPS, ZONE_CHOICES, isAimedAtPlayer } from './types';
+import type { Action, GameState, Move, PartyState, PowerUp, PowerUpUse, SpecialKind } from './types';
 
 /** A Party game already past its first round, with player 0 to move. */
 function party(rows: string[], changes: Partial<PartyState> = {}, playerCount = 2): GameState {
@@ -426,20 +426,94 @@ describe('power-ups', () => {
     expect(act(onSelf, at(0, 0)).party!.shields).toEqual([]);
   });
 
-  it('Grounded keeps an opponent to their own cells for one turn', () => {
-    const grounded = act(party(QUIET, holding('grounded')), { use: 'grounded', playerId: 1 });
-    const theirs = act(grounded, at(1, 1));
-    expect(getLegalMoves(theirs)).toEqual([at(2, 2)]);
-    expect(isLegalMove(theirs, at(0, 2))).toBe(false);
+  describe('Grounded', () => {
+    const ground = (playerId: number) => ({ use: 'grounded', playerId }) as const;
 
-    const later = act(act(theirs, at(2, 2)), at(1, 1));
-    expect(isLegalMove(later, at(0, 2))).toBe(true);
+    it('keeps an opponent to their own cells for one turn', () => {
+      const grounded = act(party(['a1 .. ..', '.. b1 ..', '.. .. ..'], holding('grounded')), ground(1));
+      const theirs = act(grounded, at(1, 0));
+      expect(getLegalMoves(theirs)).toEqual([at(1, 1)]);
+      expect(playAction(theirs, at(0, 2))).toBeNull();
+
+      const later = act(act(theirs, at(1, 1)), at(0, 2));
+      expect(isLegalMove(later, at(2, 2))).toBe(true);
+    });
+
+    it('keeps them from setting anything off, also with power-ups', () => {
+      const rows = ['a1 .. ..', '.. b1 ..', '.. .. b1'];
+      const saved: PowerUp[][] = [['grounded'], ['double', 'fuse']];
+      const theirs = act(act(party(rows, { saved }), ground(1)), at(0, 1));
+      expect(playAction(theirs, at(2, 2))).toBeNull();
+      expect(getTargets(theirs, 'double')).toEqual([at(1, 1)]);
+      expect(getTargets(theirs, 'fuse')).toEqual([]);
+    });
+
+    it('goes by how many balls a special cell needs right now', () => {
+      const canAdd = (kind: SpecialKind | null) => {
+        const state = party(['a1 .. ..', '.. b2 ..', '.. .. ..'], holding('grounded'));
+        if (kind) getCell(state.board, at(1, 1))!.special = { kind, left: 3 };
+        const theirs = act(act(state, ground(1)), at(0, 1));
+        return theirs.currentPlayerId === 1 && isLegalMove(theirs, at(1, 1));
+      };
+      expect([null, 'sturdy', 'unstable'].map((kind) => canAdd(kind as SpecialKind | null))).toEqual([true, true, false]);
+    });
+
+    it('costs them their turn if every cell they have would explode', () => {
+      const after = act(act(party(QUIET, holding('grounded')), ground(1)), at(1, 1));
+      expect(after).toMatchObject({ currentPlayerId: 0, party: { missed: [1], grounded: [] } });
+    });
   });
 
   it('Grounded needs an opponent with balls', () => {
     const state = party(['a1 b1 ..', '.. .. ..', '.. .. ..'], holding('grounded'), 3);
     const isValid = (playerId: number) => isValidUse(state, { use: 'grounded', playerId });
     expect([0, 1, 2, 9].map(isValid)).toEqual([false, true, false, false]);
+  });
+
+  describe('Skip', () => {
+    const skip = (playerId: number) => ({ use: 'skip', playerId }) as const;
+
+    it('makes an opponent miss their next turn, but not the one after', () => {
+      const due = act(party(QUIET, holding('skip')), skip(1));
+      expect(due).toMatchObject({ currentPlayerId: 0, party: { skipped: [null, 'due'] } });
+      const again = act(due, at(0, 2));
+      expect(again).toMatchObject({ currentPlayerId: 0, party: { skipped: [null, 'done'], missed: [1] } });
+      // It counts as a turn without a reaction.
+      expect(again.party!.quietTurns).toEqual([1, 1]);
+      const theirs = act(again, at(2, 0));
+      expect(theirs).toMatchObject({ currentPlayerId: 1, party: { skipped: [null, null], missed: [] } });
+    });
+
+    it('cannot be used on someone twice in a row', () => {
+      const state = party(QUIET, { ...holding('skip', 'skip', 'skip'), stackSize: 3, usesPerTurn: 3 });
+      const due = act(state, skip(1));
+      expect(playAction(due, skip(1))).toBeNull();
+      const done = act(due, at(0, 2));
+      expect(playAction(done, skip(1))).toBeNull();
+      const later = act(act(done, at(2, 0)), at(2, 2));
+      expect(playAction(later, skip(1))).not.toBeNull();
+    });
+
+    it('only works on opponents with balls', () => {
+      const state = party(['a1 b1 ..', '.. .. ..', '.. .. ..'], holding('skip'), 3);
+      expect([0, 1, 2, 9].map((id) => isValidUse(state, skip(id)))).toEqual([false, true, false, false]);
+      expect(aimAt(state, 'skip', at(1, 0))).toEqual(skip(1));
+      expect(aimAt(state, 'skip', at(0, 0))).toBeNull();
+    });
+
+    it('can pass over several players in a row', () => {
+      const state = party(['a1 b1 c1', '.. .. ..', '.. .. ..'], { ...holding('skip', 'skip'), usesPerTurn: 2 }, 3);
+      const again = act(act(act(state, skip(1)), skip(2)), at(1, 1));
+      expect(again).toMatchObject({ currentPlayerId: 0, party: { missed: [1, 2] } });
+    });
+
+    it('leaves nobody grounded for a turn that they miss', () => {
+      const state = party(QUIET, { ...holding('skip', 'grounded', 'skip'), usesPerTurn: 3 });
+      const grounded = { use: 'grounded', playerId: 1 } as const;
+      expect(playAction(act(state, skip(1)), grounded)).toBeNull();
+      const both = act(act(state, grounded), skip(1));
+      expect(act(both, at(0, 2)).party).toMatchObject({ grounded: [], missed: [1] });
+    });
   });
 
   it('Scatter drops three balls on empty cells, or as many as fit', () => {
@@ -459,7 +533,7 @@ describe('a Party game', () => {
     const cells = allPositions(state.board);
     const all = POWER_UPS.flatMap((use): PowerUpUse[] => {
       if (use === 'scatter') return [{ use }];
-      if (use === 'grounded') return state.players.map(({ id }) => ({ use, playerId: id }));
+      if (isAimedAtPlayer(use)) return state.players.map(({ id }) => ({ use, playerId: id }));
       return cells.map((position) => ({ use, at: position }));
     });
     return all.filter((action) => canUsePowerUp(state, action.use) && isValidUse(state, action));

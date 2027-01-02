@@ -47,7 +47,13 @@ impl Game {
     }
 
     pub fn start_party(&mut self, options: PartyOptions) {
-        let bar = Bar { points: 0, quiet_turns: 0, offer: None, saved: List::new(PowerUp::Double) };
+        let bar = Bar {
+            points: 0,
+            quiet_turns: 0,
+            skipped: Skipped::No,
+            offer: None,
+            saved: List::new(PowerUp::Double),
+        };
         self.party = Some(Party {
             options,
             random: Random { state: options.seed },
@@ -147,6 +153,10 @@ impl Game {
         self.party.as_ref().is_some_and(|party| party.grounded.contains(&player))
     }
 
+    fn skipped(&self, player: u8) -> Skipped {
+        self.party.as_ref().map_or(Skipped::No, |party| party.bars[usize::from(player)].skipped)
+    }
+
     fn has_crate(&self, cell: usize) -> bool {
         self.party
             .as_ref()
@@ -211,14 +221,14 @@ impl Game {
     }
 
     pub fn can_place(&self, cell: usize) -> bool {
-        let Cell { owner, special, .. } = self.cells[cell];
+        let Cell { owner, count, special, .. } = self.cells[cell];
         if special == Special::Block || self.is_closed(cell) {
             return false;
         }
-        match owner {
-            Some(owner) => owner == self.current,
-            None => !self.is_grounded(self.current),
+        if self.is_grounded(self.current) {
+            return self.is_own(cell) && usize::from(count) + 1 < self.critical_mass(cell);
         }
+        owner.is_none_or(|owner| owner == self.current)
     }
 
     fn can_move(&self) -> bool {
@@ -379,12 +389,19 @@ impl Game {
     pub fn can_aim(&self, power_up: PowerUp, target: usize) -> bool {
         match power_up {
             PowerUp::Scatter => return self.all_cells().any(|cell| self.is_free(cell)),
-            PowerUp::Grounded => {
+            PowerUp::Grounded | PowerUp::Skip => {
                 if target >= self.player_count || target == usize::from(self.current) {
                     return false;
                 }
                 let player = target as u8;
-                return !self.is_grounded(player) && self.count_balls(player) > 0;
+                if self.count_balls(player) == 0 {
+                    return false;
+                }
+                let skipped = self.skipped(player);
+                return match power_up {
+                    PowerUp::Skip => skipped == Skipped::No,
+                    _ => !self.is_grounded(player) && skipped != Skipped::Due,
+                };
             }
             _ => {}
         }
@@ -402,7 +419,7 @@ impl Game {
                     })
             }
             PowerUp::Shield => self.is_own(target) && !self.has_shield(target),
-            _ => self.is_own(target),
+            _ => self.is_own(target) && !self.is_grounded(self.current),
         }
     }
 
@@ -438,6 +455,7 @@ impl Game {
             PowerUp::Shield => party.shields.push(Shield { cell: target as u8, player: current }),
             PowerUp::Grounded => party.grounded.push(target as u8),
             PowerUp::Scatter => self.scatter(waves),
+            PowerUp::Skip => party.bars[target].skipped = Skipped::Due,
         }
 
         if waves.exploded > 0
@@ -506,12 +524,16 @@ impl Game {
             if self.is_out(self.current) {
                 continue;
             }
-            if self.can_move() {
+            let is_skipped = self.skipped(self.current) == Skipped::Due;
+            if !is_skipped && self.can_move() {
                 return;
             }
             self.end_turn_of(self.current, self.find_standing(self.current), false);
             if let Some(party) = &mut self.party {
                 party.missed.push(self.current);
+                if is_skipped {
+                    party.bars[usize::from(self.current)].skipped = Skipped::Done;
+                }
             }
         }
     }
@@ -522,6 +544,10 @@ impl Game {
         party.used = 0;
         party.grounded.retain(|&player| player != from);
         party.shields.retain(|shield| shield.player != to);
+        let skipped = &mut party.bars[usize::from(to)].skipped;
+        if *skipped == Skipped::Done {
+            *skipped = Skipped::No;
+        }
 
         let count = self.player_count as u32;
         let passed = if to > from { u32::from(to - from) } else { count - u32::from(from - to) };

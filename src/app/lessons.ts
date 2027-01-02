@@ -260,17 +260,18 @@ const PARTY: readonly Lesson[] = [
     title: '{grounded} Grounded',
     steps: [
       {
-        text: 'Grounded keeps an opponent to their own cells for a turn. Tap Grounded, then any of Magenta’s cells.',
+        text: 'Magenta is about to take your cell. Tap Grounded, then any of Magenta’s cells, to hold them back for a turn.',
         action: { use: 'grounded', playerId: 1 },
       },
-      { text: 'Now place your ball in the marked cell.', action: { x: 2, y: 3 } },
+      { text: 'Now place your ball in the marked cell.', action: { x: 1, y: 2 } },
       {
-        text: 'Magenta can only choose from the marked cells, and no empty ones…',
-        action: { x: 1, y: 1 },
+        text: 'Magenta can only choose from the marked cells: no empty ones, and none that would explode…',
+        action: { x: 3, y: 1 },
       },
+      { text: 'Your turn again. Now you are the one to blow up!', action: { x: 1, y: 2 } },
     ],
-    done: 'Use it to keep someone off a crate or a key cell. A {heldBack} beside a name shows who is held back.',
-    board: ['.. .. .. .. ..', '.. b1 .. b1 ..', '.. .. .. .. ..', '.. .. a1 .. ..', '.. .. .. .. ..'],
+    done: 'Use it when someone is about to strike, or to keep them off a crate. A {heldBack} beside a name shows who is held back.',
+    board: ['.. .. .. .. ..', '.. b3 .. b1 ..', '.. a2 .. .. ..', '.. .. .. .. b1', '.. .. .. .. ..'],
     party: { saved: [['grounded'], []] },
   },
   {
@@ -284,6 +285,20 @@ const PARTY: readonly Lesson[] = [
     done: 'You cannot aim it, but it spreads you out, and can even land on a crate.',
     board: ['.. .. .. .. ..', '.. b2 .. .. ..', '.. .. a1 .. ..', '.. .. .. b1 ..', '.. .. .. .. ..'],
     party: { saved: [['scatter'], []] },
+  },
+  {
+    title: '{skip} Skip',
+    steps: [
+      {
+        text: 'Skip makes an opponent miss their next turn. Tap Skip, then any of Magenta’s cells.',
+        action: { use: 'skip', playerId: 1 },
+      },
+      { text: 'Place your ball in the marked cell. It needs one more after that.', action: { x: 2, y: 0 } },
+      { text: 'Magenta had to skip, so it is your turn again. Blow it up!', action: { x: 2, y: 0 } },
+    ],
+    done: 'You had two turns in a row, and Magenta could do nothing about it. Nobody can be made to skip twice in a row.',
+    board: ['.. b1 a1 .. ..', '.. .. b2 .. ..', '.. .. .. .. ..', '.. .. .. .. ..', '.. .. .. .. b1'],
+    party: { saved: [['skip'], []] },
   },
   {
     title: 'Win with a power-up',

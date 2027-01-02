@@ -79,7 +79,7 @@ describe('searchMove', () => {
     }
   });
 
-  it.each(['shield', 'grounded'] as const)('takes %s into account', (use) => {
+  it.each(['shield', 'grounded', 'skip'] as const)('takes %s into account', (use) => {
     for (let seed = 1; seed <= 20; seed++) {
       // One's own, and then one that somebody else used.
       for (const isOwn of [true, false]) {
@@ -93,7 +93,7 @@ describe('searchMove', () => {
         const at = getTargets(saved, use)[seed % 3];
         if (start.phase !== 'playing' || !at) continue;
         const otherId = 1 - start.currentPlayerId;
-        const aim = use === 'grounded' ? { use, playerId: otherId } : { use, at };
+        const aim = use !== 'shield' ? { use, playerId: otherId } : { use, at };
         let state = playAction(saved, aim)!.state;
         if (!isOwn) state = playRandomly(state, 1, seededRandom(seed));
         if (state.phase === 'playing') expectBestMove(state);

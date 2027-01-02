@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { chooseMove } from './ai';
-import { DIFFICULTIES } from './difficulty';
+import { COMMON_DIFFICULTIES } from './difficulty';
 import type { Difficulty } from './difficulty';
 import { createGame, isLegalMove, playAction } from './engine';
 import { chooseAction } from './partyAI';
@@ -61,7 +61,7 @@ describe('AI difficulty', { timeout: 60_000 }, () => {
     }
   });
 
-  it.each(DIFFICULTIES)('plays %s by the rules on every board, in both modes', (difficulty) => {
+  it.each(COMMON_DIFFICULTIES)('plays %s by the rules on every board, in both modes', (difficulty) => {
     BOARD_SHAPES.forEach((shape, i) => {
       for (const party of [null, { seed: i + 1, zones: 'mixed', hasSpecialCells: true } as const]) {
         const random = seededRandom(i);

@@ -6,7 +6,7 @@ Everyone connects only to the host. All devices work out the board by themselves
 
 ## Connections
 
-A connection has to deliver messages reliably and in order. Version 2.4.0 uses WebRTC data channels with
+A connection has to deliver messages reliably and in order. Version 2.4.1 uses WebRTC data channels with
 [PeerJS](https://peerjs.com/), whose free public server only introduces devices to each other.
 
 - A room has a code of 5 characters out of `ABCDEFGHJKMNPQRSTUVWXYZ23456789`. If it is taken, try another.
@@ -33,7 +33,7 @@ someone joins with the same name as an AI player, ignoring capitals, the AI play
 
 ## Messages
 
-All messages are objects with a `type`. Version 2.4.0 speaks version **20** of this protocol. Another version
+All messages are objects with a `type`. Version 2.4.1 speaks version **21** of this protocol. Another version
 of the game can only join its rooms if all of this is the same, including what is in
 [the rules](1-rules.md) and [Party mode](2-party.md). Change the number with any change that would make two
 versions disagree.
@@ -73,7 +73,7 @@ versions disagree.
 | `"skip"`, `"handOver"`, `"hint"` | As named |
 | `"pick:fuse"` | Pick that power-up |
 | `"double:17"`, `"fuse:17"`, `"steal:17"`, `"shield:17"` | Use it on that cell |
-| `"grounded:2"` | Use it on that player |
+| `"grounded:2"`, `"skip:2"` | Use it on that player. Without a number, `"skip"` is a turn without a ball |
 | `"scatter"` | Use it |
 
 ### The room

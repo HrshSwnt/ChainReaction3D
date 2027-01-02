@@ -320,6 +320,8 @@ export class DomUI implements GameUI, LocalUI, OnlineUI, TutorialUI {
   /** Shows which engine is in use, and what went wrong if it is not the one that was chosen. */
   setEngine(id: EngineId, problem?: string) {
     this.settings.setEngine(id, problem);
+    this.setup.setEngine(id);
+    this.online.setEngine(id);
     // The dialog would cover a notice, so it has its own place for this.
     if (problem && !this.settings.isOpen) this.showNotice(problem);
   }

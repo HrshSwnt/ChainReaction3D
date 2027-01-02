@@ -1,7 +1,7 @@
 # The rules and AI players in WebAssembly
 
-The rules and AI players of version 2.4.0, for both modes, written again in C++ and in Rust. Anyone can
-have the game run on them, under **Engine** in the settings. Three.js still draws the board, and the menus and online rooms are
+The rules and AI players for both modes, written again in C++ and in Rust. The game runs on C++ unless
+someone chooses another one under **Engine** in the settings. Three.js still draws the board, and the menus and online rooms are
 the same TypeScript either way. How fast they are is in [the design](../docs/design/8-speed.md#in-c-and-rust).
 
 ```
@@ -43,6 +43,10 @@ AI players have to choose what they did in the recorded games and in [`choices.j
 same as in TypeScript in random games. A wrong choice is rare even with a mistake in looking ahead, so another test compares
 what moves are found to be worth, which has to be exactly equal.
 
+Grandmasters only exist here (`planner.cpp` and `planner.rs`), so those two are compared with each other, through
+[`plans.json`](../docs/design/data/plans.json). In the game they think in a worker (`src/engines/thinker.ts`), with an engine of
+its own. Their tree takes up to 72 MB, which stays reserved until the page is closed.
+
 ## Calling them
 
 Both files have the same functions, and hold one game at a time. Everything is a whole number. Cells are `y × size + x`. Shapes,
@@ -60,7 +64,8 @@ power-ups, zones and special cells are numbered in the order of the lists in [`t
 | `getActionCount()` | How many actions there were, without those before `readState` |
 | `undo(people)` | Takes back the last action of a person, with a bit for each player who is one |
 | `setLuck(seed)` | Where the random numbers of AI players start |
-| `chooseAction(level)` | What an AI player would do: the kind plus 16 × the target. Levels go from 0 to 4 |
+| `chooseAction(level)` | What an AI player would do: the kind plus 16 × the target. Levels go from 0 to 5 |
+| `planAction(effort)` | What a grandmaster would do who thinks for shorter or longer. Only for tests |
 | `chooseMove()` | The best cell for right now, without power-ups or looking ahead |
 | `rateBestMove(turns, effort)` | What looking ahead finds the best move to be worth. Only for tests |
 | `writeState()`, `writeBoard(size, shape)`, `writeScores()` | Fill the buffer. How many numbers they wrote |

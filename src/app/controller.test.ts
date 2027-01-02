@@ -55,7 +55,7 @@ function setup(random = () => 0.999) {
   };
   const controller = new GameController(view, ui, audio, DEFAULT_SETTINGS, random);
   const start = (changes: Partial<GameSettings>) => {
-    const settings = { ...DEFAULT_SETTINGS, boardSize: 5, turnSeconds: 0, ...changes };
+    const settings = { ...DEFAULT_SETTINGS, boardSize: 5, turnSeconds: 0, timeUp: 'ai' as const, ...changes };
     controller.applySettings(settings);
     controller.play(createLocalGame(settings, 0, random), createLocalSession(settings));
   };
@@ -578,7 +578,7 @@ describe('Party mode', () => {
         moves: [0, 1].map((playerId) => ({ x: 0, y: 0, playerId })),
         party: { ...state.party!, saved: [saved, []], ...changes },
       },
-      createLocalSession({ ...DEFAULT_SETTINGS, turnSeconds, hintLimit }),
+      createLocalSession({ ...DEFAULT_SETTINGS, timeUp: 'ai', turnSeconds, hintLimit }),
     );
     return game;
   }
@@ -761,10 +761,8 @@ describe('Party mode', () => {
 
   it('marks the cells left to someone who is grounded', () => {
     const { view } = playParty([], { grounded: [0] });
-    expect(view.setTargets).toHaveBeenLastCalledWith([
-      { x: 0, y: 0 },
-      { x: 1, y: 0 },
-    ]);
+    // The corner would explode.
+    expect(view.setTargets).toHaveBeenLastCalledWith([{ x: 1, y: 0 }]);
   });
 
   it('ignores taps in a closed zone', () => {

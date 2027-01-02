@@ -1,8 +1,11 @@
 import cppFile from '../../wasm/build/cpp.wasm?url';
 import rustFile from '../../wasm/build/rust.wasm?url';
 import { typescriptEngine } from './engine';
+import type { Difficulty } from '../game/difficulty';
+import type { Action, GameState } from '../game/types';
 import type { Engine, EngineId } from './engine';
-import { WasmEngine } from './wasmEngine';
+import { Thinker } from './thinker';
+import { loadWasmEngine } from './wasmEngine';
 
 const FILES: Record<Exclude<EngineId, 'typescript'>, string> = { cpp: cppFile, rust: rustFile };
 
@@ -16,6 +19,7 @@ class CurrentEngine implements Engine {
   /** The last one asked for, which may still be loading. */
   private wantedId: EngineId = 'typescript';
   private readonly loaded = new Map<EngineId, Promise<Engine>>();
+  private readonly thinker = new Thinker();
   /** Called when an engine broke and TypeScript took over. */
   onFailure: () => void = () => {};
 
@@ -52,6 +56,22 @@ class CurrentEngine implements Engine {
   continueReaction: Engine['continueReaction'] = (...args) =>
     this.run((engine) => engine.continueReaction(...args));
 
+  /**
+   * What an AI player does next. Most decide at once. Grandmasters take about a second, so they
+   * think in the background. Without an engine that can do that, they play like the next best.
+   */
+  decide = async (state: GameState, difficulty: Difficulty): Promise<Action | null> => {
+    const id = this.engineId;
+    if (difficulty === 'grandmaster' && id !== 'typescript') {
+      try {
+        return await this.thinker.think(FILES[id], state);
+      } catch (error) {
+        console.error(error);
+      }
+    }
+    return this.chooseAction(state, Math.random, difficulty === 'grandmaster' ? 'veryHard' : difficulty);
+  };
+
   /** If an engine breaks, the game should not stop for it. */
   private run<T>(task: (engine: Engine) => T): T {
     try {
@@ -70,11 +90,9 @@ class CurrentEngine implements Engine {
 
 export const currentEngine = new CurrentEngine();
 
-export const { playAction, chooseAction, chooseMove, continueReaction } = currentEngine;
+export const { playAction, chooseAction, chooseMove, continueReaction, decide } = currentEngine;
 
 async function loadEngine(id: EngineId): Promise<Engine> {
   if (id === 'typescript') return typescriptEngine;
-  const response = await fetch(FILES[id]);
-  if (!response.ok) throw new Error(`Could not load ${id}: ${response.status}`);
-  return WasmEngine.create(await response.arrayBuffer());
+  return loadWasmEngine(FILES[id]);
 }

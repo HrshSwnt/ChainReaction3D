@@ -52,6 +52,8 @@ export function formatState({
   return [cells.join('/'), currentPlayerId, moverId, winner, party ? formatParty(party) : '-'].join('|');
 }
 
+const SKIPPED = { due: 1, done: 2 };
+
 function formatParty(party: PartyState): string {
   const { zone } = party;
   const list = (items: readonly unknown[], separator = ',') => items.join(separator) || '-';
@@ -72,5 +74,6 @@ function formatParty(party: PartyState): string {
       : '-',
     list(party.quietTurns),
     list(party.missed),
+    list(party.skipped.map((skipped) => (skipped ? SKIPPED[skipped] : 0))),
   ].join(';');
 }

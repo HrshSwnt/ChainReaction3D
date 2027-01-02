@@ -8,6 +8,7 @@ import type {
   GameState,
   PartyOptions,
   PartyState,
+  PlayerPowerUp,
   Position,
   PowerUp,
   ZoneChoice,
@@ -71,6 +72,7 @@ export function createParty(options: PartyOptions, playerCount: number): PartySt
     crates: [],
     shields: [],
     grounded: [],
+    skipped: forEach(() => null),
     clearsLeft: MAX_CLEARS,
     zone: null,
     quietTurns: forEach(() => 0),
@@ -88,6 +90,7 @@ export function cloneParty(party: PartyState): PartyState {
     crates: party.crates.map((crate) => ({ ...crate })),
     shields: [...party.shields],
     grounded: [...party.grounded],
+    skipped: [...party.skipped],
     quietTurns: [...party.quietTurns],
     missed: [...party.missed],
   };
@@ -195,6 +198,7 @@ export function settleBoard(party: PartyState, board: Board) {
 export function passTurn(party: PartyState, board: Board, fromId: number, toId: number) {
   party.used = 0;
   party.grounded = party.grounded.filter((id) => id !== fromId);
+  if (party.skipped[toId] === 'done') party.skipped[toId] = null;
   party.shields = party.shields.filter(({ playerId }) => playerId !== toId);
   const { round, turnsLeft } = countTurns(party, fromId, toId, party.saved.length);
   party.turnsLeft = turnsLeft;
@@ -293,13 +297,16 @@ export function spend(party: PartyState, playerId: number, powerUp: PowerUp) {
   party.used++;
 }
 
-/** Whether a player could be made to add to their own cells only. */
-export function canGround({ board, currentPlayerId, party }: GameState, playerId: number): boolean {
-  return (
-    playerId !== currentPlayerId &&
-    !party!.grounded.includes(playerId) &&
-    countBalls(board, playerId) > 0
-  );
+/** Whether Grounded or Skip can be used on a player. */
+export function canHoldBack(
+  { board, currentPlayerId, party }: GameState,
+  use: PlayerPowerUp,
+  playerId: number,
+): boolean {
+  if (playerId === currentPlayerId || countBalls(board, playerId) === 0) return false;
+  if (use === 'skip') return party!.skipped[playerId] === null;
+  // It would be wasted on a turn that they will miss.
+  return !party!.grounded.includes(playerId) && party!.skipped[playerId] !== 'due';
 }
 
 /** How many power-ups were saved by an action, from a full bar or from crates. */

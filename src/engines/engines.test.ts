@@ -2,7 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import games from '../../docs/design/data/games.json';
 import cppFile from '../../wasm/build/cpp.wasm?url&inline';
 import rustFile from '../../wasm/build/rust.wasm?url&inline';
-import { DIFFICULTIES } from '../game/difficulty';
+import { COMMON_DIFFICULTIES } from '../game/difficulty';
 import { createGame, undo } from '../game/engine';
 import { BOARD_SHAPES } from '../game/shapes';
 import { seededRandom } from '../game/testing';
@@ -11,6 +11,7 @@ import type { ActionResult, GameState, Wave } from '../game/types';
 import { chooseAction, currentEngine, playAction } from './current';
 import { typescriptEngine } from './engine';
 import type { Engine } from './engine';
+import type { Answer, Question } from './thinker';
 import { WasmEngine } from './wasmEngine';
 
 const FILES = { cpp: cppFile, rust: rustFile };
@@ -109,7 +110,7 @@ describe.each(['cpp', 'rust'] as const)('The %s engine', (id) => {
     let state: GameState = createGame(3, 2, 5, [], 'square', { seed: 4 });
     const engines = [typescriptEngine, engine];
     for (let i = 0; i < 20; i++) {
-      const action = engines[i % 2].chooseAction(state, Math.random, DIFFICULTIES[i % 5])!;
+      const action = engines[i % 2].chooseAction(state, Math.random, COMMON_DIFFICULTIES[i % 5])!;
       state = engines[(i >> 1) % 2].playAction(state, action)!.state;
     }
     expect(undo(state, engine.playAction.bind(engine))).toEqual(undo(state));
@@ -177,6 +178,48 @@ describe('Switching engines', () => {
     expect(other.onFailure).toHaveBeenCalledOnce();
     expect(await other.select('cpp', async () => fake())).toBe(true);
     expect(other.chooseAction(state)).toBe('skip');
+  });
+
+  describe('with a grandmaster', () => {
+    const move = { x: 1, y: 2 };
+    /** Stands in for the worker, which tests do not have. */
+    function useWorker(answer: (question: Question) => Omit<Answer, 'id'>) {
+      const asked: Question[] = [];
+      vi.stubGlobal('Worker', class {
+        onmessage = (_: { data: Answer }) => {};
+        postMessage(question: Question) {
+          asked.push(question);
+          queueMicrotask(() => this.onmessage({ data: { id: question.id, ...answer(question) } }));
+        }
+      });
+      return asked;
+    }
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('has the engine in use decide in the background', async () => {
+      const { currentEngine: other } = await loadAfresh();
+      const asked = useWorker(() => ({ action: move }));
+      await other.select('rust', async () => fake());
+      expect(await other.decide(state, 'grandmaster')).toEqual(move);
+      expect(asked).toMatchObject([{ file: expect.stringContaining('rust.wasm'), state }]);
+      // Everyone else decides at once.
+      expect(await other.decide(state, 'veryHard')).toBe('skip');
+      expect(asked).toHaveLength(1);
+    });
+
+    it('plays like very hard in TypeScript, or if the worker fails', async () => {
+      const { currentEngine: other } = await loadAfresh();
+      const asked = useWorker(() => ({ error: 'unreachable' }));
+      vi.spyOn(console, 'error').mockImplementation(() => {});
+      expect(await other.decide(state, 'grandmaster')).toMatchObject({ x: expect.any(Number) });
+      expect(asked).toHaveLength(0);
+
+      const engine = fake();
+      await other.select('cpp', async () => engine);
+      expect(await other.decide(state, 'grandmaster')).toBe('skip');
+      expect(asked).toHaveLength(1);
+      expect(engine.chooseAction).toHaveBeenLastCalledWith(state, Math.random, 'veryHard');
+    });
   });
 
   it('stays with the one before if the new one cannot be loaded', async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { chooseMove } from './ai';
-import { DIFFICULTIES } from './difficulty';
+import { COMMON_DIFFICULTIES } from './difficulty';
 import type { Difficulty } from './difficulty';
 import { createGame, isLegalMove, playAction, playMove } from './engine';
 import { parseBoard } from './notation';
@@ -92,7 +92,7 @@ describe('the AI in a Party game', () => {
     }
   });
 
-  it.each(DIFFICULTIES)('cannot tell what its luck will be at %s', (difficulty) => {
+  it.each(COMMON_DIFFICULTIES)('cannot tell what its luck will be at %s', (difficulty) => {
     const choose = (luck: number): Action | null => {
       const crates = [{ x: 2, y: 1, isLocked: false }];
       const saved: PartyState['saved'] = [['scatter', 'double'], []];

@@ -10,7 +10,7 @@ import { BOARD_SHAPES } from '../src/game/shapes';
 import type { BoardShape } from '../src/game/shapes';
 import type { Feats } from '../src/game/awards';
 import type { Tally } from '../src/game/score';
-import { POWER_UPS, SPECIAL_KINDS, ZONE_CHOICES } from '../src/game/types';
+import { POWER_UPS, SPECIAL_KINDS, ZONE_CHOICES, isAimedAtPlayer } from '../src/game/types';
 import type {
   Action,
   Board,
@@ -35,6 +35,7 @@ interface Exports {
   undo(people: number): number;
   setLuck(seed: number): void;
   chooseAction(level: number): number;
+  planAction(effort: number): number;
   chooseMove(): number;
   rateBestMove(turns: number, effort: number): number;
   writeState(): number;
@@ -92,7 +93,7 @@ export function encodeAction(action: Action, size: number): [kind: number, targe
   if ('pick' in action) return [4, POWER_UPS.indexOf(action.pick)];
   const kind = 5 + POWER_UPS.indexOf(action.use);
   if (action.use === 'scatter') return [kind, 0];
-  return [kind, action.use === 'grounded' ? action.playerId : action.at.y * size + action.at.x];
+  return [kind, 'playerId' in action ? action.playerId : action.at.y * size + action.at.x];
 }
 
 /** The other way around. */
@@ -105,7 +106,7 @@ function decodeAction(kind: number, target: number, size: number): Action {
   if (kind === 4) return { pick: POWER_UPS[target] };
   const use = POWER_UPS[kind - 5];
   if (use === 'scatter') return { use };
-  return use === 'grounded' ? { use, playerId: target } : { use, at };
+  return isAimedAtPlayer(use) ? { use, playerId: target } : { use, at };
 }
 
 export class WasmRules {
@@ -167,6 +168,12 @@ export class WasmRules {
   /** What an AI player would do next. Nothing happens yet. Not for games that are over. */
   chooseAction(level: Difficulty): Action {
     const choice = this.wasm.chooseAction(DIFFICULTIES.indexOf(level));
+    return decodeAction(choice & 15, choice >> 4, this.setup!.size);
+  }
+
+  /** What a grandmaster would do who thinks for shorter or longer. Only for tests. */
+  planAction(effort: number): Action {
+    const choice = this.wasm.planAction(effort);
     return decodeAction(choice & 15, choice >> 4, this.setup!.size);
   }
 
@@ -313,6 +320,7 @@ function packOptions(options: PartyOptions): number[] {
 }
 
 const OPTION_COUNT = 7;
+const SKIP_STATES = [null, 'due', 'done'] as const;
 /** How many power-ups the state has room for, for each player. */
 const MAX_SAVED = 3;
 
@@ -329,7 +337,8 @@ function packParty(party: PartyState, size: number): number[] {
     ...party.points.flatMap((points, id) => {
       const [offer, saved] = [party.offers[id], party.saved[id]];
       const powerUps = [offer?.[0], offer?.[1], ...Array.from({ length: MAX_SAVED }, (_, i) => saved[i])];
-      return [points, party.quietTurns[id], ...powerUps.map(toPowerUp)];
+      const skipped = SKIP_STATES.indexOf(party.skipped[id]);
+      return [points, party.quietTurns[id], skipped, ...powerUps.map(toPowerUp)];
     }),
     ...[crates.length, ...crates.flatMap((crate) => [toCell(crate), Number(crate.isLocked)])],
     ...[shields.length, ...shields.flatMap((shield) => [toCell(shield), shield.playerId])],
@@ -357,11 +366,12 @@ function readParty(
     ...{ random, round, turnsLeft, used, clearsLeft },
     zone: kind === 'none' ? null : { kind: kind as ZoneKind, x, y, width, height, closesAt, opensAt },
     ...{ points: [], quietTurns: [], offers: [], saved: [] },
-    ...{ crates: [], shields: [], grounded: [], missed: [] },
+    ...{ crates: [], shields: [], grounded: [], skipped: [], missed: [] },
   };
   for (let id = 0; id < players; id++) {
     party.points.push(next());
     party.quietTurns.push(next());
+    party.skipped.push(SKIP_STATES[next()]);
     const offer = [next(), next()].map((powerUp) => POWER_UPS[powerUp]) as [PowerUp, PowerUp];
     party.offers.push(offer[0] ? offer : null);
     const saved = Array.from({ length: MAX_SAVED }, next).filter((powerUp) => powerUp >= 0);

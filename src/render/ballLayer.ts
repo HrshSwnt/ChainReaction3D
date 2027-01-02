@@ -185,7 +185,7 @@ export class BallLayer {
       const cell = this.cellAt(action.at);
       cell.owner = playerId;
       await this.pulse([cell], playerId);
-    } else if (action.use === 'grounded') {
+    } else if ('playerId' in action) {
       await this.pulse(this.cells.filter(({ owner }) => owner === action.playerId), playerId);
     } else if (action.use === 'shield') {
       await this.pulse([this.cellAt(action.at)], playerId);

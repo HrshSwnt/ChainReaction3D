@@ -48,7 +48,7 @@ export class TutorialPanel {
     this.title.innerHTML = withIcons(title);
     this.text.innerHTML = withIcons(text);
     const isLast = step === stepCount;
-    const labels = { todo: 'Skip', failed: 'Try Again', done: isLast ? 'Finish' : 'Next' };
+    const labels = { todo: 'Skip Lesson', failed: 'Try Again', done: isLast ? 'Finish' : 'Next' };
     this.button.textContent = labels[progress];
     this.button.classList.toggle('primary-btn', progress !== 'todo');
     this.button.classList.toggle('secondary-btn', progress === 'todo');

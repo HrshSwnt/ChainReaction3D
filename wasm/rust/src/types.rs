@@ -25,8 +25,9 @@ macro_rules! numbered {
 }
 
 numbered!(Shape { Square, L, Ring, Cross, Diamond, Bridge, Fold, Corner });
-numbered!(PowerUp { Double, Fuse, Steal, Shield, Grounded, Scatter });
-numbered!(Level { VeryEasy, Easy, Medium, Hard, VeryHard });
+numbered!(PowerUp { Double, Fuse, Steal, Shield, Grounded, Scatter, Skip });
+numbered!(Skipped { No, Due, Done });
+numbered!(Level { VeryEasy, Easy, Medium, Hard, VeryHard, Grandmaster });
 numbered!(ZoneChoice { Mixed, Closed, Clear, Freeze, None });
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -200,6 +201,8 @@ impl PartyOptions {
 pub struct Bar {
     pub points: u32,
     pub quiet_turns: u32,
+    /// Whether someone made them skip a turn: it is still to come, or it was their last one.
+    pub skipped: Skipped,
     pub offer: Option<(PowerUp, PowerUp)>,
     pub saved: List<PowerUp, MAX_SAVED>,
 }

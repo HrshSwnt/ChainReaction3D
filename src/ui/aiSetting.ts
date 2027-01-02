@@ -1,3 +1,4 @@
+import type { EngineId } from '../engines/engine';
 import { DIFFICULTIES } from '../game/difficulty';
 import type { Difficulty } from '../game/difficulty';
 import { ChoiceGroup } from './choiceGroup';
@@ -15,6 +16,7 @@ const LABELS: Record<Difficulty, string> = {
   medium: 'Medium',
   hard: 'Hard',
   veryHard: 'Very hard',
+  grandmaster: 'Grandmaster',
 };
 
 /** How many AI players there are, with how well they play on the same line as the label. */
@@ -24,6 +26,7 @@ export class AISetting {
   private readonly difficulty = createElement(
     '<select aria-label="AI Difficulty"></select>',
   ) as HTMLSelectElement;
+  private readonly grandmaster: HTMLOptionElement;
   private options: AIOptions = { aiCount: 0, difficulty: 'medium' };
 
   constructor(counts: readonly number[], onChange: (options: AIOptions) => void) {
@@ -34,9 +37,16 @@ export class AISetting {
     row.append(this.difficulty);
     query(this.element, '.setting-label').append(row);
     this.difficulty.append(...DIFFICULTIES.map((id) => new Option(LABELS[id], id)));
+    this.grandmaster = query(this.difficulty, '[value="grandmaster"]');
     this.difficulty.addEventListener('change', () =>
       change({ difficulty: this.difficulty.value as Difficulty }),
     );
+  }
+
+  /** Grandmasters need an engine in WebAssembly. */
+  setEngine(id: EngineId) {
+    this.grandmaster.disabled = id === 'typescript';
+    this.grandmaster.text = LABELS.grandmaster + (id === 'typescript' ? ' (WASM only)' : '');
   }
 
   /** Disables any number of AI players above `maxCount`. */

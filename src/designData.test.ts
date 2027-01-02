@@ -17,6 +17,7 @@ import { scoreGame } from './game/score';
 import { BOARD_SHAPES, getCube, getSides } from './game/shapes';
 import type { BoardShape } from './game/shapes';
 import { fingerprint, seededRandom } from './game/testing';
+import { POWER_UPS } from './game/types';
 import type { Action, GameState, PartyOptions } from './game/types';
 import { getZoneAreas } from './game/zones';
 import { PROTOCOL_VERSION, parseGuestMessage, parseHostMessage, toWire } from './net/protocol';
@@ -210,7 +211,7 @@ describe('Data of the design', () => {
     for (const { actions, states } of games) {
       for (const action of actions) {
         if (typeof action === 'string') seen.add(action);
-        else if ('use' in action) seen.add(action.use);
+        else if ('use' in action) seen.add(`use ${action.use}`);
       }
       for (const { party, board } of states) {
         if (party?.zone) seen.add(`zone ${party.zone.kind}`);
@@ -223,7 +224,8 @@ describe('Data of the design', () => {
     }
     expect([...seen].sort()).toEqual(
       [
-        ...['double', 'fuse', 'steal', 'shield', 'grounded', 'scatter', 'skip', 'handOver', 'hint'],
+        ...POWER_UPS.map((powerUp) => `use ${powerUp}`),
+        ...['skip', 'handOver', 'hint'],
         ...['zone closed', 'zone clear', 'zone freeze', 'crate', 'missed'],
         ...['unstable', 'sturdy', 'block', 'several used', 'catching up'],
       ].sort(),

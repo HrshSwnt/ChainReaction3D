@@ -2,6 +2,7 @@
 
 mod ai;
 mod board;
+mod planner;
 mod random;
 mod rules;
 mod scoring;
@@ -116,7 +117,7 @@ fn write_party(out: &mut Writer, party: &Party, player_count: usize) {
         }
     }
     for bar in &party.bars[..player_count] {
-        out.add([bar.points as i32, bar.quiet_turns as i32]);
+        out.add([bar.points as i32, bar.quiet_turns as i32, bar.skipped as i32]);
         out.add([bar.offer.map(|(first, _)| first), bar.offer.map(|(_, second)| second)].map(to_number));
         out.add([0, 1, 2].map(|i| to_number(bar.saved.get(i).copied())));
     }
@@ -197,6 +198,7 @@ fn read_party(input: &mut Reader, game: &mut Game) {
     for bar in &mut party.bars[..game.player_count] {
         bar.points = input.next() as u32;
         bar.quiet_turns = input.next() as u32;
+        bar.skipped = Skipped::from_number(input.next()).expect("unknown skip");
         let [first, second] = [0; 2].map(|_| input.next_power_up());
         bar.offer = first.zip(second);
         for power_up in [0; MAX_SAVED].map(|_| input.next_power_up()).into_iter().flatten() {
@@ -281,6 +283,15 @@ extern "C" fn choose_action(level: i32) -> i32 {
     let level = Level::from_number(level).expect("an unknown level");
     with_state(|State { session, luck, .. }| {
         let (kind, target) = ai::choose_action(&session.game, level, luck).to_numbers();
+        kind | target << 4
+    })
+}
+
+/// The same for a grandmaster who thinks for shorter or longer.
+#[unsafe(export_name = "planAction")]
+extern "C" fn plan_action(effort: i32) -> i32 {
+    with_state(|State { session, luck, .. }| {
+        let (kind, target) = planner::plan_action(&session.game, effort, luck).to_numbers();
         kind | target << 4
     })
 }

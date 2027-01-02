@@ -45,8 +45,8 @@ export const POWER_UP_TEXTS: Record<PowerUp, PowerUpText> = {
     icon: 'grounded',
     name: 'Grounded',
     effect: 'Hold someone back',
-    prompt: 'Tap an opponent to keep them to their own cells next turn',
-    help: 'On their next turn, an opponent can only add to their own cells, not to empty ones.',
+    prompt: 'Tap an opponent to keep them from setting anything off',
+    help: 'On their next turn, an opponent can only add to their own cells, and cannot set anything off.',
   },
   scatter: {
     icon: 'scatter',
@@ -54,5 +54,12 @@ export const POWER_UP_TEXTS: Record<PowerUp, PowerUpText> = {
     effect: 'Drop 3 balls',
     prompt: 'Three balls land on random empty cells',
     help: 'Three of your balls land on random empty cells.',
+  },
+  skip: {
+    icon: 'skip',
+    name: 'Skip',
+    effect: 'Cancel a turn',
+    prompt: 'Tap an opponent to make them miss their next turn',
+    help: 'An opponent misses their next turn. Nobody can be made to skip twice in a row.',
   },
 };

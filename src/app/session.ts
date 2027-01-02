@@ -1,4 +1,4 @@
-import { chooseAction } from '../engines/current';
+import { decide } from '../engines/current';
 import { canUndo, countHints, getMover } from '../game/engine';
 import type { Difficulty } from '../game/difficulty';
 import type { Emote } from '../game/emotes';
@@ -75,10 +75,10 @@ export function countHintsLeft(
     : Math.max(0, hintLimit - countHints(state, playerId));
 }
 
-/** Waits long enough for people to follow, then decides what the AI player does next. */
+/** Decides what the AI player does next, and takes long enough for people to follow. */
 export async function thinkAndChoose(state: GameState, difficulty: Difficulty): Promise<Action> {
-  await new Promise((resolve) => setTimeout(resolve, AI_THINK_MS));
-  const action = chooseAction(state, Math.random, difficulty);
+  const pause = new Promise((resolve) => setTimeout(resolve, AI_THINK_MS));
+  const [action] = await Promise.all([decide(state, difficulty), pause]);
   if (!action) throw new Error(`No legal move for player ${state.currentPlayerId}`);
   return action;
 }

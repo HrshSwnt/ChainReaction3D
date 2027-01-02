@@ -41,6 +41,8 @@ src/
 ├── engines/              # Runs the rules and AI players in TypeScript, C++ or Rust
 │   ├── engine.ts         # What an engine does, and the one in TypeScript
 │   ├── wasmEngine.ts     # The ones in C++ and Rust
+│   ├── thinker.ts        # Has grandmasters think in the background
+│   ├── thinker.worker.ts # Where they do
 │   └── current.ts        # The chosen one, which the rest of the game calls
 ├── app/
 │   ├── controller.ts     # Runs a game: turns, when input counts, what is shown
@@ -177,7 +179,7 @@ ignores taps, and the session holds back AI moves. A move already being animated
 ## Engines
 
 Playing an action, and deciding for AI players, goes through `engines/current.ts`. It passes the call to the engine chosen in
-the settings: TypeScript, C++ or Rust. All of them take and return the same plain data and play exactly alike, so the choice
+the settings: C++ (the usual one), Rust or TypeScript. All of them take and return the same plain data and play exactly alike, so the choice
 can change during a game, and does not matter to others in a room. Everything else, such as legal moves, lessons, scores
 and drawing, is always TypeScript.
 
@@ -366,6 +368,11 @@ To add a power-up, add it to `POWER_UPS` and `PowerUpUse` in `src/game/types.ts`
 points out what is missing: its rules, its texts, how the AI aims it and how it is sent online.
 Increase `PROTOCOL_VERSION` as well. The tests ask for a lesson about it too.
 
+Measure a new one as well: give one to a random player in the middle of thousands of games between hard AI players, and see
+how much more often they win than without. On 7×7, Double and Fuse bring 7 to 12 points and Skip 4 or none. Grounded
+used to cost 12 points with two players and 10 with three, because it only kept people off empty cells. Since it also keeps
+them from setting anything off, it brings 1, 0, 3 and 4 points with 2, 3, 4 and 6 players.
+
 The AI tries each power-up, its best ball and the next player's reply, and uses whichever leaves it
 best off. `PARTY_VALUES` in `src/game/ai.ts` says what it would rather save. It tries things out
 with made-up luck, because using the game's own would tell it the future.
@@ -436,6 +443,13 @@ It knows nothing about the luck in Party mode, or about power-ups that could sti
 below. With more players the steps are smaller, because everyone gets in the way of everyone. They
 are smaller in Party games too, because of the luck. Looking 4 turns ahead there would make hard
 as good as very hard.
+
+Grandmasters work in another way, and only in `wasm/` ([design](docs/design/3-ai.md#grandmasters)). Looking further ahead
+in the way of `searchMove()` did not help: with ten times the effort it won 65% of Classic games with two players
+against very hard, and only 19% with four, where 25% is fair. Playing the game on many times wins 95% and 54%. In
+Party it is 71% and 43%, because of the luck.
+`CurrentEngine.decide` sends their turns to a worker, and lets them play like very hard if there is none or the
+engine is TypeScript. `COMMON_DIFFICULTIES` has the levels that are the same in all engines.
 
 When an AI moves for someone who ran out of time, it also counts how bad the board is for them
 and looks ahead to its own turn, which comes next.

@@ -199,10 +199,20 @@ describe('lessons', () => {
 
     const grounded = playLesson('Grounded');
     const choices = getLegalMoves(grounded.results[1].state);
-    expect(choices).toHaveLength(2);
+    expect(choices).toEqual([{ x: 3, y: 1 }, { x: 4, y: 3 }]);
     for (const cell of choices) {
       expect(getCell(grounded.results[1].state.board, cell)!.owner).toBe(OPPONENT);
     }
+
+    const skip = playLesson('Skip');
+    expect(skip.results[1].state).toMatchObject({ currentPlayerId: YOU, party: { missed: [OPPONENT] } });
+    expect(skip.results[2].move!.waves).toMatchObject([{ captured: 2 }]);
+
+    // Without it, Magenta would have been first to take the other's cell.
+    const [, { action: ball }] = findLesson('Grounded').steps;
+    const unheld = playAll(grounded.start, [ball as Action, { x: 1, y: 1 }]);
+    expect(unheld.at(-1)!.move!.waves[0].captured).toBe(1);
+    expect(grounded.results[3].move!.waves[0].captured).toBe(1);
 
     const scatter = playLesson('Scatter');
     expect(scatter.results[0].effect!.landed).toHaveLength(3);
@@ -388,7 +398,7 @@ describe('Tutorial', () => {
     const [use, ball] = findLesson('Grounded').steps;
     await act(use.action as Action);
     await act(ball.action as Action);
-    expect(view.setTargets).toHaveBeenLastCalledWith([{ x: 1, y: 1 }, { x: 3, y: 1 }]);
+    expect(view.setTargets).toHaveBeenLastCalledWith([{ x: 3, y: 1 }, { x: 4, y: 3 }]);
     await vi.advanceTimersByTimeAsync(OPPONENT_MS + ANIMATION_MS);
     expect(view.setTargets).toHaveBeenLastCalledWith([]);
 
@@ -438,7 +448,7 @@ describe('Tutorial', () => {
   it('can start with any lesson', () => {
     const { tutorial, lesson } = setup();
     tutorial.start('party', 8);
-    expect(lesson()).toMatchObject({ title: '{fuse} Fuse', step: 9, stepCount: 14 });
+    expect(lesson()).toMatchObject({ title: '{fuse} Fuse', step: 9, stepCount: 15 });
   });
 
   it('forgets a move that was still running when the lesson was left', async () => {

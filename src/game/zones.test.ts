@@ -79,13 +79,12 @@ describe('closed zones', () => {
   });
 
   it('end the turn of someone whose power-up leaves them without a move', () => {
-    // The ball inside keeps them in the game.
-    const rows = ['a1 .. .. ..', '.. .. .. ..', '.. .. .. b1', '.. .. b1 a1'];
-    const shields = [at(3, 2), at(2, 3)].map((position) => ({ ...position, playerId: 1 }));
-    const state = game(rows, { ...holding('fuse'), grounded: [0], shields });
-    const after = act(state, { use: 'fuse', at: at(3, 3) });
+    const rows = ['a1 .. .. ..', '.. .. .. a1', '.. .. .. ..', 'b1 .. .. ..'];
+    const state = game(rows, { ...holding('double'), grounded: [0] });
+    // One more ball would set the cell off, which they may not do while grounded.
+    const after = act(state, { use: 'double', at: at(3, 1) });
     expect(after).toMatchObject({ currentPlayerId: 1, party: { missed: [0], grounded: [] } });
-    expect(isTurnGoingOn({ use: 'fuse', at: at(3, 3) }, after)).toBe(false);
+    expect(isTurnGoingOn({ use: 'double', at: at(3, 1) }, after)).toBe(false);
   });
 
   it('keep out the extra ball from Double, but no other power-up', () => {

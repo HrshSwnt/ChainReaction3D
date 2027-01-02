@@ -94,7 +94,7 @@ export const DEFAULT_SETTINGS: Readonly<GameSettings> = {
   order: [0, 1, 2, 3, 4, 5],
   tapToConfirm: false,
   turnSeconds: 30,
-  timeUp: 'ai',
+  timeUp: 'next',
   hintLimit: 0,
   hintsFor: 'all',
   gameCount: 1,

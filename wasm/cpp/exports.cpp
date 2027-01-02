@@ -1,5 +1,6 @@
 // What JavaScript can call. The README next to this folder describes it.
 #include "ai.hpp"
+#include "planner.hpp"
 #include "search.hpp"
 #include "session.hpp"
 
@@ -90,6 +91,12 @@ EXPORT(chooseAction)(int level) -> int {
   return choice.kind | choice.target << 4;
 }
 
+/** The same for a grandmaster who thinks for shorter or longer. */
+EXPORT(planAction)(int effort) -> int {
+  Choice choice = planAction(session.game, effort, luck);
+  return choice.kind | choice.target << 4;
+}
+
 /** The best cell for right now, without power-ups or looking ahead. */
 EXPORT(chooseMove)() -> int { return chooseMove(session.game, luck); }
 
@@ -129,7 +136,7 @@ EXPORT(writeState)() -> int {
   for (int player = 0; player < game.playerCount; player++) {
     const Offer& offer = party.offers[player];
     const auto& saved = party.saved[player];
-    out.add(party.points[player], party.quietTurns[player]);
+    out.add(party.points[player], party.quietTurns[player], party.skipped[player]);
     out.add(offer.isOpen ? offer.first : -1, offer.isOpen ? offer.second : -1);
     for (int i = 0; i < MAX_SAVED; i++) out.add(i < saved.count ? saved[i] : -1);
   }
@@ -164,6 +171,7 @@ static void readParty(Reader& in, Game& game) {
   for (int player = 0; player < game.playerCount; player++) {
     party.points[player] = in.next();
     party.quietTurns[player] = in.next();
+    party.skipped[player] = SkipState(in.next());
     int first = in.next(), second = in.next();
     if (first >= 0) party.offers[player] = {PowerUp(first), PowerUp(second), true};
     for (int i = 0; i < MAX_SAVED; i++) {

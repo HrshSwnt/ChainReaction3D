@@ -1,7 +1,7 @@
 # 6. The board on screen
 
 This page describes the `sleek` style, which most themes have. [Two other styles](#other-styles) draw the same
-things differently. Numbers are what version 2.4.0 uses. Sizes are in cells unless they say otherwise, and times in seconds.
+things differently. Numbers are what version 2.4.1 uses. Sizes are in cells unless they say otherwise, and times in seconds.
 
 ## Layout
 

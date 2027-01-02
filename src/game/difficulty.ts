@@ -1,7 +1,9 @@
 import type { SearchLimits } from './search';
 
-/** From weakest to strongest. */
-export const DIFFICULTIES = ['veryEasy', 'easy', 'medium', 'hard', 'veryHard'] as const;
+/** What AI players can do with any engine. */
+export const COMMON_DIFFICULTIES = ['veryEasy', 'easy', 'medium', 'hard', 'veryHard'] as const;
+/** From weakest to strongest. TypeScript would take too long for a grandmaster. */
+export const DIFFICULTIES = [...COMMON_DIFFICULTIES, 'grandmaster'] as const;
 export type Difficulty = (typeof DIFFICULTIES)[number];
 
 interface Skill {
@@ -17,6 +19,8 @@ export const SKILLS: Readonly<Record<Difficulty, Skill>> = {
   medium: { attention: 1, search: null },
   hard: { attention: 1, search: { turns: 3, effort: 150_000 } },
   veryHard: { attention: 1, search: { turns: 6, effort: 150_000 } },
+  /** In TypeScript, that is. WebAssembly has another way to decide. */
+  grandmaster: { attention: 1, search: { turns: 6, effort: 150_000 } },
 };
 
 /** The options a player with this much attention sees. */

@@ -55,8 +55,15 @@ export interface Move extends Position {
   playerId: number;
 }
 
-export const POWER_UPS = ['double', 'fuse', 'steal', 'shield', 'grounded', 'scatter'] as const;
+export const POWER_UPS = ['double', 'fuse', 'steal', 'shield', 'grounded', 'scatter', 'skip'] as const;
 export type PowerUp = (typeof POWER_UPS)[number];
+
+/** Those that are aimed at an opponent, by pointing at any of their cells. */
+export type PlayerPowerUp = 'grounded' | 'skip';
+
+export function isAimedAtPlayer(powerUp: PowerUp): powerUp is PlayerPowerUp {
+  return powerUp === 'grounded' || powerUp === 'skip';
+}
 
 /** Using a saved power-up, and what it is aimed at. */
 export type PowerUpUse =
@@ -70,6 +77,8 @@ export type PowerUpUse =
   | { use: 'shield'; at: Position }
   /** On their next turn, an opponent can only add to cells they own. */
   | { use: 'grounded'; playerId: number }
+  /** An opponent misses their next turn. */
+  | { use: 'skip'; playerId: number }
   /** Balls on random empty cells. */
   | { use: 'scatter' };
 
@@ -169,15 +178,20 @@ export interface PartyState extends PartyOptions {
   used: number;
   crates: Crate[];
   shields: Shield[];
-  /** Players who can only add to their own cells on their next turn. */
+  /** Players who can only add to their own cells on their next turn, without setting anything off. */
   grounded: number[];
+  /**
+   * For each player, whether someone made them skip a turn: it is still to come, or it was their
+   * last one. Nobody can be made to skip two turns in a row.
+   */
+  skipped: ('due' | 'done' | null)[];
   /** How many more zones may clear part of the board. */
   clearsLeft: number;
   /** The zone that is closed or about to be, if any. */
   zone: Zone | null;
   /** How many turns in a row each player has gone without a reaction. */
   quietTurns: number[];
-  /** Who missed their turn just before this one, because they had no move. */
+  /** Who missed their turn just before this one, because they had no move or had to skip it. */
   missed: number[];
 }
 

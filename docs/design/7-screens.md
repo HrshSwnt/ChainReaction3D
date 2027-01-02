@@ -98,10 +98,10 @@ from another tab, lost the host.
 ### During a game
 
 - Whose turn it is, in their colour, with the seconds left (red from 10 seconds) or dots while an AI player thinks.
-- One short note, whichever comes first: only own cells (grounded), a hint is shown, moving for someone else, someone had
-  no move, someone skipped, the zone, the number of the game in a series.
+- One short note, whichever comes first: own cells and no explosions (grounded), a hint is shown, moving for someone else, someone had
+  no move or was made to skip, someone skipped, the zone, the number of the game in a series.
 - All players, in order of turns. The current one stands out, and those who are out are crossed out. In Party, also their
-  power bar and saved power-ups, a lock if they are grounded, and a rising line if they get help. With secret power-ups, others only show a question mark for each.
+  power bar and saved power-ups, a lock if they are grounded, the icon of `skip` if they will miss a turn, and a rising line if they get help. With secret power-ups, others only show a question mark for each.
 - Buttons: Say, Pause, Undo (one device only), Hint (with how many are left), Exit or Leave (a door), a gear for settings, and a
   compass when the view has changed. Leaving a room asks "Really leave?" for 3 seconds.
 - In Party, a tray with the power bar and power-ups of whoever uses this device. On a shared device, that is the person
@@ -146,7 +146,7 @@ phones only have room for the dots.
 A small question mark beside an option opens the card about it. Leave it out where the line has no room.
 
 Settings has all themes in three groups (dark, light and full), each in its own colours and font, and the switches for the 2D grid, sound effects, music and tap to
-confirm. Everything applies right away. This version can also switch its engine there, between TypeScript, C++ and Rust, which
+confirm. Everything applies right away. This version can also switch its engine there, between C++, Rust and TypeScript, which
 another version does not need.
 
 ### Questions first
@@ -194,7 +194,7 @@ Texts refer to icons by name, in curly brackets: `{hint}` is a light bulb. These
 | Buttons | `say` `pause` `undo` `hint` `settings` `help` `exit` `view` `more` `order` `up` `down` `shuffle` `learn` |
 | Modes, rooms and scores | `party` `players` `surprise` `vote` `host` `coHost` `trophy` `chain` `captures` `comeback` |
 | During a game | `noMove` `secret` `heldBack` `done` |
-| Power-ups | `double` `fuse` `steal` `shield` `grounded` `scatter` |
+| Power-ups | `double` `fuse` `steal` `shield` `grounded` `scatter` `skip` |
 | Zones | `closed` `clear` `freeze` |
 | Special cells | `unstable` `sturdy` `block` |
 | Emotes | `laugh` `cool` `wow` `cry` `angry` `clap` |

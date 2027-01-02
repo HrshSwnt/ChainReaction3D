@@ -21,6 +21,8 @@ import rustFile from '../wasm/build/rust.wasm?url';
 import { WasmRules, encodeAction } from '../wasm/rules';
 
 type RecordedGame = (typeof games)[number];
+/** Gets a position ready. What it returns makes the choice. */
+type Prepare = (game: RecordedGame, after: number, level: Difficulty, seed: number) => () => Action;
 
 const BOARD_SIZE = 11;
 const WAVES = 200;
@@ -159,21 +161,32 @@ async function measureWasm(language: string, file: string) {
     if (rules.playChain(WAVES) === 0) throw new Error(`${language}: nothing exploded`);
   });
 
-  await measureAI(language, (game, after, level, seed) => {
+  const prepare = (game: RecordedGame, after: number, level: Difficulty, seed: number) => {
     begin(game);
     for (const action of game.actions.slice(0, after)) rules.play(fromWire(action as WireAction, game.size));
     return () => {
       rules.setLuck(seed);
       return rules.chooseAction(level);
     };
-  });
+  };
+  await measureAI(language, prepare);
+  await measureGrandmaster(language, prepare);
 }
 
-/** Measures every recorded choice. `prepare` gets one ready and returns what makes the choice. */
-async function measureAI(
-  language: string,
-  prepare: (game: RecordedGame, after: number, level: Difficulty, seed: number) => () => Action,
-) {
+/** In the same positions. Only once each, because every choice takes long. */
+async function measureGrandmaster(language: string, prepare: Prepare) {
+  const times = new Map<string, number>();
+  for (const { game: name, after, level, seed } of choices) {
+    if (level !== 'veryHard') continue;
+    const choose = prepare(games.find((game) => game.name === name)!, after, 'grandmaster', seed);
+    times.set(name, Math.max(times.get(name) ?? 0, time(choose, 1)));
+    await wait(0);
+  }
+  for (const [name, ms] of times) report(`${language} AI: grandmaster, ${name}`, ms, 'ms at most');
+}
+
+/** Measures every recorded choice. */
+async function measureAI(language: string, prepare: Prepare) {
   const times = new Map<string, number[]>();
   for (const { game: name, after, level, seed, action } of choices) {
     const game = games.find((candidate) => candidate.name === name)!;
