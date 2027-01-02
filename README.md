@@ -30,6 +30,7 @@ A sleek 3D Chain Reaction board game built with Three.js and Vite.
 - ♿ **Accessibility** - Tap-to-confirm mode for users who need extra confirmation
 - ↶ **Undo** - Take back moves if you play accidentally
 - 🔊 **Sound Effects** - Optional audio feedback
+- 🎵 **Music** - Made up as you play, calm in menus and livelier the longer a chain reaction gets
 - 📱 **Responsive** - Works on desktop and mobile with touch support
 
 ## Quick Start
@@ -64,8 +65,9 @@ Choose **Help** and then **Learn to Play** in the menu to learn these by playing
 
 Undo returns to your previous turn, taking back any AI moves made since.
 
-**Settings** has the theme, 2D grid, sound effects and tap to confirm. It opens from every menu and,
-with ⚙️, during a game. The pause screen has the same options. The browser remembers these.
+**Settings** has the theme, 2D grid, sound effects, music and tap to confirm. It opens from every menu
+and, with ⚙️, during a game. The pause screen has the same options. The browser remembers these.
+Browsers only allow sound after the first tap or key press, so the music starts then.
 
 The turn timer allows 15, 30, 60 or 90 seconds a turn, or can be turned off. When someone runs
 out of time, one of these happens:
@@ -259,7 +261,7 @@ A more chaotic way to play, where luck matters and power-ups build up during the
 ### Later
 
 - [x] Hint system showing optimal moves
-- [ ] Background music
+- [x] Background music
 
 ## License
 

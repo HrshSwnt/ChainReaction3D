@@ -108,6 +108,9 @@ export interface GameUI {
 
 export interface GameAudio {
   setEnabled(enabled: boolean): void;
+  setMusicEnabled(enabled: boolean): void;
+  /** Quietens the music. */
+  setPaused(isPaused: boolean): void;
   playPlace(): void;
   playCapture(): void;
   playExplosion(): void;
@@ -160,6 +163,7 @@ export class GameController {
   applySettings(settings: GameSettings) {
     this.settings = settings;
     this.audio.setEnabled(settings.soundEnabled);
+    this.audio.setMusicEnabled(settings.musicEnabled);
   }
 
   /** Shows a game, which may already be under way, and plays it from there. */
@@ -301,6 +305,7 @@ export class GameController {
     const hintsLeft = this.countHintsLeft(this.state);
     const hint = canAct ? this.hint : null;
     const pause = isPlaying ? this.session.pause : null;
+    this.audio.setPaused(pause !== null);
     this.ui.updateHud(this.state, {
       waiting: this.waiting,
       canUndo: this.canUndo(this.state),

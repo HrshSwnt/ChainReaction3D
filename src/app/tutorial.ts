@@ -54,7 +54,7 @@ export class Tutorial {
   constructor(
     private readonly view: Omit<BoardView, 'continueReaction' | 'setHint'>,
     private readonly ui: TutorialUI,
-    private readonly audio: Omit<GameAudio, 'setEnabled' | 'playEmote'>,
+    private readonly audio: Omit<GameAudio, 'setEnabled' | 'setMusicEnabled' | 'setPaused' | 'playEmote'>,
   ) {}
 
   get isActive(): boolean {

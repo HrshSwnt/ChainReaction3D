@@ -45,6 +45,8 @@ function setup(changes: Partial<GameSettings> = {}) {
     },
     {
       setEnabled: noop,
+      setMusicEnabled: noop,
+      setPaused: noop,
       playPlace: noop,
       playCapture: noop,
       playExplosion: noop,

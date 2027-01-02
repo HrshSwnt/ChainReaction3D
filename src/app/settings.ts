@@ -47,6 +47,7 @@ export interface GameSettings extends GameOptions {
   playerNames: string[];
   tapToConfirm: boolean;
   soundEnabled: boolean;
+  musicEnabled: boolean;
 }
 
 export const BOARD_SIZES = [5, 7, 9, 11];
@@ -86,6 +87,7 @@ export const DEFAULT_SETTINGS: Readonly<GameSettings> = {
   surprise: 'none',
   scoring: 'points',
   soundEnabled: true,
+  musicEnabled: true,
 };
 
 /** Takes the options out of something that has more in it. */

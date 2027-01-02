@@ -118,6 +118,7 @@ const OPTIONS: readonly Explanation[] = [
     text: 'Tap a cell once to pick it and again to place the ball, so a slip does not cost a turn.',
   },
   { name: 'Sound Effects', text: 'Sounds for moves, explosions and wins.' },
+  { name: 'Music', text: 'Calm in menus, and livelier the longer a chain reaction gets.' },
 ];
 
 /** Explains the options, and leads to the tutorial. */

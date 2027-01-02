@@ -42,6 +42,8 @@ function setup(random = () => 0.999) {
   };
   const audio = {
     setEnabled: vi.fn<GameAudio['setEnabled']>(),
+    setMusicEnabled: vi.fn<GameAudio['setMusicEnabled']>(),
+    setPaused: vi.fn<GameAudio['setPaused']>(),
     playPlace: vi.fn<GameAudio['playPlace']>(),
     playCapture: vi.fn<GameAudio['playCapture']>(),
     playExplosion: vi.fn<GameAudio['playExplosion']>(),
@@ -73,6 +75,19 @@ describe('starting a game', () => {
     start({ playerCount: 2, aiCount: 0, mode: 'party' });
     expect(ui.showGame).toHaveBeenCalledExactlyOnceWith(hud()[0]);
     expect(ui.showGame).toHaveBeenCalledBefore(view.showBoard);
+  });
+});
+
+describe('preferences', () => {
+  it('can turn sounds and music off separately, during a game', () => {
+    const { controller, audio, start } = setup();
+    start({ playerCount: 2 });
+    controller.applySettings({ ...DEFAULT_SETTINGS, musicEnabled: false });
+    expect(audio.setMusicEnabled).toHaveBeenLastCalledWith(false);
+    expect(audio.setEnabled).toHaveBeenLastCalledWith(true);
+    controller.applySettings({ ...DEFAULT_SETTINGS, soundEnabled: false });
+    expect(audio.setMusicEnabled).toHaveBeenLastCalledWith(true);
+    expect(audio.setEnabled).toHaveBeenLastCalledWith(false);
   });
 });
 
@@ -314,6 +329,16 @@ describe('pausing', () => {
     await vi.advanceTimersByTimeAsync(TURN_MS * 2);
     expect(hud()[1].pause).not.toBeNull();
     expect(view.animateMove).not.toHaveBeenCalled();
+  });
+
+  it('quietens the music', () => {
+    const { controller, audio, start } = setup();
+    start({ playerCount: 2 });
+    expect(audio.setPaused).toHaveBeenLastCalledWith(false);
+    controller.setPaused(true);
+    expect(audio.setPaused).toHaveBeenLastCalledWith(true);
+    controller.setPaused(false);
+    expect(audio.setPaused).toHaveBeenLastCalledWith(false);
   });
 
   it('does not carry over into the next game', async () => {

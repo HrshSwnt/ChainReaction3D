@@ -92,6 +92,8 @@ class Device {
       },
       {
         setEnabled: noop,
+        setMusicEnabled: noop,
+        setPaused: noop,
         playPlace: noop,
         playCapture: noop,
         playExplosion: noop,

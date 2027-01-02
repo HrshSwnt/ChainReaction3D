@@ -1,22 +1,43 @@
 import type { GameAudio } from '../app/controller';
+import { Music } from './music';
 
 const VOLUME = 0.5;
 /** Exponential ramps cannot reach zero, so fade to something inaudible. */
 const SILENCE = 0.001;
 
-/** Synthesised sound effects using the Web Audio API. */
+/** Synthesised sound effects and music, using the Web Audio API. */
 export class AudioManager implements GameAudio {
   private context: AudioContext | null = null;
   private enabled = true;
+  private readonly music = new Music();
 
   constructor() {
-    // Browsers only allow audio after the user has interacted with the page.
-    document.addEventListener('pointerup', () => this.unlock(), { once: true });
-    document.addEventListener('keyup', () => this.unlock(), { once: true });
+    // Browsers only allow audio after the user has interacted with the page. Phones can take it away
+    // again, for example during a call.
+    document.addEventListener('pointerup', () => this.unlock());
+    document.addEventListener('keyup', () => this.unlock());
   }
 
   setEnabled(enabled: boolean) {
     this.enabled = enabled;
+  }
+
+  setMusicEnabled(enabled: boolean) {
+    this.music.setEnabled(enabled);
+  }
+
+  /** Whether there is a game or a lesson, rather than a menu. */
+  setPlaying(isPlaying: boolean) {
+    this.music.setPlaying(isPlaying);
+  }
+
+  setPaused(isPaused: boolean) {
+    this.music.setPaused(isPaused);
+  }
+
+  /** Call when the page goes out of sight or comes back. */
+  setHidden(hidden: boolean) {
+    this.music.setHidden(hidden);
   }
 
   playPlace() {
@@ -28,6 +49,7 @@ export class AudioManager implements GameAudio {
   }
 
   playExplosion() {
+    this.music.excite();
     this.playNoise(0.3, 0.2);
     this.playTone(110, 0.3, 'sawtooth');
   }
@@ -60,8 +82,11 @@ export class AudioManager implements GameAudio {
   }
 
   private unlock() {
-    this.context ??= new AudioContext();
-    void this.context.resume();
+    if (!this.context) {
+      this.context = new AudioContext();
+      this.music.start(this.context);
+    }
+    if (this.context.state !== 'running') void this.context.resume();
   }
 
   private playTone(frequency: number, duration: number, type: OscillatorType = 'sine', delay = 0) {

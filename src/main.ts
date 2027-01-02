@@ -21,12 +21,14 @@ import { DomUI } from './ui/domUI';
 const THEME_KEY = 'chain-reaction-theme';
 const FLAT_KEY = 'chain-reaction-2d';
 const SOUND_KEY = 'chain-reaction-sound';
+const MUSIC_KEY = 'chain-reaction-music';
 const CONFIRM_KEY = 'chain-reaction-confirm';
 
 const settings: GameSettings = {
   ...DEFAULT_SETTINGS,
   playerNames: generateNames(MAX_PLAYERS),
   soundEnabled: load(SOUND_KEY) !== 'false',
+  musicEnabled: load(MUSIC_KEY) !== 'false',
   tapToConfirm: load(CONFIRM_KEY) === 'true',
 };
 
@@ -37,6 +39,7 @@ app.append(canvasContainer);
 
 const renderer = new Renderer(canvasContainer, (isMoved) => ui.setViewMoved(isMoved));
 const demo = new DemoGame(renderer);
+const audio = new AudioManager();
 const ui = new DomUI(app, settings.playerNames, {
   onStart: () => getPlay().start(),
   onReady: () => getPlay().setReady(),
@@ -46,6 +49,7 @@ const ui = new DomUI(app, settings.playerNames, {
   onSettings: (change) => {
     local.change(change);
     if (change.soundEnabled !== undefined) save(SOUND_KEY, String(change.soundEnabled));
+    if (change.musicEnabled !== undefined) save(MUSIC_KEY, String(change.musicEnabled));
     if (change.tapToConfirm !== undefined) save(CONFIRM_KEY, String(change.tapToConfirm));
   },
   onTheme: (id) => {
@@ -58,6 +62,7 @@ const ui = new DomUI(app, settings.playerNames, {
   },
   onMenus: (open) => {
     renderer.setBackdrop(open);
+    audio.setPlaying(!open);
     if (open && !prefersReducedMotion()) demo.start();
     else demo.stop();
   },
@@ -114,7 +119,6 @@ const ui = new DomUI(app, settings.playerNames, {
 const savedTheme = load(THEME_KEY);
 setTheme(isThemeId(savedTheme) ? savedTheme : DEFAULT_THEME);
 setFlat(load(FLAT_KEY) === 'true');
-const audio = new AudioManager();
 const controller = new GameController(renderer, ui, audio, settings);
 const local = new LocalPlay(controller, ui, settings);
 const tutorial = new Tutorial(renderer, ui, audio);
@@ -133,6 +137,7 @@ document.addEventListener('visibilitychange', () => {
   controller.setHidden(document.hidden);
   local.setHidden(document.hidden);
   demo.setHidden(document.hidden);
+  audio.setHidden(document.hidden);
 });
 
 /** Whatever runs the games right now. */

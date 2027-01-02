@@ -83,7 +83,7 @@ src/
 │   ├── aiSetting.ts      # Number of AI players and their difficulty
 │   ├── choiceGroup.ts    # Row of buttons with one selected
 │   ├── toggle.ts         # On/off switch
-│   ├── preferenceToggles.ts # 2D grid, sound and tap to confirm
+│   ├── preferenceToggles.ts # 2D grid, sounds, music and tap to confirm
 │   ├── quitButton.ts     # Leaves a game, after asking if it is online
 │   ├── helpDialog.ts     # What each option does
 │   ├── timerSetting.ts   # Turn length and time-out choices
@@ -93,7 +93,7 @@ src/
 │   ├── powerTray.ts      # Buttons for your own power-ups, and for aiming them
 │   ├── powerUpTexts.ts   # Icon, name and instructions of each power-up
 │   ├── playerDialog.ts   # What a host can do with another player
-│   ├── settingsDialog.ts # Theme, 2D grid, sound and tap to confirm
+│   ├── settingsDialog.ts # Theme, 2D grid, sounds, music and tap to confirm
 │   ├── pageTheme.ts      # Passes a theme's colours to the style sheet
 │   ├── toast.ts          # Short messages that go away by themselves
 │   ├── emotePicker.ts    # Choosing something to say
@@ -105,7 +105,11 @@ src/
 │   ├── dom.ts            # Small DOM helpers
 │   └── styles.css
 └── audio/
-    └── manager.ts        # Synthesised sound effects
+    ├── manager.ts        # Synthesised sound effects
+    ├── music.ts          # Plays the music, and fades it in and out
+    ├── composer.ts       # Writes the music, one step at a time
+    ├── energy.ts         # How lively the music is
+    └── instruments.ts    # Plays notes with the Web Audio API
 ```
 
 Tests sit next to the code they cover, as `*.test.ts`.
@@ -389,6 +393,12 @@ board and the steps to take on it, and uses the real rules. A step has a text an
 that is allowed. The opponent's steps play by themselves. `tutorial.test.ts` checks that the boards
 do what the texts say, so update it as well.
 
+### Changing the Music
+There are no recordings. `Composer` decides which notes to play from the chords, a random tune that
+changes every 4 bars, and the energy from 0 to 1. `Energy` has a level for menus and one for games,
+and every wave of explosions raises it for a while. How each voice sounds, and how loud it is, is in
+`instruments.ts`. The tune uses the same five notes as the sound effects, so that they never clash.
+
 ### Changing Visual Style
 - Colors: `src/ui/styles.css`
 - Lighting, bloom and background: `src/render/renderer.ts`
@@ -436,6 +446,7 @@ They do not cover layout, appearance or real WebRTC connections, so check these 
 - [ ] The chain reaction carries on behind the result
 - [ ] Neither that nor the game behind the menus is shown if the device asks for reduced motion
 - [ ] Sound effects
+- [ ] Music in menus, in a long chain reaction, during a pause and after returning to the page
 - [ ] Touch input, including dragging with one finger and pinching with two
 
 ## Performance Tips
