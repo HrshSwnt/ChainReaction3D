@@ -1,12 +1,12 @@
 import { createGame } from '../game/engine';
 import type { GameState } from '../game/types';
-import { BREAK_MS, Contest, findHintSeats } from '../match/contest';
+import { BREAK_MS, Contest, findHintSeats, findTrailing } from '../match/contest';
 import type { Match, SavedContest } from '../match/contest';
 import { isOrder } from '../match/order';
 import type { Entrant } from '../match/scoreKeeper';
 import type { GameController } from './controller';
 import { createLocalSession } from './session';
-import { pickOptions } from './settings';
+import { pickOptions, pickPartyRules } from './settings';
 import type { GameSettings } from './settings';
 import { TurnClock } from './turnClock';
 
@@ -73,17 +73,19 @@ export class LocalPlay {
     this.break.stop();
     this.before = this.contest.saved;
     const first = this.contest.startGame(this.entrants, this.current.gameCount);
-    const start = createLocalGame(this.current, first, this.random);
+    const { entrants } = this;
+    const standing = {
+      ...this.current,
+      scores: this.contest.listScores(entrants),
+      series: this.contest.series,
+    };
+    const start = createLocalGame(this.current, first, this.random, findTrailing(standing));
     this.stage = 'game';
     this.refresh();
     const session = createLocalSession(
       this.current,
       (end) => this.finish(start, end),
-      findHintSeats({
-        ...this.current,
-        scores: this.contest.listScores(this.entrants),
-        series: this.contest.series,
-      }),
+      findHintSeats(standing),
     );
     this.controller.play(start, session);
   }
@@ -180,17 +182,17 @@ export function getSeated({ order, playerCount }: GameSettings): number[] {
   return order.filter((player) => player < playerCount);
 }
 
-/** `first` is the seat of whoever has the first turn. */
+/** `first` is the seat of whoever has the first turn, and `trailing` has those who are last in a series. */
 export function createLocalGame(
   settings: GameSettings,
   first = 0,
   random: () => number = Math.random,
+  trailing: readonly number[] = [],
 ): GameState {
-  const { playerCount, aiCount, boardSize, boardShape, playerNames } = settings;
-  const { mode, hasCrates, zones, hasSpecialCells } = settings;
+  const { mode, playerCount, aiCount, boardSize, boardShape, playerNames } = settings;
   const party =
     mode === 'party'
-      ? { seed: Math.floor(random() * 2 ** 32), hasCrates, zones, hasSpecialCells }
+      ? { ...pickPartyRules(settings), seed: Math.floor(random() * 2 ** 32), trailing }
       : null;
   const seated = getSeated(settings);
   const names = seated.map((player) => playerNames[player]);

@@ -1,7 +1,7 @@
 //! What a game is worth to an AI player, from docs/design/3-ai.md.
 
 use crate::rules::Game;
-use crate::types::{MAX_SAVED, ZoneKind};
+use crate::types::ZoneKind;
 
 /// Beyond anything that a board can be worth.
 pub const WIN: f64 = 1e6;
@@ -62,7 +62,7 @@ pub fn rate_party(game: &Game, player: u8, saved_value: f64) -> f64 {
     let bar = &party.bars[usize::from(player)];
     // A full bar is as good as a saved power-up if there is room for it.
     let is_full = bar.offer.is_some();
-    let power_ups = (bar.saved.len() + usize::from(is_full)).min(MAX_SAVED);
+    let power_ups = (bar.saved.len() + usize::from(is_full)).min(party.options.room());
     let is_own = |cell: u8| game.cells[usize::from(cell)].owner == Some(player);
     let crates = party.crates.iter().filter(|item| item.is_locked && is_own(item.cell)).count();
     let points = if is_full { 0 } else { bar.points };

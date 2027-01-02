@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { HELP_TOPICS } from './app/helpCards';
 import { COURSES } from './app/lessons';
 import { DEFAULT_SETTINGS, pickOptions } from './app/settings';
 import { REPLIES } from './game/aiEmotes';
@@ -10,6 +11,7 @@ import { canUndo, createGame, playAction, undo } from './game/engine';
 import { NAMES } from './game/names';
 import { formatState } from './game/notation';
 import { chooseAction } from './game/partyAI';
+import { isCatchingUp } from './game/party';
 import { nextRandom } from './game/random';
 import { scoreGame } from './game/score';
 import { BOARD_SHAPES, getCube, getSides } from './game/shapes';
@@ -19,7 +21,6 @@ import type { Action, GameState, PartyOptions } from './game/types';
 import { getZoneAreas } from './game/zones';
 import { PROTOCOL_VERSION, parseGuestMessage, parseHostMessage, toWire } from './net/protocol';
 import { THEMES, getHintColor } from './theme';
-import { OPTIONS } from './ui/helpDialog';
 import { POWER_UP_TEXTS } from './ui/powerUpTexts';
 
 /**
@@ -60,11 +61,11 @@ interface Setup {
   first: number;
   /** For the choices of the AI, and for the party. */
   seed: number;
-  party: Omit<PartyOptions, 'seed'> | null;
+  party: Partial<PartyOptions> | null;
 }
 
-const ALL: Omit<PartyOptions, 'seed'> = { hasCrates: true, zones: 'mixed', hasSpecialCells: true };
-const NOTHING: Omit<PartyOptions, 'seed'> = { hasCrates: false, zones: 'none', hasSpecialCells: false };
+const ALL: Partial<PartyOptions> = { hasCrates: true, zones: 'mixed', hasSpecialCells: true };
+const NOTHING: Partial<PartyOptions> = { hasCrates: false, zones: 'none', hasSpecialCells: false };
 
 function setUp(name: string, size: number, shape: BoardShape, levels: string, more: Partial<Setup> = {}): Setup {
   const names: Record<string, Difficulty> = {
@@ -101,6 +102,13 @@ const SETUPS: readonly Setup[] = [
   setUp('party-fold', 7, 'fold', 'mmmmm', { seed: 20, party: ALL }),
   setUp('party-corner', 7, 'corner', 'mhm', { seed: 21, party: ALL }),
   setUp('party-big', 11, 'square', 'mmmmmm', { seed: 22, party: ALL }),
+  setUp('party-no-stack', 7, 'square', 'mhm', { seed: 23, party: { ...ALL, stackSize: 0 }, people: 1 }),
+  setUp('party-stack', 7, 'bridge', 'mmmm', { seed: 24, party: { ...ALL, stackSize: 3, usesPerTurn: 3 } }),
+  setUp('party-catch-up', 7, 'square', 'mmme', { seed: 25, party: { ...ALL, stackSize: 1, hasCatchUp: true } }),
+  setUp('party-trailing', 7, 'l', 'mmh', {
+    ...{ seed: 26, first: 1 },
+    party: { ...ALL, usesPerTurn: 2, hasCatchUp: true, trailing: [1] },
+  }),
 ];
 
 interface RecordedGame {
@@ -208,6 +216,8 @@ describe('Data of the design', () => {
         if (party?.zone) seen.add(`zone ${party.zone.kind}`);
         if (party?.crates.length) seen.add('crate');
         if (party?.missed.length) seen.add('missed');
+        if (party && party.used > 1) seen.add('several used');
+        if (party && party.points.some((_, id) => isCatchingUp(party, board, id))) seen.add('catching up');
         if (party) for (const { special } of getCells(board)) if (special) seen.add(special.kind);
       }
     }
@@ -215,7 +225,7 @@ describe('Data of the design', () => {
       [
         ...['double', 'fuse', 'steal', 'shield', 'grounded', 'scatter', 'skip', 'handOver', 'hint'],
         ...['zone closed', 'zone clear', 'zone freeze', 'crate', 'missed'],
-        ...['unstable', 'sturdy', 'block'],
+        ...['unstable', 'sturdy', 'block', 'several used', 'catching up'],
       ].sort(),
     );
   });
@@ -240,7 +250,7 @@ describe('Data of the design', () => {
 
   it('has the words, lessons and colours', async () => {
     const powerUps = POWER_UP_TEXTS;
-    const texts = { names: NAMES, emotes: EMOTES, emoteReplies: REPLIES, powerUps, help: OPTIONS };
+    const texts = { names: NAMES, emotes: EMOTES, emoteReplies: REPLIES, powerUps, help: HELP_TOPICS };
     const themes = Object.entries(THEMES).map(([id, theme]) => ({ id, ...theme, hint: getHintColor(theme) }));
     await expect(write(texts)).toMatchFileSnapshot(`${FOLDER}/texts.json`);
     await expect(write(COURSES)).toMatchFileSnapshot(`${FOLDER}/lessons.json`);
@@ -269,7 +279,7 @@ describe('Data of the design', () => {
     const voting = { ...lobby, hasVotes: true, startsVote: true, break: { msLeft: null, ready: [] }, vote };
     const game = {
       ...{ ...options, mode: 'party', aiCount: 1, pausedBy: null, pauseMsLeft: 0, pausesLeft: 3 },
-      ...{ gameId: 1, sync: 1, seed: 12345, first: 1, hintSeats: null, you: 1 },
+      ...{ gameId: 1, sync: 1, seed: 12345, first: 1, hintSeats: null, trailing: [], you: 1 },
       ...{ names: ['Zoe', 'Joe', 'Ada'], aiSeats: [0], actions: [0, 8, 24] },
       ...{ away: [], turnMsLeft: 30000 },
     };
@@ -316,6 +326,7 @@ describe('Data of the design', () => {
       ['host', true, { type: 'handOff', isLeaving: true }],
       ['host', false, { type: 'lobby', lobby: { ...lobby, aiNames: [] } }],
       ['host', false, { type: 'lobby', lobby: { ...lobby, boardSize: 6 } }],
+      ['host', false, { type: 'lobby', lobby: { ...lobby, stackSize: 1, usesPerTurn: 2 } }],
       ['host', false, { type: 'lobby', lobby: { ...lobby, order: [0, 1, 1] } }],
       ['host', false, { type: 'lobby', lobby: { ...voting, vote: { ...vote, votes: [[0], [0], []] } } }],
       ['host', false, { type: 'game', game: { ...game, seed: null } }],

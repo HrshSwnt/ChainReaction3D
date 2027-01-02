@@ -5,7 +5,7 @@ import { createBoardPicture, describeBoard, drawBoard, nameBoard } from './board
 import { Countdown } from './countdown';
 import { createElement, query } from './dom';
 import { icon } from './icons/icons';
-import { describeParty } from './modeSetting';
+import { describeParty } from './partyDialog';
 
 export interface VoteHandlers {
   onVote(choice: number): void;

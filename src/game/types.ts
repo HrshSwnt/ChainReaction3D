@@ -124,6 +124,13 @@ export interface Zone extends Position {
   opensAt: number;
 }
 
+/** How many power-ups someone can save. With 0, they use each on their next turn or lose it. */
+export const STACK_SIZES = [0, 1, 2, 3] as const;
+export type StackSize = (typeof STACK_SIZES)[number];
+/** How many power-ups someone can use per turn. */
+export const USE_LIMITS = [1, 2, 3] as const;
+export type UseLimit = (typeof USE_LIMITS)[number];
+
 /** What is settled about a Party game before it starts. */
 export interface PartyOptions {
   /** Where all the luck in the game comes from. */
@@ -133,6 +140,16 @@ export interface PartyOptions {
   zones: ZoneChoice;
   /** Whether cells change at random during the game. */
   hasSpecialCells: boolean;
+  stackSize: StackSize;
+  /** Never more than what someone can have. */
+  usesPerTurn: UseLimit;
+  /** Whether those far behind on the board get better power-ups, and more of them. */
+  hasCatchUp: boolean;
+  /**
+   * Who is last in the score of a series, in order of id. If there is anyone, only they get help:
+   * their reactions fill the bar faster all game. Helping others as well would undo most of it.
+   */
+  trailing: readonly number[];
 }
 
 /** What Party mode adds to a game. Lists with one entry per player are in order of id. */
@@ -148,8 +165,8 @@ export interface PartyState extends PartyOptions {
   /** The two power-ups to choose from while a bar is full. */
   offers: ([PowerUp, PowerUp] | null)[];
   saved: PowerUp[][];
-  /** Whether the current player has used a power-up this turn. */
-  hasUsedPowerUp: boolean;
+  /** How many power-ups the current player has used this turn. */
+  used: number;
   crates: Crate[];
   shields: Shield[];
   /** Players who can only add to their own cells on their next turn. */

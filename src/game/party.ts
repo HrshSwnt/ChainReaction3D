@@ -17,7 +17,6 @@ import { CLOSED_ROUNDS, clearArea, getOwnersOutside, getZoneAreas, isInArea } fr
 
 /** The bar is full at this many points, and choosing a power-up takes them away again. */
 export const BAR_SIZE = 6;
-export const MAX_SAVED = 2;
 /** What a turn with a reaction earns while less than half of the board is taken, and after. */
 const EARLY_POINTS = 3;
 const LATE_POINTS = 1;
@@ -37,20 +36,38 @@ const MAX_CLEARS = 2;
 /** The bar starts to drain on this many turns in a row without a reaction, then ever faster. */
 const DRAIN_TURN = 3;
 
-export function createParty(
-  { seed, hasCrates, zones, hasSpecialCells }: PartyOptions,
-  playerCount: number,
-): PartyState {
+/** Before this many rounds, hardly anyone has enough balls to be far behind. */
+export const CATCH_UP_ROUND = 3;
+/** What those who are catching up get every turn, whether or not anything explodes. */
+const CATCH_UP_POINTS = 1;
+/** What a full bar offers them: the power-ups that win the most games. */
+export const BEST_POWER_UPS: readonly PowerUp[] = ['double', 'fuse', 'steal'];
+
+/** What a Party game has unless asked for something else. */
+export const PARTY_DEFAULTS: Omit<PartyOptions, 'seed'> = {
+  hasCrates: true,
+  zones: 'none',
+  hasSpecialCells: false,
+  stackSize: 2,
+  usesPerTurn: 1,
+  hasCatchUp: false,
+  trailing: [],
+};
+
+export function createParty(options: PartyOptions, playerCount: number): PartyState {
+  const { seed, hasCrates, zones, hasSpecialCells } = options;
+  const { stackSize, usesPerTurn, hasCatchUp, trailing } = options;
   const forEach = <T>(create: () => T) => Array.from({ length: playerCount }, create);
   return {
     ...{ seed, hasCrates, zones, hasSpecialCells },
+    ...{ stackSize, usesPerTurn, hasCatchUp, trailing },
     random: seed,
     round: 0,
     turnsLeft: playerCount,
     points: forEach(() => 0),
     offers: forEach(() => null),
     saved: forEach(() => []),
-    hasUsedPowerUp: false,
+    used: 0,
     crates: [],
     shields: [],
     grounded: [],
@@ -84,28 +101,80 @@ export function getEmptyCells(board: Board): Position[] {
   });
 }
 
-/** Fills the current player's bar after a reaction. Changes `party`. */
-export function rewardReaction(party: PartyState, { board, currentPlayerId }: GameState) {
-  party.quietTurns[currentPlayerId] = 0;
-  if (party.offers[currentPlayerId]) return;
-  const cells = getCells(board);
-  const isEarly = cells.filter(({ owner }) => owner !== null).length * 2 < cells.length;
-  party.points[currentPlayerId] += isEarly ? EARLY_POINTS : LATE_POINTS;
-  if (party.points[currentPlayerId] < BAR_SIZE) return;
+/** How many power-ups someone can have at once. Without a stack, that is the one for their next turn. */
+export function getRoom({ stackSize }: Pick<PartyOptions, 'stackSize'>): number {
+  return Math.max(1, stackSize);
+}
 
-  const first = draw(party, POWER_UPS);
-  const second = draw(party, POWER_UPS.filter((powerUp) => powerUp !== first));
-  party.offers[currentPlayerId] = [first, second];
+export function hasRoom(party: PartyState, playerId: number): boolean {
+  return party.saved[playerId].length < getRoom(party);
 }
 
 /**
- * Drains a bar after a turn without a reaction: 1 point for the third in a row, 2 for the
- * fourth and so on. A full bar keeps its points. Changes `party`.
+ * Whether the current player can pick from what a full bar offers. Without a stack, that has to be
+ * before they use something, because what they pick would be gone at the end of their turn.
  */
-export function drainBar(party: PartyState, playerId: number) {
-  const lost = ++party.quietTurns[playerId] - DRAIN_TURN + 1;
-  if (lost <= 0 || party.offers[playerId]) return;
-  party.points[playerId] = Math.max(0, party.points[playerId] - lost);
+export function canPick(party: PartyState, playerId: number): boolean {
+  const isInTime = party.stackSize > 0 || party.used === 0;
+  return party.offers[playerId] !== null && hasRoom(party, playerId) && isInTime;
+}
+
+/** Whether someone is so far behind on the board that they get help. */
+export function isCatchingUp(party: PartyState, board: Board, playerId: number): boolean {
+  const isByScore = party.trailing.length > 0;
+  if (!party.hasCatchUp || isByScore || party.round < CATCH_UP_ROUND) return false;
+  const balls = party.points.map(() => 0);
+  for (const { owner, count } of getCells(board)) if (owner !== null) balls[owner] += count;
+  return balls[playerId] * 2 <= Math.max(...balls);
+}
+
+/** Whether someone gets any help, for being behind on the board or in the score. */
+export function getsHelp(party: PartyState, board: Board, playerId: number): boolean {
+  return party.trailing.includes(playerId) || isCatchingUp(party, board, playerId);
+}
+
+/**
+ * Brings someone's power bar and power-ups up to date at the end of their turn. `board` is as it
+ * was before their ball, and `hasReaction` tells whether that set something off.
+ *
+ * Every turn in a row without a reaction counts. From the third on, the bar loses 1 point, then 2
+ * and so on. A full bar keeps its points. Changes `party`.
+ */
+export function endTurnOf(party: PartyState, board: Board, playerId: number, hasReaction: boolean) {
+  dropUnused(party, playerId);
+  const isHelped = isCatchingUp(party, board, playerId);
+  if (hasReaction || isHelped) party.quietTurns[playerId] = 0;
+  else party.quietTurns[playerId]++;
+  if (party.offers[playerId]) return;
+
+  let points = party.points[playerId];
+  if (hasReaction) {
+    const cells = getCells(board);
+    const isEarly = cells.filter(({ owner }) => owner !== null).length * 2 < cells.length;
+    const isDoubled = isHelped || party.trailing.includes(playerId);
+    points += (isEarly ? EARLY_POINTS : LATE_POINTS) * (isDoubled ? 2 : 1);
+  }
+  if (isHelped && points < BAR_SIZE) points += CATCH_UP_POINTS;
+  points -= Math.max(0, party.quietTurns[playerId] - DRAIN_TURN + 1);
+  party.points[playerId] = Math.max(0, points);
+  if (points < BAR_SIZE) return;
+
+  const pool = isHelped ? BEST_POWER_UPS : POWER_UPS;
+  const first = draw(party, pool);
+  const second = draw(party, pool.filter((powerUp) => powerUp !== first));
+  party.offers[playerId] = [first, second];
+}
+
+/**
+ * Without a stack, whatever someone did not use on their turn is gone, including what their full
+ * bar offers. Only what they found by using something is kept for their next turn.
+ */
+function dropUnused(party: PartyState, playerId: number) {
+  if (party.stackSize > 0) return;
+  if (party.used === 0) party.saved[playerId] = [];
+  if (!party.offers[playerId]) return;
+  party.offers[playerId] = null;
+  party.points[playerId] -= BAR_SIZE;
 }
 
 /** Brings crates and shields up to date after balls have moved. Changes `party`. */
@@ -117,14 +186,14 @@ export function settleBoard(party: PartyState, board: Board) {
     const { owner } = getCell(board, crate)!;
     if (crate.isLocked || owner === null) return true;
     // With no room to save it, the power-up is lost.
-    if (party.saved[owner].length < MAX_SAVED) party.saved[owner].push(draw(party, POWER_UPS));
+    if (hasRoom(party, owner)) party.saved[owner].push(draw(party, POWER_UPS));
     return false;
   });
 }
 
 /** Passes the turn from one player to the next. Changes `party` and `board`. */
 export function passTurn(party: PartyState, board: Board, fromId: number, toId: number) {
-  party.hasUsedPowerUp = false;
+  party.used = 0;
   party.grounded = party.grounded.filter((id) => id !== fromId);
   party.shields = party.shields.filter(({ playerId }) => playerId !== toId);
   const { round, turnsLeft } = countTurns(party, fromId, toId, party.saved.length);
@@ -221,7 +290,7 @@ export function isShielded(party: PartyState | null, position: Position): boolea
 /** Takes a power-up out of a player's saved ones. Changes `party`. */
 export function spend(party: PartyState, playerId: number, powerUp: PowerUp) {
   party.saved[playerId].splice(party.saved[playerId].indexOf(powerUp), 1);
-  party.hasUsedPowerUp = true;
+  party.used++;
 }
 
 /** Whether a player could be made to add to their own cells only. */

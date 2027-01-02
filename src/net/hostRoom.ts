@@ -10,7 +10,7 @@ import { MAX_PLAYERS, MIN_PLAYERS, getMover, isTurnGoingOn } from '../game/engin
 import { MAX_NAME_LENGTH, generateNames } from '../game/names';
 import { chooseTimeUpAction } from '../game/timeUp';
 import type { Action, GameState } from '../game/types';
-import { BREAK_MS, Contest, findHintSeats } from '../match/contest';
+import { BREAK_MS, Contest, findHintSeats, findTrailing } from '../match/contest';
 import { arrange, isOrder } from '../match/order';
 import type { Entrant, Owner } from '../match/scoreKeeper';
 import { Ballot } from '../match/vote';
@@ -381,15 +381,17 @@ export class HostRoom {
     this.ready.clear();
     const { entrants } = this;
     const first = this.contest.startGame(entrants, this.options.gameCount);
+    const standing = {
+      ...this.options,
+      scores: this.contest.listScores(entrants),
+      series: this.contest.series,
+    };
     const snapshot = {
       ...this.options,
       gameId: ++this.lastGameId,
       first,
-      hintSeats: findHintSeats({
-        ...this.options,
-        scores: this.contest.listScores(entrants),
-        series: this.contest.series,
-      }),
+      hintSeats: findHintSeats(standing),
+      trailing: findTrailing(standing),
       seed: this.options.mode === 'party' ? Math.floor(Math.random() * SEEDS) : null,
       names: entrants.map(({ name }) => name),
       aiSeats: entrants.flatMap(({ owner }, seat) => (typeof owner === 'number' ? [seat] : [])),

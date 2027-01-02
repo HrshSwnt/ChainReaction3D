@@ -61,9 +61,10 @@ export class Tutorial {
     return this.running !== null;
   }
 
-  start(course: Course) {
+  /** Starts with this lesson, counted from 0. The rest of the course follows. */
+  start(course: Course, index = 0) {
     this.lessons = COURSES[course];
-    this.openLesson(0);
+    this.openLesson(index);
   }
 
   /** Moves on, whether or not the lesson was done. After the last one, returns to the menu. */

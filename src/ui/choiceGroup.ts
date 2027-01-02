@@ -1,5 +1,7 @@
+import type { OptionCard } from '../app/helpCards';
 import { ChoiceMarker } from './choiceMarker';
 import { createElement, query } from './dom';
+import { helpMark } from './helpMark';
 
 /** A labelled row of buttons where one value is selected. */
 export class ChoiceGroup {
@@ -12,10 +14,11 @@ export class ChoiceGroup {
     values: readonly number[],
     onSelect: (value: number) => void,
     format: (value: number) => string = String,
+    helpCard?: OptionCard,
   ) {
     this.element = createElement(`
       <div class="setting-group" role="group" aria-label="${label}">
-        <div class="setting-label">${label}</div>
+        <div class="setting-label"><span>${label}${helpCard ? helpMark(helpCard, label) : ''}</span></div>
         <div class="button-group"></div>
       </div>
     `);

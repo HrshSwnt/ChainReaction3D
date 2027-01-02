@@ -10,7 +10,16 @@ import {
   undo,
 } from './engine';
 import { formatBoard, parseBoard } from './notation';
-import { countTurns, BAR_SIZE, CRATE_ROUNDS, MAX_SAVED } from './party';
+import {
+  BAR_SIZE,
+  BEST_POWER_UPS,
+  CRATE_ROUNDS,
+  canPick,
+  countTurns,
+  getRoom,
+  getsHelp,
+  isCatchingUp,
+} from './party';
 import { aimAt, getTargets, isUseful, isValidUse } from './powerUps';
 import { BOARD_SHAPES } from './shapes';
 import type { BoardShape } from './shapes';
@@ -108,6 +117,101 @@ describe('turns without a reaction', () => {
     expect(act(state, 'skip').party).toMatchObject({ points: [4, 0], quietTurns: [3, 0] });
     const handedOver = act(act(state, 'handOver'), at(1, 1));
     expect(handedOver.party).toMatchObject({ points: [4, 0], quietTurns: [3, 0] });
+  });
+});
+
+describe('the stack', () => {
+  const offer: [PowerUp, PowerUp] = ['fuse', 'steal'];
+
+  it.each([1, 2, 3] as const)('has room for %i', (stackSize) => {
+    const offers: PartyState['offers'] = [offer, null];
+    const fill = (count: number) => holding(...Array<PowerUp>(count).fill('scatter'));
+    const almost = party(QUIET, { stackSize, offers, points: [6, 0], ...fill(stackSize - 1) });
+    expect(act(almost, { pick: 'fuse' }).party!.saved[0]).toHaveLength(stackSize);
+    const full = party(QUIET, { stackSize, offers, points: [6, 0], ...fill(stackSize) });
+    expect(playAction(full, { pick: 'fuse' })).toBeNull();
+  });
+
+  describe('of 0', () => {
+    const start = (changes: Partial<PartyState>) => party(QUIET, { stackSize: 0, ...changes });
+
+    it('loses what was not used once the ball is placed', () => {
+      expect(act(start(holding('scatter')), at(1, 1)).party!.saved[0]).toEqual([]);
+      expect(act(start(holding('scatter')), 'skip').party!.saved[0]).toEqual([]);
+    });
+
+    it('loses the choice from a full bar as well', () => {
+      const after = act(start({ points: [7, 0], offers: [offer, null] }), at(1, 1)).party!;
+      expect(after).toMatchObject({ points: [1, 0], offers: [null, null] });
+    });
+
+    it('allows picking and using something on the same turn', () => {
+      const state = start({ points: [6, 0], offers: [offer, null] });
+      const used = act(act(state, { pick: 'fuse' }), { use: 'fuse', at: at(0, 0) });
+      expect(used.party!.used).toBe(1);
+    });
+
+    it('keeps an offer earned this turn for the next one', () => {
+      const earned = act(start({ points: [4, 0] }), at(0, 0));
+      expect(earned.party!.offers[0]).not.toBeNull();
+      expect(canPick(act(earned, at(2, 2)).party!, 0)).toBe(true);
+    });
+
+    it('keeps what was found by using something, for the next turn', () => {
+      const crates = [{ x: 1, y: 1, isLocked: false }];
+      const state = start({ crates, ...holding('double') });
+      const found = act(state, { use: 'double', at: at(1, 1) });
+      expect(found.party!.saved[0]).toHaveLength(1);
+      const next = act(act(found, at(1, 1)), at(2, 2));
+      expect(next.party!.saved[0]).toHaveLength(1);
+      expect(canUsePowerUp(next, next.party!.saved[0][0])).toBe(true);
+    });
+  });
+});
+
+describe('catching up', () => {
+  const BEHIND = ['a1 .. ..', '.. .. ..', '.. b1 b1'];
+  const start = (changes: Partial<PartyState> = {}, rows = BEHIND) =>
+    party(rows, { hasCatchUp: true, round: 3, ...changes });
+  const isHelped = ({ party, board }: GameState) => isCatchingUp(party!, board, 0);
+
+  it('takes at most half of the leader’s balls, from round 3 on, if the option is on', () => {
+    expect(isHelped(start())).toBe(true);
+    expect(isHelped(start({}, ['a2 .. ..', '.. .. ..', '.. b2 b1']))).toBe(false);
+    expect(isHelped(start({ round: 2 }))).toBe(false);
+    expect(isHelped(start({ hasCatchUp: false }))).toBe(false);
+  });
+
+  it('earns twice as much for reactions, and a point every turn until the bar is full', () => {
+    expect(act(start(), at(0, 0)).party!.points[0]).toBe(6);
+    const isLate = start({}, ['a1 b1 b1', '.. b1 b1', '.. b1 b1']);
+    expect(act(isLate, at(0, 0)).party!.points[0]).toBe(3);
+    expect(act(start(), at(1, 1)).party!.points[0]).toBe(1);
+    expect(act(start(), 'skip').party!.points[0]).toBe(1);
+  });
+
+  it('stops the bar from draining', () => {
+    const after = act(start({ points: [3, 0], quietTurns: [6, 0] }), at(1, 1)).party!;
+    expect(after).toMatchObject({ points: [4, 0], quietTurns: [0, 0] });
+  });
+
+  it('only offers the best power-ups', () => {
+    for (let random = 1; random < 40; random++) {
+      const offer = act(start({ random, points: [5, 0] }), at(1, 1)).party!.offers[0]!;
+      expect(new Set(offer).size).toBe(2);
+      expect(BEST_POWER_UPS).toEqual(expect.arrayContaining(offer));
+    }
+  });
+
+  it('only helps those who are last in a series, if anyone is', () => {
+    const state = start({ trailing: [1] });
+    expect(isHelped(state)).toBe(false);
+    expect(getsHelp(state.party!, state.board, 1)).toBe(true);
+    expect(act(state, at(0, 0)).party!.points[0]).toBe(3);
+
+    const last = party(QUIET, { hasCatchUp: true, trailing: [0], quietTurns: [3, 0] });
+    expect(act(last, at(0, 0)).party!.points[0]).toBe(6);
+    expect(act(last, at(1, 1)).party!.quietTurns[0]).toBe(4);
   });
 });
 
@@ -230,6 +334,17 @@ describe('power-ups', () => {
     expect(canUsePowerUp(nextTurn, 'scatter')).toBe(true);
   });
 
+  it('can be used as often per turn as was chosen', () => {
+    const changes = { stackSize: 3, usesPerTurn: 2 } as const;
+    const state = party(QUIET, { ...changes, ...holding('double', 'scatter', 'fuse') });
+    const once = act(state, { use: 'double', at: at(1, 1) });
+    expect(canUsePowerUp(once, 'scatter')).toBe(true);
+    const twice = act(once, { use: 'scatter' });
+    expect(twice.party!.used).toBe(2);
+    expect(canUsePowerUp(twice, 'fuse')).toBe(false);
+    expect(act(twice, at(0, 0)).party!.used).toBe(0);
+  });
+
   it('are not for someone moving for another player', () => {
     const state = act(party(QUIET, { saved: [['scatter'], ['scatter']] }), 'handOver');
     expect(playAction(state, { use: 'scatter' })).toBeNull();
@@ -294,6 +409,12 @@ describe('power-ups', () => {
     expect(move!.waves[0].destroyed).toEqual([at(1, 0)]);
     expect(formatBoard(state.board)).toEqual(['.. a1 ..', 'b1 .. ..', '.. .. a1']);
     expect(state.party!.shields).toEqual([]);
+  });
+
+  it('Shield is not wasted on a cell that has one', () => {
+    const state = party(QUIET, { usesPerTurn: 2, ...holding('shield', 'shield') });
+    const shielded = act(state, { use: 'shield', at: at(0, 0) });
+    expect(isValidUse(shielded, { use: 'shield', at: at(0, 0) })).toBe(false);
   });
 
   it('Shield lets your own balls through, and goes when its cell empties', () => {
@@ -364,7 +485,7 @@ describe('a Party game', () => {
       const offer = state.party!.offers[state.currentPlayerId];
       const uses = getUses(state);
       let action: Action = choose(getLegalMoves(state));
-      if (offer && state.party!.saved[state.currentPlayerId].length < MAX_SAVED) {
+      if (offer && state.party!.saved[state.currentPlayerId].length < getRoom(state.party!)) {
         action = { pick: choose(offer) };
       } else if (uses.length > 0 && random() < 0.5) {
         action = choose(uses);
@@ -375,7 +496,7 @@ describe('a Party game', () => {
 
       const { points, saved, offers } = state.party!;
       expect(Math.min(...points)).toBeGreaterThanOrEqual(0);
-      expect(Math.max(...saved.map((list) => list.length))).toBeLessThanOrEqual(MAX_SAVED);
+      expect(Math.max(...saved.map((list) => list.length))).toBeLessThanOrEqual(getRoom(state.party!));
       expect(offers.map((o) => o !== null)).toEqual(points.map((p) => p >= BAR_SIZE));
       if (state.phase === 'playing') {
         expect(getLegalMoves(state).length).toBeGreaterThan(0);

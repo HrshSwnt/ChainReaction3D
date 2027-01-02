@@ -24,6 +24,10 @@ const game = {
   hintLimit: 3 as const,
   hintsFor: 'behind' as const,
   hintSeats: [0, 2],
+  stackSize: 3 as const,
+  usesPerTurn: 2 as const,
+  hasCatchUp: true,
+  trailing: [1],
   gameCount: 3,
   surprise: 'none',
   hasVotes: false,
@@ -68,6 +72,13 @@ describe('messages from a host', () => {
 
   it.each([
     { mode: 'chaos' },
+    { stackSize: 4 },
+    { stackSize: undefined },
+    { usesPerTurn: 0 },
+    { stackSize: 1 }, // Fewer than can be used per turn
+    { hasCatchUp: 1 },
+    { trailing: null },
+    { trailing: [3] }, // Nobody has that seat
     { mode: 'party' }, // Without a seed
     { seed: 5 }, // In a Classic game
     { mode: 'party', seed: 2 ** 32 },
@@ -176,6 +187,7 @@ describe('messages from a host', () => {
     };
     const lobby = {
       ...{ mode: 'party', hidePowerUps: true, hasCrates: false, zones: 'clear', hasSpecialCells: true },
+      ...{ stackSize: 0, usesPerTurn: 1, hasCatchUp: true },
       ...{ boardSize: 5, boardShape: 'ring', aiCount: 1, difficulty: 'easy', turnSeconds: 0, timeUp: 'ai' },
       ...{ hintLimit: 'unlimited', hintsFor: 'all', gameCount: 5, surprise: 'all', hasVotes: true },
       ...{ scoring: 'points', inGame: false, coHost: null },
@@ -303,6 +315,8 @@ describe('actions', () => {
     expect(parseHostMessage({ type: 'game', game: party })).toEqual({ type: 'game', game: party });
     expect(restoreGame(party)).toEqual(restoreGame(party));
     expect(restoreGame(party)!.party).toMatchObject({ seed: 7, zones: 'mixed' });
+    const options = { stackSize: 3, usesPerTurn: 2, hasCatchUp: true, trailing: [1] };
+    expect(restoreGame(party)!.party).toMatchObject(options);
     expect(restoreGame({ ...party, zones: 'none' })!.party!.zones).toBe('none');
     expect(restoreGame({ ...party, hasCrates: false })!.party!.hasCrates).toBe(false);
     expect(restoreGame({ ...party, actions: ['scatter'] })).toBeNull();

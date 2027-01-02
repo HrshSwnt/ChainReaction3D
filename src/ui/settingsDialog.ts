@@ -3,6 +3,7 @@ import type { EngineId } from '../engines/engine';
 import { THEMES, THEME_GROUPS } from '../theme';
 import type { ThemeId } from '../theme';
 import { createElement, query } from './dom';
+import { helpMark } from './helpMark';
 import { PreferenceToggles } from './preferenceToggles';
 import type { PreferenceHandlers } from './preferenceToggles';
 
@@ -30,10 +31,10 @@ export class SettingsDialog {
           <button type="button" class="link-btn close-btn">Done</button>
         </div>
         <div class="toggles"></div>
-        <label class="select-row engine-setting">
-          <span>Engine</span>
-          <select></select>
-        </label>
+        <div class="select-row engine-setting">
+          <span>Engine${helpMark('engine', 'Engine')}</span>
+          <select aria-label="Engine"></select>
+        </div>
         <p class="engine-problem" role="status"></p>
       </div>
     </dialog>
@@ -43,7 +44,9 @@ export class SettingsDialog {
   private readonly engine = query<HTMLSelectElement>(this.element, '.engine-setting select');
   private readonly engineProblem = query(this.element, '.engine-problem');
 
-  constructor(handlers: SettingsDialogHandlers) {
+  /** `voteNotice` stands in for the title during a vote. */
+  constructor(handlers: SettingsDialogHandlers, voteNotice: HTMLElement) {
+    query(this.element, 'h2').before(voteNotice);
     this.preferences = new PreferenceToggles(handlers);
     query(this.element, '.toggles').append(...this.preferences.elements);
     for (const { name, ids } of THEME_GROUPS) {
@@ -67,6 +70,10 @@ export class SettingsDialog {
 
   get isOpen(): boolean {
     return this.element.open;
+  }
+
+  close() {
+    this.element.close();
   }
 
   open() {

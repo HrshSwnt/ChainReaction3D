@@ -29,6 +29,8 @@ const SOUND_KEY = 'chain-reaction-sound';
 const MUSIC_KEY = 'chain-reaction-music';
 const CONFIRM_KEY = 'chain-reaction-confirm';
 const ENGINE_KEY = 'chain-reaction-engine';
+const LEARN_KEY = 'chain-reaction-learn';
+const LESSONS_KEY = 'chain-reaction-lessons';
 
 const settings: GameSettings = {
   ...DEFAULT_SETTINGS,
@@ -37,6 +39,9 @@ const settings: GameSettings = {
   musicEnabled: load(MUSIC_KEY) !== 'false',
   tapToConfirm: load(CONFIRM_KEY) === 'true',
 };
+
+/** By their titles. */
+const lessonsDone = new Set(loadList(LESSONS_KEY));
 
 const app = document.getElementById('app')!;
 const canvasContainer = document.createElement('div');
@@ -101,7 +106,17 @@ const ui = new DomUI(app, settings.playerNames, {
     if (online.isInRoom) online.returnToRoom();
     else local.returnToMenu();
   },
-  onLearn: (course) => tutorial.start(course),
+  onLearn: (course, index) => tutorial.start(course, index),
+  onLessons: () => {
+    save(LEARN_KEY, 'true');
+    ui.setLessons(lessonsDone, false);
+  },
+  onLessonDone: (title) => {
+    if (lessonsDone.has(title)) return;
+    lessonsDone.add(title);
+    save(LESSONS_KEY, JSON.stringify([...lessonsDone]));
+    ui.setLessons(lessonsDone, false);
+  },
   tutorial: {
     onNext: () => tutorial.next(),
     onRetry: () => tutorial.retry(),
@@ -133,6 +148,7 @@ const ui = new DomUI(app, settings.playerNames, {
     onBack: () => ui.showSetup(),
   },
 });
+ui.setLessons(lessonsDone, load(LEARN_KEY) === null && lessonsDone.size === 0);
 const savedTheme = load(THEME_KEY);
 setTheme(isThemeId(savedTheme) ? savedTheme : DEFAULT_THEME);
 setFlat(load(FLAT_KEY) === 'true');
@@ -203,6 +219,16 @@ function load(key: string): string | null {
     return localStorage.getItem(key);
   } catch {
     return null;
+  }
+}
+
+/** A saved list of texts. Anything else counts as empty. */
+function loadList(key: string): string[] {
+  try {
+    const list: unknown = JSON.parse(load(key) ?? '[]');
+    return Array.isArray(list) ? list.filter((item) => typeof item === 'string') : [];
+  } catch {
+    return [];
   }
 }
 

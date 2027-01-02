@@ -28,7 +28,7 @@ export class AISetting {
 
   constructor(counts: readonly number[], onChange: (options: AIOptions) => void) {
     const change = (options: Partial<AIOptions>) => onChange({ ...this.options, ...options });
-    this.count = new ChoiceGroup('AI Players', counts, (aiCount) => change({ aiCount }));
+    this.count = new ChoiceGroup('AI Players', counts, (aiCount) => change({ aiCount }), String, 'ai');
     this.element = this.count.element;
     const row = createElement('<span class="label-choice"></span>');
     row.append(this.difficulty);

@@ -62,13 +62,12 @@ struct Player<'a> {
 
 impl Player<'_> {
     fn choose(&mut self, game: &Game) -> Action {
-        let Some(party) = game.party.as_ref().filter(|_| game.mover == game.current) else {
+        if game.party.is_none() || game.mover != game.current {
             return self.choose_ball(game);
-        };
-        let bar = &party.bars[usize::from(self.me)];
-        match bar.offer {
-            Some(offer) if bar.saved.len() < MAX_SAVED => Action::Pick(self.choose_pick(game, offer)),
-            _ => self.choose_use(game).unwrap_or_else(|| self.choose_ball(game)),
+        }
+        match game.open_offer() {
+            Some(offer) => Action::Pick(self.choose_pick(game, offer)),
+            None => self.choose_use(game).unwrap_or_else(|| self.choose_ball(game)),
         }
     }
 
@@ -169,7 +168,7 @@ impl Player<'_> {
         let mut picked = *game;
         picked.play(Action::Pick(power_up), &mut self.waves);
         if let Some(party) = &mut picked.party {
-            party.has_used_power_up = false;
+            party.used = 0;
         }
         let uses = self.shortlist(&picked, power_up);
         uses.iter().fold(f64::NEG_INFINITY, |best, &target| {

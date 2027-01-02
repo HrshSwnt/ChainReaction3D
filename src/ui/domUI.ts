@@ -1,4 +1,5 @@
 import type { GameUI, HudStatus } from '../app/controller';
+import { findLesson } from '../app/lessons';
 import type { Course } from '../app/lessons';
 import type { LocalUI, LocalView } from '../app/local';
 import type { OnlineUI, RoomView } from '../app/online';
@@ -19,6 +20,7 @@ import { EmotePicker } from './emotePicker';
 import { GameOverPanel } from './gameOverPanel';
 import type { GameOverHandlers, MatchView } from './gameOverPanel';
 import { HelpDialog } from './helpDialog';
+import { LessonDialog } from './lessonDialog';
 import { Hud } from './hud';
 import { icon } from './icons/icons';
 import { pop } from './motion';
@@ -33,6 +35,7 @@ import { TitleScreen } from './titleScreen';
 import { Toast } from './toast';
 import { TutorialPanel } from './tutorialPanel';
 import type { TutorialPanelHandlers } from './tutorialPanel';
+import { VoteNotice } from './voteNotice';
 
 /** What starts, ends and scores games is the same on one device and in a room. */
 interface UIHandlers extends PowerTrayHandlers, GameOverHandlers {
@@ -61,13 +64,16 @@ interface UIHandlers extends PowerTrayHandlers, GameOverHandlers {
   onHint(): void;
   /** The player chose to end the game early. */
   onQuit(): void;
-  onLearn(course: Course): void;
+  onLearn(course: Course, index: number): void;
+  /** The list of lessons was opened. */
+  onLessons(): void;
+  onLessonDone(title: string): void;
   tutorial: TutorialPanelHandlers;
   online: Omit<OnlinePanelHandlers, keyof GameOverHandlers | 'onOrder' | 'onAsk' | 'onHelp' | 'onSettings'>;
 }
 
 /** Buttons that choose something, rather than lead somewhere. Lists and switches do as well. */
-const CHOICES = ['.button-group', '.party-options', '.theme-list', '.name-list', '.vote-choices']
+const CHOICES = ['.button-group', '.theme-list', '.name-list', '.vote-choices']
   .map((group) => `${group} button`)
   .concat('.shuffle-btn')
   .join();
@@ -82,6 +88,8 @@ export class DomUI implements GameUI, LocalUI, OnlineUI, TutorialUI {
   private readonly gameOver: GameOverPanel;
   private readonly tutorial: TutorialPanel;
   private readonly help: HelpDialog;
+  private readonly lessons: LessonDialog;
+  private readonly voteNotices: readonly [VoteNotice, VoteNotice];
   private readonly emotes: EmotePicker;
   private readonly settings: SettingsDialog;
   private readonly confirm = new ConfirmDialog();
@@ -109,9 +117,17 @@ export class DomUI implements GameUI, LocalUI, OnlineUI, TutorialUI {
     generatedNames: readonly string[],
     private readonly handlers: UIHandlers,
   ) {
-    this.help = new HelpDialog(handlers.onLearn);
+    const startLesson = (title: string) => this.startLesson(title);
+    // These can be open in a room when a vote starts, and cover it.
+    const openVote = () => {
+      for (const dialog of [this.help, this.settings]) dialog.close();
+    };
+    this.voteNotices = [new VoteNotice(openVote), new VoteNotice(openVote)];
+    const [inHelp, inSettings] = this.voteNotices;
+    this.help = new HelpDialog(startLesson, inHelp.element);
+    this.lessons = new LessonDialog(startLesson);
     const settingHandlers = { ...handlers, onPreferences: handlers.onSettings };
-    this.settings = new SettingsDialog(settingHandlers);
+    this.settings = new SettingsDialog(settingHandlers, inSettings.element);
     const openSettings = () => this.settings.open();
     const playHandlers = {
       ...handlers,
@@ -123,14 +139,18 @@ export class DomUI implements GameUI, LocalUI, OnlineUI, TutorialUI {
     this.online = new OnlinePanel({
       ...playHandlers,
       ...handlers.online,
-      onHelp: (options) => this.help.open(options),
+      onHelp: () => this.openHelp(),
       onSettings: openSettings,
     });
     this.setup = new SetupPanel(generatedNames, {
       ...playHandlers,
       onChange: handlers.onSettings,
       onPlayOnline: () => this.openOnline(),
-      onHelp: () => this.help.open({ inRoom: false }),
+      onHelp: () => this.openHelp(),
+      onLessons: () => {
+        this.lessons.open();
+        handlers.onLessons();
+      },
       onSettings: openSettings,
     });
     this.emotes = new EmotePicker(handlers);
@@ -153,15 +173,37 @@ export class DomUI implements GameUI, LocalUI, OnlineUI, TutorialUI {
       this.resetView,
       this.gameOver.element,
       this.tutorial.element,
-      this.help.element,
       this.emotes.element,
       this.settings.element,
+      this.lessons.element,
+      this.help.element,
       this.confirm.element,
       this.toast.element,
     );
     this.listenForChoices();
     this.setReconnecting(false);
     this.showSetup();
+  }
+
+  /** Opens the list of topics, or the card with this id. */
+  private openHelp(card?: string) {
+    const isOnline = !this.online.element.hidden;
+    const canLearn = !this.setup.element.hidden || (isOnline && !this.isInRoom);
+    this.help.open({ card, inRoom: this.isInRoom, canLearn });
+  }
+
+  /** Any window it can be started from would cover the lesson. */
+  private startLesson(title: string) {
+    for (const dialog of [this.help, this.lessons, this.settings]) dialog.close();
+    this.setup.closeDialogs();
+    const { course, index } = findLesson(title);
+    this.handlers.onLearn(course, index);
+  }
+
+  /** Ticks off the lessons with these titles. `isNew` is for people who have never looked at them. */
+  setLessons(done: ReadonlySet<string>, isNew: boolean) {
+    this.lessons.setDone(done);
+    this.setup.setLearnGlowing(isNew);
   }
 
   /** Opens the online menu, with a room code if the page was opened from a link. */
@@ -186,6 +228,7 @@ export class DomUI implements GameUI, LocalUI, OnlineUI, TutorialUI {
 
   showEntry(options: { connecting: boolean; error: RoomErrorReason | null }) {
     this.isInRoom = false;
+    for (const notice of this.voteNotices) notice.update(null);
     if (this.local) this.handlers.onBoard(this.local.settings);
     this.online.showEntry(options);
     this.setVisible({ online: true });
@@ -221,6 +264,8 @@ export class DomUI implements GameUI, LocalUI, OnlineUI, TutorialUI {
 
   private updateMatch(view: MatchView) {
     this.view = view;
+    const { vote, you } = view.match;
+    for (const notice of this.voteNotices) notice.update({ vote, you, voteEndsAt: view.voteEndsAt });
     this.gameOver.setMatch(view);
     this.hud.setMatch(view.match);
     this.pause.setMatch(view.match);
@@ -239,6 +284,7 @@ export class DomUI implements GameUI, LocalUI, OnlineUI, TutorialUI {
 
   showLesson(lesson: LessonView) {
     this.tutorial.update(lesson);
+    if (lesson.progress === 'done') this.handlers.onLessonDone(lesson.title);
     this.setVisible({ tutorial: true });
     // Leaves room for the power-ups in the panel.
     this.container.classList.toggle('with-power-ups', lesson.powerUps !== null);
@@ -298,6 +344,8 @@ export class DomUI implements GameUI, LocalUI, OnlineUI, TutorialUI {
       if (!button) return;
       // Springs back after the shortest tap as well.
       pop(button, 0.95);
+      const { help } = button.dataset;
+      if (help) this.openHelp(help);
       if (button.matches(CHOICES)) this.handlers.onChoice();
     });
     this.container.addEventListener('change', ({ target }) => {
@@ -345,6 +393,7 @@ export class DomUI implements GameUI, LocalUI, OnlineUI, TutorialUI {
   }) {
     // A game can start while someone in a room is still reading.
     if (hud || tutorial) this.help.close();
+    if (!setup) this.lessons.close();
     // So can the next game of a series, while the host is still deciding.
     if (hud && !gameOver) this.confirm.close();
     this.title.element.hidden = !title;

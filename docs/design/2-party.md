@@ -2,7 +2,18 @@
 
 Party mode is the [rules](1-rules.md) plus luck. Each part can be left out: `hasCrates`, `zones`
 (`mixed`, `closed`, `clear`, `freeze` or `none`) and `hasSpecialCells`. The power bar and power-ups are
-always there.
+always there, with options of their own:
+
+| Option | Choices | Usually |
+| --- | --- | --- |
+| `stackSize`: how many power-ups a player can save | 0, 1, 2 or 3 | 2 |
+| `usesPerTurn`: how many they can use per turn | 1, 2 or 3, but no more than fit | 1 |
+| `hasCatchUp`: whether those far behind [get help](#catching-up) | yes or no | no |
+
+A stack of 0 still has **room** for 1, which is gone if it is not used on the next turn. So the room is
+the larger of 1 and `stackSize`.
+
+`trailing` is not chosen. It has the seats of those who are last in a series, in order, and is usually empty.
 
 ## Luck
 
@@ -35,7 +46,7 @@ with lists in the same order. Cells are listed in order of their number.
 | `points` on each power bar | 0 |
 | `offers`: two power-ups to pick from, for each player | none |
 | `saved` power-ups of each player | none |
-| Whether the current player used a power-up this turn | no |
+| `used`: how many power-ups the current player used this turn | 0 |
 | `crates`: cell, and whether locked | none |
 | `shields`: cell and player | none |
 | `grounded`: players who can only add to their own cells | none |
@@ -50,18 +61,18 @@ When a ball is placed:
 
 1. Play the reaction, with [walls](#zones), [shields](#power-ups) and [special cells](#special-cells).
 2. [Hand over frozen balls](#zones).
-3. If at least one cell exploded, [fill the bar](#power-bar). Otherwise [drain it](#power-bar).
+3. [Update the bar](#power-bar), depending on whether at least one cell exploded.
 4. [Settle](#settling) shields and crates.
 5. If one player is left, they win. Then the zone and all special cells are gone. Stop here.
 6. [End the turn](#ending-a-turn).
 
-Skipping drains the bar and then ends the turn.
+Skipping updates the bar, without a reaction, and then ends the turn.
 
 ### Settling
 
 1. Remove shields on cells that no longer belong to the shield's player.
 2. Go through the crates in order. Leave those that are locked or on an empty cell. Otherwise the crate
-   is gone, and its cell's owner gets a power-up drawn from all six. If they already have two saved,
+   is gone, and its cell's owner gets a power-up drawn from all six. If they have no room,
    they get nothing and nothing is drawn.
 
 The six power-ups, in order: `double`, `fuse`, `steal`, `shield`, `grounded`, `scatter`.
@@ -72,12 +83,12 @@ The six power-ups, in order: `double`, `fuse`, `steal`, `shield`, `grounded`, `s
 repeat:
 
 1. The turn goes to the next player who is not out. They are also the mover.
-2. Nobody has used a power-up this turn. Whoever had the turn before is no longer grounded. Shields of
+2. `used` is 0 again. Whoever had the turn before is no longer grounded. Shields of
    whoever has it now are gone.
 3. Count the turns. If a round ended, [start the next one](#rounds).
 4. If one player is left, they win, as above. Stop.
 5. If a zone just cleared the last balls of whoever has the turn, start again at 1.
-6. If they have a move, stop. Otherwise drain their bar, add them to `missed`, and start again at 1.
+6. If they have a move, stop. Otherwise update their bar, without a reaction, add them to `missed`, and start again at 1.
 
 ### Rounds
 
@@ -107,21 +118,38 @@ Then, in this order:
 
 A bar is full at 6 points. Only what happens when placing a ball fills it, not reactions from power-ups.
 
-**After a reaction**, the player's quiet turns go back to 0. If they have an offer, nothing else
-happens. Otherwise they get 3 points if fewer than half of the cells had an owner **before** this ball
-(`owned × 2 < cells`), or else 1. With 6 points or more, they get an offer: draw one power-up from the
-six, then another from the other five.
+At the end of a player's turn, including a missed or skipped one, **update** their bar. What is on the
+board counts as it was **before** their ball:
 
-**After a turn without one**, including a missed or skipped one, quiet turns go up by 1. From the third
-in a row, and without an offer, the bar loses `quiet turns − 2` points, but never goes below 0.
+1. With a stack of 0, whatever they did not use is gone. If `used` is 0, they lose their saved power-up.
+   Otherwise they keep what they have, because they only found it by using something. Either way, if they
+   have an offer, it is gone and the bar loses 6 points.
+2. After a reaction, or if they are [catching up](#catching-up), their quiet turns go back to 0. Otherwise
+   those go up by 1.
+3. If they have an offer, stop here.
+4. After a reaction, they get 3 points if fewer than half of the cells had an owner (`owned × 2 < cells`),
+   or else 1. Anyone who is catching up or in `trailing` gets twice as many.
+5. If they are catching up and the bar is not full yet, they get 1 more point.
+6. From the third quiet turn in a row, the bar loses `quiet turns − 2` points, but never goes below 0.
+7. With 6 points or more, they get an offer: draw one power-up from the six, then another from the other
+   five. If they are catching up, draw from `double`, `fuse`, `steal` instead.
+
+### Catching up
+
+With `hasCatchUp`, a player is catching up if `round ≥ 3` and `balls × 2 ≤ most`. `balls` is how many they
+have, and `most` is how many the player with the most has.
+
+In a series, the score is a better measure than the board. So if anyone is in `trailing`, nobody is
+catching up. Those in `trailing` only get twice the points for reactions, in every round. Helping others
+as well would undo most of it.
 
 ## Power-ups
 
 On their own turn, before placing a ball, a player can do these in any order:
 
-- **Pick** one of the two on offer, if they have fewer than two saved. It is added to the end of their
+- **Pick** one of the two on offer, if they have room. With a stack of 0, `used` also has to be 0. It is added to the end of their
   saved ones, the offer is gone, and the bar loses 6 points.
-- **Use** one saved power-up per turn. If they have two of the same kind, the first is taken.
+- **Use** a saved power-up, if `used` is less than `usesPerTurn`. If they have two of the same kind, the first is taken.
 
 Neither ends the turn. A cell inside a wall cannot be aimed at.
 
@@ -130,20 +158,20 @@ Neither ends the turn. A cell inside a wall cannot be aimed at.
 | `double` | A cell where the player could place a ball | An extra ball, with its reaction |
 | `fuse` | An own cell | Adds as many balls as are missing to its critical mass (0 if it is full), and then it explodes |
 | `steal` | An opponent's cell that has no shield and is next to an own cell outside any wall | It belongs to the player now, with its balls. Nothing explodes |
-| `shield` | An own cell | Until the player's next turn, balls of opponents that reach the cell are destroyed |
+| `shield` | An own cell without a shield | Until the player's next turn, balls of opponents that reach the cell are destroyed |
 | `grounded` | An opponent with balls who is not grounded yet | On their next turn, they can only place a ball in cells they own |
 | `scatter` | – | Three times: draw an empty cell that is not a block or in a wall, and put one ball there. Stops if there is none |
 
 Scatter can only be used if there is such a cell. Grounded also stops its target from using `double` on
 an empty cell.
 
-After using one:
+After using one, which adds 1 to `used`:
 
 1. [Hand over frozen balls](#zones).
 2. If anything exploded, quiet turns go back to 0. The bar does not fill.
 3. [Settle](#settling) shields and crates.
 4. If one player is left, they win.
-5. If the player has no move left, drain their bar and [end the turn](#ending-a-turn), with them as the
+5. If the player has no move left, update their bar, without a reaction, and [end the turn](#ending-a-turn), with them as the
    first in `missed`. Otherwise their turn goes on.
 
 ## Crates

@@ -38,8 +38,7 @@ class Player {
   Choice choose() {
     const Party& party = game.party;
     if (!party.isOn || game.mover != game.current) return chooseBall();
-    if (party.offers[me].isOpen && party.saved[me].count < MAX_SAVED)
-      return {PICK, choosePick(party.offers[me])};
+    if (game.canPick()) return {PICK, choosePick(party.offers[me])};
     Choice use = chooseUse();
     return use.kind == PLACE ? chooseBall() : use;
   }
@@ -72,8 +71,8 @@ class Player {
   /** So that the AI player does not find out what luck brings next. */
   static Game withoutSurprises(const Game& game) {
     Game imagined = game;
-    imagined.party.zones = NO_ZONE;
-    imagined.party.hasSpecialCells = false;
+    imagined.party.options.zones = NO_ZONE;
+    imagined.party.options.hasSpecialCells = false;
     return imagined;
   }
 
@@ -139,7 +138,7 @@ class Player {
   double ratePick(PowerUp powerUp) {
     Game picked = game;
     picked.play(PICK, powerUp, waves);
-    picked.party.hasUsedPowerUp = false;
+    picked.party.used = 0;
     double best = NOTHING;
     for (const Option& use : shortlist(picked, powerUp))
       best = max(best, foresee(tryUse(picked, powerUp, use.target)));

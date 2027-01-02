@@ -8,6 +8,7 @@ import { createBoard, getCriticalMass } from '../src/game/board';
 import type { Difficulty } from '../src/game/difficulty';
 import { createGame, playAction } from '../src/game/engine';
 import { formatState } from '../src/game/notation';
+import { PARTY_DEFAULTS } from '../src/game/party';
 import { chooseAction } from '../src/game/partyAI';
 import { continueReaction } from '../src/game/reaction';
 import type { BoardShape } from '../src/game/shapes';
@@ -54,7 +55,7 @@ const middle = (values: number[]) => values.sort((a, b) => a - b)[Math.floor(val
 const average = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
 
 function open({ levels, people, size, shape, party, seed, first }: RecordedGame): GameState {
-  const options = party && { ...(party as Omit<PartyOptions, 'seed'>), seed };
+  const options = party && { ...PARTY_DEFAULTS, ...(party as Partial<PartyOptions>), seed };
   const count = levels.length;
   return createGame(count, count - people, size, [], shape as BoardShape, options, first);
 }
@@ -113,7 +114,7 @@ async function measureWasm(language: string, file: string) {
   const begin = ({ size, shape, levels, first, party, seed }: RecordedGame) =>
     rules.start({
       ...{ size, first, shape: shape as BoardShape, players: levels.length },
-      party: party && { ...(party as Omit<PartyOptions, 'seed'>), seed },
+      party: party && { ...PARTY_DEFAULTS, ...(party as Partial<PartyOptions>), seed },
     });
   const play = (game: RecordedGame, after: () => void) => {
     begin(game);

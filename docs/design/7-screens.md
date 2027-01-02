@@ -6,12 +6,13 @@
 Title ─→ Main menu ─→ Game ⇄ Pause
               │          └─→ Result ─→ next game, or back to the menu or room
               ├─→ Play Online ─→ Room ─→ Game
-              ├─→ Help ─→ Tutorial
+              ├─→ Learn to Play ─→ Tutorial
+              ├─→ Help
               └─→ Settings
 ```
 
 A link to a room opens Play Online with the code filled in. Everything has to fit without scrolling on phones, both
-upright and sideways, down to 320×480. Only the help scrolls. On small screens, leave out words next to icons before making
+upright and sideways, down to 320×480. Nothing scrolls. On small screens, leave out words next to icons before making
 anything smaller. On phones with height to spare, buttons and lists get a part of it, to be easier to hit.
 
 ### Movement
@@ -57,16 +58,19 @@ Without movement, the name is just there.
 | --- | --- |
 | Top | The name, Help, Settings |
 | Players | How many (2 to 6), a button for the order of turns, and what counts for the score. Below, everyone's name in their colour, with their total and trophies once there are any |
-| Mode | Classic or Party. In Party: Hide power-ups, Crates, Zones, Special cells |
+| Mode | Classic or Party. In Party, a button sums up its options, with what is unusual first, and opens a window for them: Save up to, Use per turn (no more than can be saved), Keep secret, Rubber-banding, Crates, Zones, Special cells |
 | Board size | 5×5 to 11×11, the shape, and a small picture of it |
 | AI players | How many, and how good they are |
 | Turn timer | How long, and what happens when time runs out |
 | Hints | A switch. While it is on, how many, and whether for everyone or only players who are behind |
 | Bottom | How many games, what changes between them, and Start |
-| Below | Clear Score, End Series (only when there is something to clear or end), Play Online |
+| Below | Clear Score, End Series (only when there is something to clear or end), Learn to Play, Play Online |
 
 Start says what it does: "Start Game", "Start Series" or "Start Game 3 of 5". Choices that cannot be made right now are
 greyed out, such as more AI players than players.
+
+**Learn to Play** opens a list of all lessons, those on the basics and those on Party, with a tick on those that have been
+done. The first one left is pointed out. Any can be started. The button glows until it has been used once.
 
 **Turn Order** is a window with everyone in a list, in the colour of their place, and a mark at whoever starts the next game.
 Two buttons move someone up or down, and another shuffles everyone. What changes counts right away.
@@ -85,6 +89,9 @@ the mode and what is in it. Dots in the colours of players show who voted for wh
 is the time left, and then what won and why. The host can cancel, and then start right away or reject. After either, the
 choices are back for this game, with a button for a new vote.
 
+Help and settings would cover a vote. While someone can still vote and has not, "Vote now" with the seconds left takes the
+place of the title there. It closes the window. Nobody is forced out of what they are reading.
+
 What can go wrong, in words: no free code, no such room, no connection, room full, different versions of the game, joined
 from another tab, lost the host.
 
@@ -94,12 +101,13 @@ from another tab, lost the host.
 - One short note, whichever comes first: only own cells (grounded), a hint is shown, moving for someone else, someone had
   no move, someone skipped, the zone, the number of the game in a series.
 - All players, in order of turns. The current one stands out, and those who are out are crossed out. In Party, also their
-  power bar and saved power-ups, and a lock if they are grounded. With hidden power-ups, others only show a question mark for each.
+  power bar and saved power-ups, a lock if they are grounded, and a rising line if they get help. With secret power-ups, others only show a question mark for each.
 - Buttons: Say, Pause, Undo (one device only), Hint (with how many are left), Exit or Leave (a door), a gear for settings, and a
   compass when the view has changed. Leaving a room asks "Really leave?" for 3 seconds.
 - In Party, a tray with the power bar and power-ups of whoever uses this device. On a shared device, that is the person
   whose turn it is. If there is only one person, it is always theirs. It shows one of: the two to pick from, the saved ones,
-  or what to do while aiming.
+  or what to do while aiming. It also says how many more can be used this turn, if something is about to be lost, and if
+  they are getting help.
 
 The board keeps clear of all of this. On wide screens, it stays in the middle, between what is at the sides. On upright
 screens, it is between the top and the list of players. On sideways phones, the controls are beside it.
@@ -121,7 +129,22 @@ send messages. Then, depending on the situation:
 
 ### Help and settings
 
-Help has the rules in short, the two courses of the tutorial, and a text about every option (`help` in `texts.json`).
+Help starts with six topics. Each has a few cards about one thing each, with a picture and at most 35 words (`help` in
+`texts.json`). The number of the card and a row of dots show how far along it is. The narrowest
+phones only have room for the dots.
+
+- Back and Next, the arrow keys, or a swipe go to another card, from topic to topic. Back on the first card of a topic leads
+  to the list. The window always has the same size, so that the buttons stay in place.
+- Most pictures are small boards that play `actions` from a position, over and over, written as in `lessons.json`. Use the
+  real rules for them. In Party, the bar and the power-ups of player 0 are below. Other pictures are lists that take turns
+  (`rows`), or one board shape after another (`shapes`). If the device asks for less movement, balls do not fly.
+- `look` changes a board: `flat` is the 2D grid, `turning` shows it from all sides, `themes` goes through some themes, and
+  `twoTaps` taps every cell twice.
+- Try It starts the `lesson`, where there is one. Only from the menus, because it would end a game or leave a room.
+- In a room, leave out cards with `isLocal`.
+
+A small question mark beside an option opens the card about it. Leave it out where the line has no room.
+
 Settings has all themes in three groups (dark, light and full), each in its own colours and font, and the switches for the 2D grid, sound effects, music and tap to
 confirm. Everything applies right away. This version can also switch its engine there, between TypeScript, C++ and Rust, which
 another version does not need.
@@ -168,9 +191,9 @@ Texts refer to icons by name, in curly brackets: `{hint}` is a light bulb. These
 
 | For | Names |
 | --- | --- |
-| Buttons | `say` `pause` `undo` `hint` `settings` `help` `exit` `view` `more` `order` `up` `down` `shuffle` |
-| Modes, rooms and scores | `party` `surprise` `vote` `host` `coHost` `trophy` `chain` `captures` `comeback` |
-| During a game | `noMove` `secret` `heldBack` |
+| Buttons | `say` `pause` `undo` `hint` `settings` `help` `exit` `view` `more` `order` `up` `down` `shuffle` `learn` |
+| Modes, rooms and scores | `party` `players` `surprise` `vote` `host` `coHost` `trophy` `chain` `captures` `comeback` |
+| During a game | `noMove` `secret` `heldBack` `done` |
 | Power-ups | `double` `fuse` `steal` `shield` `grounded` `scatter` |
 | Zones | `closed` `clear` `freeze` |
 | Special cells | `unstable` `sturdy` `block` |
@@ -178,7 +201,8 @@ Texts refer to icons by name, in curly brackets: `{hint}` is a light bulb. These
 
 ## What is remembered
 
-On the device: theme, 2D grid, sound effects, music, tap to confirm. Only as long as the tab is open: the secret for rooms.
+On the device: theme, 2D grid, sound effects, music, tap to confirm, which lessons have been done, and whether Learn to Play
+has been opened. Only as long as the tab is open: the secret for rooms.
 Everything else, such as names and scores, is gone when the page is closed. If the browser refuses to remember anything, the
 game still works.
 

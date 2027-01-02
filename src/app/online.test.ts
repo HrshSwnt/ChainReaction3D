@@ -35,6 +35,7 @@ const TURN_MS = 30_000;
 const UNTIMED: GameOptions = {
   ...{ mode: 'classic', hidePowerUps: false, hasCrates: true },
   ...{ zones: 'none', hasSpecialCells: false },
+  ...{ stackSize: 2, usesPerTurn: 1, hasCatchUp: false },
   ...{ boardSize: 5, boardShape: 'square' },
   ...{ aiCount: 0, difficulty: 'medium', turnSeconds: 0, timeUp: 'ai', hintLimit: 0, hintsFor: 'all' },
   ...{ gameCount: 1, surprise: 'none', hasVotes: false, scoring: 'points' },
@@ -183,7 +184,7 @@ async function forge(link: MemoryTransport['links'][number], messages: unknown[]
 /** Takes or uses a power-up if there is one. Returns whether it did. */
 function playPowerUp({ state, status, controller }: Device, random: () => number): boolean {
   if (!state?.party || !status!.canUsePowerUps) return false;
-  const { offers, saved, hasUsedPowerUp } = state.party;
+  const { offers, saved, used } = state.party;
   const id = state.currentPlayerId;
   const mine = saved[id];
   if (offers[id] && mine.length < 2) {
@@ -191,7 +192,7 @@ function playPowerUp({ state, status, controller }: Device, random: () => number
     return true;
   }
   const powerUp = mine.find((saved) => isUseful(state, saved));
-  if (!powerUp || hasUsedPowerUp) return false;
+  if (!powerUp || used > 0) return false;
   controller.aimPowerUp(powerUp);
   const targets = getTargets(state, powerUp);
   if (powerUp === 'scatter') controller.confirmPowerUp();
@@ -1429,7 +1430,7 @@ describe('Party mode online', () => {
       return (
         guest.canMove &&
         host.state!.actions.length === state!.actions.length &&
-        !state!.party!.hasUsedPowerUp &&
+        state!.party!.used === 0 &&
         state!.party!.saved[1].some((powerUp) => isUseful(state!, powerUp))
       );
     };
@@ -1475,6 +1476,22 @@ describe('Party mode online', () => {
     }
   });
 
+  it('has the same options for power-ups on every device, and helps whoever is last in a series', async () => {
+    const rules = { stackSize: 3, usesPerTurn: 3, hasCatchUp: true } as const;
+    const { host, guests, devices } = await openRoom(['Ada'], { ...PARTY, ...rules, gameCount: 3 });
+    expect(guests[0].room!.lobby).toMatchObject(rules);
+    host.online.start();
+    await playOn(devices, seededRandom(4));
+    expect(host.state!.party).toMatchObject({ ...rules, trailing: [] });
+    const loser = 1 - host.state!.winnerId!;
+    expect(guests[0].state).toEqual(host.state);
+    await wait(BREAK_MS + 100);
+    for (const { state } of devices) {
+      expect(state!.phase).toBe('playing');
+      expect(state!.party).toMatchObject({ ...rules, trailing: [loser] });
+    }
+  });
+
   it('has no crates on any device if the host turns them off', async () => {
     const { host, guests, devices } = await openRoom(['Ada'], { ...PARTY, hasCrates: false });
     expect(guests[0].room!.lobby.hasCrates).toBe(false);
@@ -1511,7 +1528,7 @@ describe('Party mode online', () => {
     await wait(4000);
     expect(guest).toMatchObject({ canMove: true, reconnecting: false });
     expect(guest.state).toEqual(host.state);
-    expect(guest.state!.party!.hasUsedPowerUp).toBe(true);
+    expect(guest.state!.party!.used).toBe(1);
 
     host.online.handOver(1);
     await wait(15_000);

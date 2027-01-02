@@ -237,4 +237,5 @@ them. Each is a 5×5 board with the real rules, where the learner is player 0 an
 - After the last step, show `done`. If there is a `retry` text, the lesson has to be won. After any other
   result, show that text and offer to try again.
 
+[Learn to Play](7-screens.md#main-menu) lists every lesson, and any of them can come first. The rest of its course follows.
 Lessons can be skipped. The tutorial can be left at any time.

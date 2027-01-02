@@ -110,6 +110,21 @@ describe('crates', () => {
   });
 });
 
+describe('help for those far behind', () => {
+  it('goes to whoever is last in a series, once anyone is', async () => {
+    const device = setup({ mode: 'party', hasCatchUp: true, stackSize: 1, playerCount: 3, gameCount: 3 });
+    device.play.start();
+    expect(device.state.party).toMatchObject({ hasCatchUp: true, stackSize: 1, trailing: [] });
+    await device.finish();
+    device.play.start();
+    const points = device.view.match.scores.map(({ seat, series }) => ({ seat, points: series.points }));
+    const fewest = Math.min(...points.map((score) => score.points));
+    const last = points.filter((score) => score.points === fewest).map(({ seat }) => seat);
+    expect(last.length).toBeLessThan(3);
+    expect(device.state.party!.trailing).toEqual(last);
+  });
+});
+
 describe('score', () => {
   it('adds up from game to game, with everyone taking turns to go first', async () => {
     const device = setup({ playerCount: 3 });

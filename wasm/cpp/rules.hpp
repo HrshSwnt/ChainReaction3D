@@ -6,7 +6,9 @@
 constexpr int MAX_SIZE = 11;
 constexpr int MAX_CELLS = MAX_SIZE * MAX_SIZE;
 constexpr int MAX_PLAYERS = 6;
-constexpr int MAX_SAVED = 2;
+constexpr int MAX_SAVED = 3;
+/** How many power-ups someone can use in a turn. */
+constexpr int MAX_USES = 3;
 /** The balls of one power-up: what Fuse adds to a sturdy cell is less than this. */
 constexpr int MAX_LANDED = 8;
 constexpr int8_t NOBODY = -1;
@@ -127,20 +129,36 @@ struct Offer {
   bool isOpen;
 };
 
-struct Party {
-  // Chosen before the game
-  bool isOn, hasCrates, hasSpecialCells;
+/** What is chosen before the game. */
+struct PartyOptions {
+  bool hasCrates, hasSpecialCells;
   ZoneChoice zones;
+  /** How many power-ups someone can save. With 0, they use each on their next turn or lose it. */
+  int stackSize;
+  int usesPerTurn;
+  /** Whether those far behind on the board get better power-ups, and more of them. */
+  bool hasCatchUp;
+  /**
+   * Who is last in the score of a series, with a bit for each. If there is anyone, only they get
+   * help: their reactions fill the bar faster all game.
+   */
+  uint32_t trailing;
+};
+
+struct Party {
+  bool isOn;
+  PartyOptions options;
 
   Random random;
   int round, turnsLeft;
   int points[MAX_PLAYERS];
   Offer offers[MAX_PLAYERS];
   List<PowerUp, MAX_SAVED> saved[MAX_PLAYERS];
-  bool hasUsedPowerUp;
+  /** How many power-ups the current player has used this turn. */
+  int used;
   List<Crate, MAX_CELLS> crates;
-  /** At most one for each player, because they last for a turn. */
-  List<Shield, 2 * MAX_PLAYERS> shields;
+  /** They last for a turn. */
+  List<Shield, MAX_USES * MAX_PLAYERS> shields;
   List<int8_t, MAX_PLAYERS> grounded;
   int clearsLeft;
   Zone zone;
@@ -175,7 +193,7 @@ struct Game {
   Party party;
 
   void start(int size, Shape shape, int players, int first);
-  void startParty(uint32_t seed, bool hasCrates, ZoneChoice zones, bool hasSpecialCells);
+  void startParty(uint32_t seed, const PartyOptions& options);
 
   /** Changes nothing and returns false if it is not allowed. Hints change nothing either way. */
   bool play(ActionKind kind, int target, Waves& waves);
@@ -195,6 +213,8 @@ struct Game {
   bool isWall(int cell) const { return party.zone.kind != CLOSED && isClosed(cell); }
 
   bool canPlace(int cell) const;
+  /** Whether the current player can take one of the two power-ups that a full bar offers. */
+  bool canPick() const;
   /** Whether the current player has a power-up, and can still use one this turn. */
   bool canUse(PowerUp powerUp) const;
   /** Whether a power-up can be aimed like this, no matter if they have it. */
@@ -222,8 +242,15 @@ struct Game {
   void passTurn(int from);
   void startRound();
   void settle();
-  void rewardReaction(int takenCells);
-  void drainBar(int player);
+  bool hasRoom(int player) const;
+  bool isCatchingUp(int player) const;
+  /** What decides how someone's bar fills, as it was before their ball. */
+  struct Standing {
+    bool isEarly, isHelped;
+  };
+  Standing findStanding(int player) const;
+  void endTurnOf(int player, Standing before, bool hasReaction);
+  void dropUnused(int player);
 
   void dropCrates();
   void announceZone();

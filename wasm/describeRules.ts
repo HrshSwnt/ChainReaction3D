@@ -7,13 +7,14 @@ import type { Difficulty } from '../src/game/difficulty';
 import { PARTY_VALUES, evaluateParty } from '../src/game/ai';
 import { createGame, getLegalMoves, playAction, playMove } from '../src/game/engine';
 import { formatState } from '../src/game/notation';
+import { PARTY_DEFAULTS } from '../src/game/party';
 import { chooseAction } from '../src/game/partyAI';
 import { continueReaction } from '../src/game/reaction';
 import { searchMove } from '../src/game/search';
 import { BOARD_SHAPES } from '../src/game/shapes';
 import type { BoardShape } from '../src/game/shapes';
 import { fingerprint, seededRandom } from '../src/game/testing';
-import { POWER_UPS, ZONE_CHOICES } from '../src/game/types';
+import { POWER_UPS, STACK_SIZES, USE_LIMITS, ZONE_CHOICES } from '../src/game/types';
 import type { Action, GameState, PartyOptions, Position, Wave } from '../src/game/types';
 import { fromWire, toWire } from '../src/net/protocol';
 import type { WireAction } from '../src/net/protocol';
@@ -31,7 +32,7 @@ type RecordedGame = (typeof games)[number];
 
 const toSetup = ({ size, shape, levels, first, seed, party }: RecordedGame): Setup => ({
   ...{ size, first, shape: shape as BoardShape, players: levels.length },
-  party: party && { ...(party as Omit<PartyOptions, 'seed'>), seed },
+  party: party && { ...PARTY_DEFAULTS, ...(party as Partial<PartyOptions>), seed },
 });
 
 const toActions = ({ actions, size }: RecordedGame) =>
@@ -44,6 +45,17 @@ function toFlat(waves: Iterable<Wave>, size: number): FlatWave[] {
     captured,
     destroyed: destroyed.map(toNumber),
   }));
+}
+
+/** Any options that a Party game can have, and some that only the rules allow. */
+function drawParty(random: () => number, players: number): PartyOptions {
+  const pick = <T>(items: readonly T[]) => items[Math.floor(random() * items.length)];
+  return {
+    ...{ seed: Math.floor(random() * 2 ** 32), zones: pick(ZONE_CHOICES) },
+    ...{ hasCrates: random() < 0.8, hasSpecialCells: random() < 0.8 },
+    ...{ stackSize: pick(STACK_SIZES), usesPerTurn: pick(USE_LIMITS), hasCatchUp: random() < 0.5 },
+    trailing: random() < 0.6 ? [] : Array.from({ length: players }, (_, id) => id).filter(() => random() < 0.4),
+  };
 }
 
 function* take<T>(items: Iterable<T>, count: number) {
@@ -121,10 +133,7 @@ export function describeRules(language: string, url: string) {
         const shape = pick(BOARD_SHAPES);
         const players = 2 + Math.floor(random() * 5);
         const levels = Array.from({ length: players }, () => pick(DIFFICULTIES));
-        const party = random() < 0.2 ? null : {
-          ...{ seed: Math.floor(random() * 2 ** 32), zones: pick(ZONE_CHOICES) },
-          ...{ hasCrates: random() < 0.8, hasSpecialCells: random() < 0.8 },
-        };
+        const party = random() < 0.2 ? null : drawParty(random, players);
         let state: GameState = createGame(players, players, size, [], shape, party);
         rules.start({ size, shape, players, first: 0, party });
         // Both use up the same random numbers, or they would soon choose differently.
@@ -154,10 +163,7 @@ export function describeRules(language: string, url: string) {
         const size = pick([5, 5, 7]);
         const shape = pick(BOARD_SHAPES);
         const players = pick([2, 3, 3, 3, 4, 5, 6]);
-        const party = {
-          ...{ seed: Math.floor(random() * 2 ** 32), zones: pick(ZONE_CHOICES) },
-          ...{ hasCrates: true, hasSpecialCells: random() < 0.7 },
-        };
+        const party = drawParty(random, players);
         let state: GameState = createGame(players, players, size, [], shape, party);
         rules.start({ size, shape, players, first: 0, party });
         for (let seed = 0; state.phase === 'playing'; seed++) {
@@ -219,10 +225,7 @@ export function describeRules(language: string, url: string) {
         const shape = pick(BOARD_SHAPES);
         const players = 2 + Math.floor(random() * 5);
         const first = Math.floor(random() * players);
-        const party = random() < 0.2 ? null : {
-          ...{ seed: Math.floor(random() * 2 ** 32), zones: pick(ZONE_CHOICES) },
-          ...{ hasCrates: random() < 0.8, hasSpecialCells: random() < 0.8 },
-        };
+        const party = random() < 0.2 ? null : drawParty(random, players);
         let state: GameState = createGame(players, 0, size, [], shape, party, first);
         rules.start({ size, shape, players, first, party });
 

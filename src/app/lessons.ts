@@ -16,16 +16,20 @@ export interface LessonStep {
   action: Action | 'pick' | null;
 }
 
-export interface Lesson {
+/** A game that is already under way, for lessons and for demonstrations in the help. */
+export interface LessonPosition {
+  /** Player `a` is the learner, `b` the opponent. */
+  board: readonly string[];
+  /** Only for Party mode: what differs from the start of a game. */
+  party?: Partial<PartyState>;
+  specials?: (Position & Special)[];
+}
+
+export interface Lesson extends LessonPosition {
   title: string;
   steps: LessonStep[];
   /** Shown once it has been done. */
   done: string;
-  /** Player `a` is the learner, `b` the opponent. */
-  board: string[];
-  /** Only for lessons about Party mode: what differs from the start of a game. */
-  party?: Partial<PartyState>;
-  specials?: (Position & Special)[];
   /** For lessons that have to be won: shown after any other move. */
   retry?: string;
 }
@@ -298,11 +302,20 @@ const PARTY: readonly Lesson[] = [
 
 export const COURSES: Record<Course, readonly Lesson[]> = { basics: BASICS, party: PARTY };
 
+/** Where a lesson is, by its title. */
+export function findLesson(title: string): { course: Course; index: number } {
+  for (const course of ['basics', 'party'] as const) {
+    const index = COURSES[course].findIndex((lesson) => lesson.title === title);
+    if (index >= 0) return { course, index };
+  }
+  throw new Error(`No such lesson: ${title}`);
+}
+
 /** Lessons should go the same way every time. */
 const LESSON_SEED = 1;
 
 /** The learner's turn in a game that looks like the lesson's board. */
-export function createLessonState({ board: rows, party, specials = [] }: Lesson): GameState {
+export function createLessonState({ board: rows, party, specials = [] }: LessonPosition): GameState {
   const state = createGame(2, 1, rows.length, [], 'square', party ? { seed: LESSON_SEED } : null);
   const board = parseBoard(...rows);
   for (const { x, y, kind, left } of specials) getCell(board, { x, y })!.special = { kind, left };

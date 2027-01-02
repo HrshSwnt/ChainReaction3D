@@ -1,6 +1,6 @@
 # The rules and AI players in WebAssembly
 
-The rules and AI players of version 2.3.0, for both modes, written again in C++ and in Rust. Anyone can
+The rules and AI players of version 2.4.0, for both modes, written again in C++ and in Rust. Anyone can
 have the game run on them, under **Engine** in the settings. Three.js still draws the board, and the menus and online rooms are
 the same TypeScript either way. How fast they are is in [the design](../docs/design/8-speed.md#in-c-and-rust).
 
@@ -53,7 +53,7 @@ power-ups, zones and special cells are numbered in the order of the lists in [`t
 | --- | --- |
 | `getBuffer()` | Where 4,096 numbers of 32 bits are, which both sides read and write |
 | `start(size, shape, players, first)` | Starts a Classic game |
-| `startParty(seed, hasCrates, zones, hasSpecialCells)` | Right after that, makes it a Party game |
+| `startParty(seed)` | Right after that, makes it a Party game, with the seven options in the buffer |
 | `play(kind, target)` | Plays an action. 1 if it was allowed, otherwise 0 |
 | `playAll(count)` | Plays that many pairs of kind and target from the buffer. How many were allowed in a row |
 | `readState(size, shape, players)` | Goes on from a state in the buffer, in the same order as `writeState` has it |

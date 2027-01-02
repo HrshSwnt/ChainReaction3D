@@ -1,8 +1,8 @@
 import type { TrayStatus } from '../app/tutorial';
 import { canUsePowerUp, getMover, isAlive } from '../game/engine';
-import { BAR_SIZE, MAX_SAVED } from '../game/party';
+import { BAR_SIZE, canPick, getRoom, getsHelp, hasRoom } from '../game/party';
 import { isUseful } from '../game/powerUps';
-import type { Action, GameState, PowerUp } from '../game/types';
+import type { Action, GameState, PartyState, PowerUp } from '../game/types';
 import { playerColor } from '../theme';
 import { createElement, query } from './dom';
 import { icon } from './icons/icons';
@@ -25,7 +25,11 @@ type Content =
       powerUps: { powerUp: PowerUp; isEnabled: boolean }[];
       hinted: PowerUp | null;
       hasCrates: boolean;
+      hasSlot: boolean;
     };
+
+/** What the sign for those who are catching up means. */
+const HELP_TEXT = 'Catching up: more and better power-ups';
 
 /** The power bar and power-ups of whoever is playing on this device. */
 export class PowerTray {
@@ -33,6 +37,7 @@ export class PowerTray {
     <div class="power-tray" role="group" aria-label="Power-ups">
       <div class="tray-top">
         <span class="tray-label" aria-live="polite"></span>
+        <span class="catching-up" role="img" aria-label="Catching up" title="${HELP_TEXT}">${icon('comeback')}</span>
         <span class="power-pips" role="img">${'<span></span>'.repeat(BAR_SIZE)}</span>
       </div>
       <div class="tray-body"></div>
@@ -40,6 +45,7 @@ export class PowerTray {
   `);
   private readonly label = query(this.element, '.tray-label');
   private readonly pips = query(this.element, '.power-pips');
+  private readonly help = query(this.element, '.catching-up');
   private readonly body = query(this.element, '.tray-body');
   /** What is on screen, so that updates only rebuild it when something changed. */
   private shown = '';
@@ -52,6 +58,7 @@ export class PowerTray {
     if (playerId === null) return;
 
     this.element.style.setProperty('--player-color', playerColor(playerId));
+    this.help.hidden = !getsHelp(state.party!, state.board, playerId);
     const points = Math.min(BAR_SIZE, state.party!.points[playerId]);
     this.pips.ariaLabel = `Power bar: ${points} of ${BAR_SIZE}`;
     [...this.pips.children].forEach((pip, i) => pip.classList.toggle('filled', i < points));
@@ -62,6 +69,7 @@ export class PowerTray {
     this.shown = key;
     this.label.textContent = content.label;
     this.body.replaceChildren(...this.build(content));
+    this.body.classList.toggle('crowded', this.body.children.length > 2);
   }
 
   private build(content: Content): HTMLElement[] {
@@ -88,8 +96,7 @@ export class PowerTray {
     const buttons = content.powerUps.map(({ powerUp, isEnabled }) =>
       createPowerButton(powerUp, isEnabled, powerUp === content.hinted, () => onAimPowerUp(powerUp)),
     );
-    const isFull = buttons.length >= MAX_SAVED;
-    return isFull ? buttons : [...buttons, createElement('<span class="power-slot"></span>')];
+    return content.hasSlot ? [...buttons, createElement('<span class="power-slot"></span>')] : buttons;
   }
 }
 
@@ -114,9 +121,10 @@ function describe(state: GameState, status: TrayStatus, playerId: number): Conte
   const hinted = isUp && hint ? findHintedPowerUp(hint) : null;
   const offer = party.offers[playerId];
   const saved = party.saved[playerId];
-  const hasRoom = saved.length < MAX_SAVED;
-  if (offer && hasRoom && isUp) {
-    return { kind: 'offer', label: 'Bar full! Choose one', powerUps: offer, hinted };
+  const isUseOrLose = party.stackSize === 0;
+  if (offer && isUp && canPick(party, playerId)) {
+    const label = isUseOrLose ? 'Choose one for now' : 'Bar full! Choose one';
+    return { kind: 'offer', label, powerUps: offer, hinted };
   }
 
   const powerUps = saved.map((powerUp) => ({
@@ -124,9 +132,16 @@ function describe(state: GameState, status: TrayStatus, playerId: number): Conte
     isEnabled: isUp && canUsePowerUp(state, powerUp) && isUseful(state, powerUp),
   }));
   let label = 'Power-ups';
-  if (isUp && party.hasUsedPowerUp) label = 'One used this turn';
-  else if (offer) label = hasRoom ? 'Bar full!' : 'Bar full: use one first';
-  return { kind: 'saved', label, powerUps, hinted, hasCrates: party.hasCrates };
+  if (isUp && party.used > 0) label = describeUsed(party);
+  else if (isUseOrLose && saved.length > 0) label = isUp ? 'Use it now or lose it' : 'For your next turn';
+  else if (offer) label = hasRoom(party, playerId) ? 'Bar full!' : 'Bar full: use one first';
+  const hasSlot = saved.length < getRoom(party);
+  return { kind: 'saved', label, powerUps, hinted, hasCrates: party.hasCrates, hasSlot };
+}
+
+function describeUsed({ used, usesPerTurn }: PartyState): string {
+  if (used < usesPerTurn) return `${usesPerTurn - used} more this turn`;
+  return used === 1 ? 'One used this turn' : `All ${used} used this turn`;
 }
 
 function findHintedPowerUp(hint: Action): PowerUp | null {

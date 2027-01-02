@@ -6,7 +6,7 @@ import { DIFFICULTIES } from '../game/difficulty';
 import { createGame, undo } from '../game/engine';
 import { BOARD_SHAPES } from '../game/shapes';
 import { seededRandom } from '../game/testing';
-import { ZONE_CHOICES } from '../game/types';
+import { STACK_SIZES, USE_LIMITS, ZONE_CHOICES } from '../game/types';
 import type { ActionResult, GameState, Wave } from '../game/types';
 import { chooseAction, currentEngine, playAction } from './current';
 import { typescriptEngine } from './engine';
@@ -60,6 +60,8 @@ describe.each(['cpp', 'rust'] as const)('The %s engine', (id) => {
         // Larger seeds work as well, but WebAssembly gives them back as negative numbers.
         ...{ seed: Math.floor(random() * 2 ** 31), zones: pick(ZONE_CHOICES) },
         ...{ hasCrates: random() < 0.8, hasSpecialCells: random() < 0.8 },
+        ...{ stackSize: pick(STACK_SIZES), usesPerTurn: pick(USE_LIMITS), hasCatchUp: random() < 0.5 },
+        trailing: random() < 0.5 ? [] : [0, players - 1],
       };
       return createGame(players, players, pick([5, 7]), [], pick(BOARD_SHAPES), party);
     };

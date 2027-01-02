@@ -2,7 +2,7 @@ import type { Difficulty } from '../game/difficulty';
 import type { Scoring } from '../game/score';
 import type { BoardShape } from '../game/shapes';
 import type { TimeUpRule } from '../game/timeUp';
-import type { ZoneChoice } from '../game/types';
+import type { PartyOptions, StackSize, UseLimit, ZoneChoice } from '../game/types';
 import type { Surprise } from '../match/surprise';
 
 /** Classic has no luck. Party adds power-ups, crates, zones and special cells. */
@@ -20,6 +20,12 @@ export interface GameOptions {
   zones: ZoneChoice;
   /** In Party games, whether random cells change for a while from time to time. */
   hasSpecialCells: boolean;
+  /** In Party games, how many power-ups someone can save. */
+  stackSize: StackSize;
+  /** In Party games, how many power-ups someone can use per turn, which is never more than fit. */
+  usesPerTurn: UseLimit;
+  /** In Party games, whether those far behind get help. In the menu, this is rubber-banding. */
+  hasCatchUp: boolean;
   boardSize: number;
   boardShape: BoardShape;
   aiCount: number;
@@ -76,6 +82,9 @@ export const DEFAULT_SETTINGS: Readonly<GameSettings> = {
   hasCrates: true,
   zones: 'mixed',
   hasSpecialCells: true,
+  stackSize: 2,
+  usesPerTurn: 1,
+  hasCatchUp: false,
   boardSize: 7,
   boardShape: 'square',
   playerCount: 3,
@@ -96,27 +105,39 @@ export const DEFAULT_SETTINGS: Readonly<GameSettings> = {
   musicEnabled: true,
 };
 
-/** Takes the options out of something that has more in it. */
-export function pickOptions({
-  mode,
-  hidePowerUps,
+/** What the host of a Party game decides about its rules. Luck and who is last in a series do the rest. */
+type PartyRules = Omit<PartyOptions, 'seed' | 'trailing'>;
+
+export function pickPartyRules({
   hasCrates,
   zones,
   hasSpecialCells,
-  boardSize,
-  boardShape,
-  aiCount,
-  difficulty,
-  turnSeconds,
-  timeUp,
-  hintLimit,
-  hintsFor,
-  gameCount,
-  surprise,
-  hasVotes,
-  scoring,
-}: GameOptions): GameOptions {
-  const party = { hidePowerUps, hasCrates, zones, hasSpecialCells };
+  stackSize,
+  usesPerTurn,
+  hasCatchUp,
+}: PartyRules): PartyRules {
+  return { hasCrates, zones, hasSpecialCells, stackSize, usesPerTurn, hasCatchUp };
+}
+
+/** Takes the options out of something that has more in it. */
+export function pickOptions(options: GameOptions): GameOptions {
+  const {
+    mode,
+    hidePowerUps,
+    boardSize,
+    boardShape,
+    aiCount,
+    difficulty,
+    turnSeconds,
+    timeUp,
+    hintLimit,
+    hintsFor,
+    gameCount,
+    surprise,
+    hasVotes,
+    scoring,
+  } = options;
+  const party = { hidePowerUps, ...pickPartyRules(options) };
   const board = { boardSize, boardShape };
   const timer = { turnSeconds, timeUp };
   const hints = { hintLimit, hintsFor };

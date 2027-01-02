@@ -35,8 +35,9 @@ export function isValidUse(state: GameState, action: PowerUpUse): boolean {
     case 'double':
       return canPlaceNow(state, action.at);
     case 'fuse':
-    case 'shield':
       return isOwn(action.at);
+    case 'shield':
+      return isOwn(action.at) && !isShielded(party, action.at);
     case 'steal': {
       const owner = getCell(board, action.at)?.owner ?? null;
       return (

@@ -3,7 +3,7 @@ import { allPositions, countBalls, getCell, getCells, getCriticalMass, getNeighb
 import { DIFFICULTIES } from './difficulty';
 import { createGame, getLegalMoves, isLegalMove, playAction, playMove, undo } from './engine';
 import { formatBoard, parseBoard } from './notation';
-import { createParty } from './party';
+import { PARTY_DEFAULTS, createParty } from './party';
 import { chooseAction } from './partyAI';
 import { getTargets } from './powerUps';
 import { placeAndReact } from './reaction';
@@ -112,7 +112,7 @@ describe('new special cells', () => {
       allPositions(board).forEach((position, i) => {
         if (i % 2 === 0) Object.assign(getCell(board, position)!, { owner: i % 4 ? 0 : 1, count: 1 });
       });
-      const state = createParty({ seed, hasCrates: true, zones: 'none', hasSpecialCells: true }, 2);
+      const state = createParty({ ...PARTY_DEFAULTS, seed, hasSpecialCells: true }, 2);
       for (let i = 0; i < 5; i++) {
         changeCells(state, board);
         check(board, state);
@@ -128,7 +128,7 @@ describe('new special cells', () => {
     const counts = new Set<number>();
     for (let seed = 1; seed <= 200; seed++) {
       const { board } = createGame(2, 0, 7);
-      changeCells(createParty({ seed, hasCrates: true, zones: 'none', hasSpecialCells: true }, 2), board);
+      changeCells(createParty({ ...PARTY_DEFAULTS, seed, hasSpecialCells: true }, 2), board);
       counts.add(specialsOf(board).length);
     }
     expect([...counts].sort((a, b) => a - b)).toEqual([5, 6, 7, 8, 9, 10]);
@@ -156,7 +156,7 @@ describe('new special cells', () => {
     const board = parseBoard(...Array<string>(5).fill('a1 a1 a1 .. ..'));
     withSpecial(board, at(3, 0), 'block', 2);
     withSpecial(board, at(0, 0), 'sturdy', 1);
-    changeCells(createParty({ seed: 3, hasCrates: true, zones: 'none', hasSpecialCells: true }, 2), board);
+    changeCells(createParty({ ...PARTY_DEFAULTS, seed: 3, hasSpecialCells: true }, 2), board);
     expect(getCell(board, at(3, 0))!.special).toEqual({ kind: 'block', left: 2 });
     for (const position of specialsOf(board)) {
       const { left } = getCell(board, position)!.special!;
@@ -168,7 +168,7 @@ describe('new special cells', () => {
     const zone = { kind: 'closed', x: 0, y: 0, width: 5, height: 2, closesAt: 7, opensAt: 10 } as const;
     for (let seed = 1; seed <= 100; seed++) {
       const { board } = createGame(2, 0, 5);
-      const start = createParty({ seed, hasCrates: true, zones: 'mixed', hasSpecialCells: true }, 2);
+      const start = createParty({ ...PARTY_DEFAULTS, seed, zones: 'mixed', hasSpecialCells: true }, 2);
       const state = { ...start, round: 8, zone, crates: [{ ...at(2, 3), isLocked: false }] };
       changeCells(state, board);
       for (const position of specialsOf(board)) {

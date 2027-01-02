@@ -65,6 +65,6 @@ export function countTo(
 }
 
 /** Every style moves in its own way, which the style sheets decide. */
-function getEasing(name: string): string {
+export function getEasing(name: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || 'ease-out';
 }

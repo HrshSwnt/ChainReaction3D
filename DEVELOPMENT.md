@@ -48,6 +48,8 @@ src/
 │   ├── tutorial.ts       # Steps through the lessons
 │   ├── demoGame.ts       # The AI game behind the menus, on the chosen board
 │   ├── lessons.ts        # Text and starting board of each lesson
+│   ├── helpCards.ts      # Every topic and card of the help
+│   ├── demo.ts           # Works out what the small boards in the help show
 │   ├── local.ts          # Games on one device: settings, score and series
 │   ├── online.ts         # Entering rooms, starting games in them, leaving
 │   ├── turnClock.ts      # Countdown for one turn
@@ -90,18 +92,24 @@ src/
 │   ├── gameForm.ts       # What both of those have in common: all options and the start row
 │   ├── orderDialog.ts    # Changes the order of turns
 │   ├── votePanel.ts      # The cards to vote for the next game
+│   ├── voteNotice.ts     # Mentions a vote in windows that cover it
 │   ├── standings.ts      # Table of points
 │   ├── awardList.ts      # Awards at the end of a series
 │   ├── seriesSetting.ts  # Number of games, and what counts
 │   ├── confirmDialog.ts  # Asks before something that cannot be taken back
-│   ├── modeSetting.ts    # Classic or Party, with what can be set for Party
+│   ├── modeSetting.ts    # Classic or Party, with a summary of the Party options
+│   ├── partyDialog.ts    # The window with the Party options, and their descriptions
 │   ├── boardSetting.ts   # Board size and shape choices
 │   ├── aiSetting.ts      # Number of AI players and their difficulty
 │   ├── choiceGroup.ts    # Row of buttons with one selected
 │   ├── toggle.ts         # On/off switch
 │   ├── preferenceToggles.ts # 2D grid, sounds, music and tap to confirm
 │   ├── quitButton.ts     # Leaves a game, after asking if it is online
-│   ├── helpDialog.ts     # What each option does
+│   ├── helpDialog.ts     # The help: a list of topics, and their cards
+│   ├── helpPicture.ts    # What is above the text of a card
+│   ├── miniBoard.ts      # A small board that plays a demonstration
+│   ├── helpMark.ts       # The question mark beside an option
+│   ├── lessonDialog.ts   # Every lesson, with a tick on those done
 │   ├── timerSetting.ts   # Turn length and time-out choices
 │   ├── hintSetting.ts    # Number of hints, and who gets them
 │   ├── hud.ts
@@ -441,6 +449,17 @@ Edit `src/app/lessons.ts`. There is a course for the basics and one for Party mo
 board and the steps to take on it, and uses the real rules. A step has a text and the only action
 that is allowed. The opponent's steps play by themselves. `tutorial.test.ts` checks that the boards
 do what the texts say, so update it as well.
+
+Lessons that someone has done are remembered by their title, so a new title takes the tick away.
+
+### Changing the Help
+Edit `src/app/helpCards.ts`. A card is about one thing, and has at most 35 words. Give it a small board
+where possible: a position and the actions to play from there. `playDemo` uses the real rules, and throws
+if an action is not allowed. `helpCards.test.ts` checks all of this.
+
+A question mark beside an option is `helpMark('id')`, or the last argument of `createToggle` and
+`ChoiceGroup`. Add the card to `OPTION_CARDS` for it. In a `<label>`, the question mark would become what
+the label is for, so the label needs a `for`.
 
 ### Changing the Music
 There are no recordings. `Composer` decides which notes to play from the chords, a random tune that

@@ -41,7 +41,8 @@ double rateParty(const Game& game, int player, double savedValue) {
   // A full bar is as good as a saved power-up if there is room for it.
   bool isFull = party.offers[player].isOpen;
   int powerUps = party.saved[player].count + isFull;
-  double score = (powerUps < MAX_SAVED ? powerUps : MAX_SAVED) * savedValue;
+  int room = party.options.stackSize > 0 ? party.options.stackSize : 1;
+  double score = (powerUps < room ? powerUps : room) * savedValue;
   for (const Crate& crate : party.crates)
     if (crate.isLocked && game.cells[crate.cell].owner == player) score += 5;
   return isFull ? score : score + party.points[player] * 0.25;

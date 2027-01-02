@@ -4,7 +4,9 @@ import arrows from '@phosphor-icons/core/assets/bold/arrows-down-up-bold.svg?raw
 import shuffle from '@phosphor-icons/core/assets/bold/shuffle-bold.svg?raw';
 import angry from '@phosphor-icons/core/assets/duotone/smiley-angry-duotone.svg?raw';
 import closed from '@phosphor-icons/core/assets/duotone/barricade-duotone.svg?raw';
+import book from '@phosphor-icons/core/assets/duotone/book-open-duotone.svg?raw';
 import bomb from '@phosphor-icons/core/assets/duotone/bomb-duotone.svg?raw';
+import check from '@phosphor-icons/core/assets/bold/check-bold.svg?raw';
 import clap from '@phosphor-icons/core/assets/regular/hands-clapping.svg?raw';
 import clapFill from '@phosphor-icons/core/assets/fill/hands-clapping-fill.svg?raw';
 import compass from '@phosphor-icons/core/assets/duotone/compass-duotone.svg?raw';
@@ -32,6 +34,7 @@ import target from '@phosphor-icons/core/assets/duotone/target-duotone.svg?raw';
 import trend from '@phosphor-icons/core/assets/bold/trend-up-bold.svg?raw';
 import trophy from '@phosphor-icons/core/assets/duotone/trophy-duotone.svg?raw';
 import undo from '@phosphor-icons/core/assets/bold/arrow-counter-clockwise-bold.svg?raw';
+import users from '@phosphor-icons/core/assets/duotone/users-three-duotone.svg?raw';
 import vote from '@phosphor-icons/core/assets/duotone/check-square-duotone.svg?raw';
 import wall from '@phosphor-icons/core/assets/duotone/wall-duotone.svg?raw';
 import pixelArrowDown from 'pixelarticons/svg/arrow-down.svg?raw';
@@ -39,8 +42,10 @@ import pixelArrowUp from 'pixelarticons/svg/arrow-up.svg?raw';
 import pixelArrows from 'pixelarticons/svg/sort-vertical.svg?raw';
 import pixelShuffle from 'pixelarticons/svg/shuffle.svg?raw';
 import pixelBomb from 'pixelarticons/svg/bomb.svg?raw';
+import pixelBook from 'pixelarticons/svg/book-open.svg?raw';
 import pixelBox from 'pixelarticons/svg/box.svg?raw';
 import pixelCancel from 'pixelarticons/svg/cancel.svg?raw';
+import pixelCheck from 'pixelarticons/svg/check.svg?raw';
 import pixelCompass from 'pixelarticons/svg/compass.svg?raw';
 import pixelCrown from 'pixelarticons/svg/crown.svg?raw';
 import pixelDoor from 'pixelarticons/svg/door-closed.svg?raw';
@@ -59,6 +64,7 @@ import pixelTarget from 'pixelarticons/svg/target.svg?raw';
 import pixelTrend from 'pixelarticons/svg/trending-up.svg?raw';
 import pixelTrophy from 'pixelarticons/svg/trophy.svg?raw';
 import pixelUndo from 'pixelarticons/svg/undo.svg?raw';
+import pixelUsers from 'pixelarticons/svg/users.svg?raw';
 import pixelVote from 'pixelarticons/svg/checkbox-on.svg?raw';
 import pixelWall from 'pixelarticons/svg/wall.svg?raw';
 import { PIXELS, drawPixels } from './pixels';
@@ -73,6 +79,8 @@ const SOURCES = {
   hint: [lightbulb, pixelLightbulb],
   settings: [gear, pixelGear],
   help: [question, pixelQuestion],
+  learn: [book, pixelBook],
+  done: [check, pixelCheck],
   exit: [door, pixelDoor],
   view: [compass, pixelCompass],
   more: [more, pixelMore],
@@ -82,6 +90,7 @@ const SOURCES = {
   shuffle: [shuffle, pixelShuffle],
   // Modes, rooms and scores
   party: [gift, pixelGift],
+  players: [users, pixelUsers],
   surprise: [dice, PIXELS.dice],
   vote: [vote, pixelVote],
   host: [crown, pixelCrown],

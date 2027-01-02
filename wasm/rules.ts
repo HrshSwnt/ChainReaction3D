@@ -28,7 +28,7 @@ interface Exports {
   memory: WebAssembly.Memory;
   getBuffer(): number;
   start(size: number, shape: number, players: number, first: number): void;
-  startParty(seed: number, hasCrates: number, zones: number, hasSpecialCells: number): void;
+  startParty(seed: number): void;
   play(kind: number, target: number): number;
   playAll(count: number): number;
   readState(size: number, shape: number, players: number): void;
@@ -126,8 +126,8 @@ export class WasmRules {
     this.grid = createBoard(size, shape).grid;
     this.wasm.start(size, BOARD_SHAPES.indexOf(shape), players, first);
     if (!party) return;
-    const zones = ZONE_CHOICES.indexOf(party.zones);
-    this.wasm.startParty(party.seed, Number(party.hasCrates), zones, Number(party.hasSpecialCells));
+    this.view().set(packOptions(party));
+    this.wasm.startParty(party.seed);
   }
 
   /**
@@ -304,19 +304,32 @@ function packState({ board, moves, currentPlayerId, moverId, winnerId, party }: 
   ];
 }
 
+function packOptions(options: PartyOptions): number[] {
+  const { hasCrates, zones, hasSpecialCells, stackSize, usesPerTurn, hasCatchUp, trailing } = options;
+  return [
+    ...[Number(hasCrates), ZONE_CHOICES.indexOf(zones), Number(hasSpecialCells)],
+    ...[stackSize, usesPerTurn, Number(hasCatchUp), trailing.reduce((bits, id) => bits | (1 << id), 0)],
+  ];
+}
+
+const OPTION_COUNT = 7;
+/** How many power-ups the state has room for, for each player. */
+const MAX_SAVED = 3;
+
 function packParty(party: PartyState, size: number): number[] {
   const { zone, crates, shields, grounded, missed } = party;
   const toCell = ({ x, y }: Position) => y * size + x;
   const toPowerUp = (powerUp: PowerUp | undefined) => (powerUp ? POWER_UPS.indexOf(powerUp) : -1);
   return [
-    ...[Number(party.hasCrates), ZONE_CHOICES.indexOf(party.zones), Number(party.hasSpecialCells)],
-    ...[party.random, party.round, party.turnsLeft, Number(party.hasUsedPowerUp), party.clearsLeft],
+    ...packOptions(party),
+    ...[party.random, party.round, party.turnsLeft, party.used, party.clearsLeft],
     ...(zone
       ? [ZONE_CHOICES.indexOf(zone.kind), zone.x, zone.y, zone.width, zone.height, zone.closesAt, zone.opensAt]
       : [ZONE_CHOICES.indexOf('none'), 0, 0, 0, 0, 0, 0]),
     ...party.points.flatMap((points, id) => {
       const [offer, saved] = [party.offers[id], party.saved[id]];
-      return [points, party.quietTurns[id], ...[offer?.[0], offer?.[1], saved[0], saved[1]].map(toPowerUp)];
+      const powerUps = [offer?.[0], offer?.[1], ...Array.from({ length: MAX_SAVED }, (_, i) => saved[i])];
+      return [points, party.quietTurns[id], ...powerUps.map(toPowerUp)];
     }),
     ...[crates.length, ...crates.flatMap((crate) => [toCell(crate), Number(crate.isLocked)])],
     ...[shields.length, ...shields.flatMap((shield) => [toCell(shield), shield.playerId])],
@@ -326,21 +339,22 @@ function packParty(party: PartyState, size: number): number[] {
 
 function readParty(
   next: () => number,
-  { seed }: PartyOptions,
+  options: PartyOptions,
   players: number,
   { size }: Board,
 ): PartyState {
   const toPosition = (cell: number) => ({ x: cell % size, y: Math.floor(cell / size) });
   const readList = <T>(read: () => T) => Array.from({ length: next() }, read);
 
-  const [hasCrates, zones, hasSpecialCells] = [next(), next(), next()];
-  const [random, round, turnsLeft, hasUsedPowerUp, clearsLeft] = [next(), next(), next(), next(), next()];
+  // Those never change.
+  for (let i = 0; i < OPTION_COUNT; i++) next();
+  const { seed, hasCrates, zones, hasSpecialCells, stackSize, usesPerTurn, hasCatchUp, trailing } = options;
+  const [random, round, turnsLeft, used, clearsLeft] = [next(), next(), next(), next(), next()];
   const kind = ZONE_CHOICES[next()];
   const [x, y, width, height, closesAt, opensAt] = [next(), next(), next(), next(), next(), next()];
   const party: PartyState = {
-    ...{ seed, hasCrates: hasCrates === 1, zones: ZONE_CHOICES[zones], hasSpecialCells: hasSpecialCells === 1 },
-    ...{ random, round, turnsLeft, clearsLeft },
-    hasUsedPowerUp: hasUsedPowerUp === 1,
+    ...{ seed, hasCrates, zones, hasSpecialCells, stackSize, usesPerTurn, hasCatchUp, trailing },
+    ...{ random, round, turnsLeft, used, clearsLeft },
     zone: kind === 'none' ? null : { kind: kind as ZoneKind, x, y, width, height, closesAt, opensAt },
     ...{ points: [], quietTurns: [], offers: [], saved: [] },
     ...{ crates: [], shields: [], grounded: [], missed: [] },
@@ -350,7 +364,8 @@ function readParty(
     party.quietTurns.push(next());
     const offer = [next(), next()].map((powerUp) => POWER_UPS[powerUp]) as [PowerUp, PowerUp];
     party.offers.push(offer[0] ? offer : null);
-    party.saved.push([next(), next()].filter((powerUp) => powerUp >= 0).map((powerUp) => POWER_UPS[powerUp]));
+    const saved = Array.from({ length: MAX_SAVED }, next).filter((powerUp) => powerUp >= 0);
+    party.saved.push(saved.map((powerUp) => POWER_UPS[powerUp]));
   }
   party.crates = readList(() => ({ ...toPosition(next()), isLocked: next() === 1 }));
   party.shields = readList(() => ({ ...toPosition(next()), playerId: next() }));

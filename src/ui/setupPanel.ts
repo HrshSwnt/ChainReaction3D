@@ -17,6 +17,8 @@ interface SetupPanelHandlers extends Omit<GameFormHandlers, 'onChange'> {
   onChange(change: Partial<GameSettings>): void;
   onPlayOnline(): void;
   onHelp(): void;
+  /** Opens the list of lessons. */
+  onLessons(): void;
   onSettings(): void;
 }
 
@@ -41,6 +43,11 @@ export class SetupPanel {
       </div>
     </div>
   `);
+  private readonly learnButton = createElement(`
+    <button type="button" class="secondary-btn learn-btn" aria-label="Learn to Play">
+      ${icon('learn')} <span class="btn-label">Learn to Play</span>
+    </button>
+  `);
   private readonly form: GameForm;
   private readonly playerCount: ChoiceGroup;
   private readonly nameRows: NameRow[];
@@ -51,8 +58,12 @@ export class SetupPanel {
   /** `generatedNames` has a random name for every seat, which also stands in for a blank field. */
   constructor(private readonly generatedNames: readonly string[], handlers: SetupPanelHandlers) {
     this.form = new GameForm(AI_COUNTS, handlers);
-    this.playerCount = new ChoiceGroup('Players', PLAYER_COUNTS, (playerCount) =>
-      handlers.onChange({ playerCount }),
+    this.playerCount = new ChoiceGroup(
+      'Players',
+      PLAYER_COUNTS,
+      (playerCount) => handlers.onChange({ playerCount }),
+      String,
+      'players',
     );
     query(this.playerCount.element, '.setting-label').append(this.form.playerOptions);
 
@@ -71,12 +82,22 @@ export class SetupPanel {
       '<button type="button" class="secondary-btn online-btn">Play Online</button>',
     );
     onlineButton.addEventListener('click', handlers.onPlayOnline);
-    this.form.actions.append(onlineButton);
+    this.learnButton.addEventListener('click', handlers.onLessons);
+    this.form.actions.append(this.learnButton, onlineButton);
     query(this.element, '.menu-columns').append(this.form.options);
     query(this.element, '.title-row').prepend(new TitleArt().element);
     query(this.element, '.menu-box').append(this.form.startRow, this.form.actions);
     query(this.element, '.help-btn').addEventListener('click', handlers.onHelp);
     query(this.element, '.settings-btn').addEventListener('click', handlers.onSettings);
+  }
+
+  /** Draws the eye of new players to the tutorial. */
+  setLearnGlowing(isGlowing: boolean) {
+    this.learnButton.classList.toggle('glowing', isGlowing);
+  }
+
+  closeDialogs() {
+    this.form.closeDialogs();
   }
 
   update({ settings, match }: LocalView) {

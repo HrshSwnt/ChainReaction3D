@@ -89,7 +89,7 @@ export class GameForm {
     this.timer = new TimerSetting(onChange);
     this.hints = new HintSetting((hints) => this.changeHints(hints, handlers));
     this.series = new SeriesSetting(onChange);
-    this.votes = createToggle('Vote on games', (hasVotes) => onChange({ hasVotes }));
+    this.votes = createToggle('Vote on games', (hasVotes) => onChange({ hasVotes }), 'votes');
     this.order = new OrderDialog((seats) => handlers.onOrder(seats));
     this.playerOptions.append(this.series.scoring);
     query(this.playerOptions, '.order-btn').addEventListener('click', () => this.order.open());
@@ -101,6 +101,7 @@ export class GameForm {
       this.hints.element,
       this.votes.element,
       this.order.element,
+      this.mode.dialog.element,
     );
     this.startButton.before(this.series.gameCount, this.series.surprise);
     this.startButton.addEventListener('click', () => handlers.onStart());
@@ -114,6 +115,11 @@ export class GameForm {
     const change = () => onChange(hints);
     if (this.match && isSeriesOn(this.match)) onAsk(askAboutHints(this.match, hints), change);
     else change();
+  }
+
+  closeDialogs() {
+    this.order.close();
+    this.mode.dialog.close();
   }
 
   update(match: Match, { maxAI, canManage, canStart, startsVote = false }: FormState) {
@@ -132,7 +138,7 @@ export class GameForm {
     const isVoting = match.vote !== null;
     const canChoose = canManage && !isVoting;
     this.options.hidden = this.playerOptions.hidden = this.startRow.hidden = !canChoose;
-    if (!canChoose) this.order.close();
+    if (!canChoose) this.closeDialogs();
     this.order.update(listSeats(match), match.first);
     this.clearButton.hidden = !canManage || !hasScores(match);
     this.newVoteButton.hidden = !canChoose || !hasVotes || startsVote || !canStart;

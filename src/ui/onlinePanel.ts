@@ -12,8 +12,10 @@ import { Countdown } from './countdown';
 import { createElement, query } from './dom';
 import { GameForm } from './gameForm';
 import type { GameFormHandlers } from './gameForm';
+import { helpMark } from './helpMark';
 import { describeHints } from './hintSetting';
 import { describeMode } from './modeSetting';
+import { describePowerUpRules } from './partyDialog';
 import { icon } from './icons/icons';
 import type { IconName } from './icons/icons';
 import { PlayerDialog } from './playerDialog';
@@ -44,7 +46,7 @@ export interface OnlinePanelHandlers extends Omit<GameFormHandlers, 'onChange'>,
   onLeave(): void;
   onBack(): void;
   /** `inRoom` is whether that leaves out what does not apply to a room. */
-  onHelp(options: { inRoom: boolean }): void;
+  onHelp(): void;
   onSettings(): void;
 }
 
@@ -107,7 +109,7 @@ export class OnlinePanel {
             <div class="menu-columns">
               <div class="players-column">
                 <div class="setting-label">
-                  Players
+                  <span>Players${helpMark('order', 'Players')}</span>
                 </div>
                 <div class="name-list room-players" aria-live="polite"></div>
               </div>
@@ -147,9 +149,7 @@ export class OnlinePanel {
     });
     this.element.append(this.playerDialog.element);
 
-    query(this.element, '.help-btn').addEventListener('click', () =>
-      handlers.onHelp({ inRoom: this.room !== null }),
-    );
+    query(this.element, '.help-btn').addEventListener('click', handlers.onHelp);
     query(this.element, '.settings-btn').addEventListener('click', handlers.onSettings);
     query(this.element, '.join-form').addEventListener('submit', (event) => {
       event.preventDefault();
@@ -249,8 +249,10 @@ export class OnlinePanel {
     if (!this.room) return;
     const { lobby, nextGameAt } = this.room;
     const starter = findScore(lobby, lobby.first)?.name;
+    // Votes are not about these, so they are worth knowing before.
+    const rules = describePowerUpRules(lobby);
     const setup = lobby.startsVote
-      ? 'Everyone votes on the mode and board'
+      ? `Everyone votes on the mode and board${rules && ` (in Party: ${rules})`}`
       : `${describeMode(lobby)}, ${describeBoard(lobby)}`;
     const options = `${setup}, ${describeAIs(lobby)}, ${describeTimer(lobby)}${describeHints(lobby)}${describeSeries(lobby)}`;
     let status = 'Waiting for the host to start…';

@@ -73,6 +73,8 @@
   --slide-ease: steps(4);
   --fade-time: 0s;
   --font: var(--pixel-font);
+  --cell-round: 0px;
+  --ball-round: 0px;
   font-synthesis: none;
 
   *,
@@ -122,7 +124,7 @@
 
   :is(.primary-btn, .secondary-btn, .hud-btn, .power-btn, .emote-btn, .theme-btn, select),
   .button-group button,
-  .party-options button {
+  .party-btn {
     border-width: 2px;
     box-shadow:
       inset 2px 2px 0 rgb(255 255 255 / 0.14),
@@ -131,7 +133,7 @@
 
   :is(.primary-btn, .secondary-btn, .hud-btn, .power-btn, .emote-btn),
   .button-group button,
-  .party-options button {
+  .party-btn {
     &:active:not(:disabled) {
       box-shadow:
         inset 2px 2px 0 rgb(0 0 0 / 0.28),
@@ -142,6 +144,10 @@
   .primary-btn {
     background: var(--accent);
   }
+
+  :is(.topic-btn, .lesson-btn, .help-row) {
+    border-width: 2px;
+  }
 }
 
 /* Comics */
@@ -151,7 +157,13 @@
   --slide-ease: ease-out;
   --fade-time: 0.1s;
   --font: var(--cel-font);
+  --cell-round: 4px;
   font-weight: 500;
+
+  .mini-board :is(.ball, .cell) {
+    stroke: var(--border);
+    stroke-width: 1;
+  }
 
   .icon .tint {
     opacity: 0.4;
@@ -203,7 +215,7 @@
   :is(.primary-btn, .secondary-btn, .hud-btn, .power-btn, .emote-btn, .theme-btn, .name-row, .player-item, .current-player, select),
   .text-input,
   .button-group button,
-  .party-options button {
+  .party-btn {
     border: 2px solid var(--border);
   }
 
@@ -221,20 +233,14 @@
     border-color: var(--player-color);
   }
 
+  :is(.topic-btn, .lesson-btn, .help-row):not(.next, .marked) {
+    border: 2px solid var(--border);
+  }
+
   /* Ink would look like a full bar. */
   .power-bar,
   .power-pips span:not(.filled) {
     background-color: color-mix(in srgb, var(--border) 25%, var(--bg-tertiary));
-  }
-
-  /* The ink around them does not show which are on. */
-  .party-options button[aria-pressed='true'] {
-    background: color-mix(in srgb, var(--accent) 45%, var(--bg-tertiary));
-  }
-
-  /* These have no room to spare. */
-  .party-options > * {
-    letter-spacing: -0.02em;
   }
 
   .primary-btn {
@@ -268,7 +274,7 @@
   :is([data-style='pixel'], [data-style='cel']) {
     :is(.primary-btn, .secondary-btn, .hud-btn, .power-btn, .emote-btn, .theme-btn, .name-row, select),
     .button-group button,
-    .party-options button {
+    .party-btn {
       border-width: 1.5px;
     }
 
@@ -284,7 +290,7 @@
     .toggle,
     .select-row,
     .setting-group,
-    .party-options {
+    .party-btn {
       margin-bottom: 3px;
     }
 

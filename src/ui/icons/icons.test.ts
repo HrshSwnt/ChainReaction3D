@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
+import { HELP_TOPICS } from '../../app/helpCards';
 import { COURSES } from '../../app/lessons';
 import { EMOTES } from '../../game/emotes';
-import { OPTIONS } from '../helpDialog';
 import { POWER_UP_TEXTS } from '../powerUpTexts';
 import { icon, withIcons } from './icons';
 import type { IconName } from './icons';
 
-const TEXTS = JSON.stringify([COURSES, EMOTES, OPTIONS, POWER_UP_TEXTS]);
+const TEXTS = JSON.stringify([COURSES, EMOTES, HELP_TOPICS, POWER_UP_TEXTS]);
 
 describe('icons', () => {
   it('exist for every name in a text', () => {

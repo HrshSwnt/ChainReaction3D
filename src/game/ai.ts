@@ -1,6 +1,6 @@
 import { allPositions, getCell, getCriticalMass, getNeighbors } from './board';
 import { getLegalMoves, isAlive, playMove } from './engine';
-import { MAX_SAVED, withoutSurprises } from './party';
+import { getRoom, withoutSurprises } from './party';
 import type { Board, GameState, PartyState, Position } from './types';
 import { isDoomed, isWalledOff } from './zones';
 
@@ -73,7 +73,7 @@ export function evaluateParty(
   if (!party) return 0;
   // A full bar is as good as a saved power-up if there is room for it.
   const isFull = party.offers[playerId] !== null;
-  const powerUps = Math.min(MAX_SAVED, party.saved[playerId].length + (isFull ? 1 : 0));
+  const powerUps = Math.min(getRoom(party), party.saved[playerId].length + (isFull ? 1 : 0));
   const crates = party.crates.filter(
     (crate) => crate.isLocked && getCell(board, crate)!.owner === playerId,
   );

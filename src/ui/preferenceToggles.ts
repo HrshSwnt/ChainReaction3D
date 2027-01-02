@@ -18,13 +18,15 @@ export class PreferenceToggles {
   private readonly tapToConfirm: ReturnType<typeof createToggle>;
 
   constructor({ onFlat, onPreferences }: PreferenceHandlers) {
-    this.flat = createToggle('2D Grid', onFlat);
+    this.flat = createToggle('2D Grid', onFlat, 'flat');
     this.sound = createToggle('Sound Effects', (soundEnabled) => onPreferences({ soundEnabled }));
     // Makes a sound of its own.
     this.sound.element.classList.add('sound-toggle');
     this.music = createToggle('Music', (musicEnabled) => onPreferences({ musicEnabled }));
-    this.tapToConfirm = createToggle('Tap to Confirm', (tapToConfirm) =>
-      onPreferences({ tapToConfirm }),
+    this.tapToConfirm = createToggle(
+      'Tap to Confirm',
+      (tapToConfirm) => onPreferences({ tapToConfirm }),
+      'confirm',
     );
     const toggles = [this.flat, this.sound, this.music, this.tapToConfirm];
     this.elements = toggles.map(({ element }) => element);

@@ -1,197 +1,182 @@
-import type { Course } from '../app/lessons';
-import { BAR_SIZE, CRATE_ROUNDS, MAX_SAVED } from '../game/party';
-import { POWER_UPS } from '../game/types';
-import { SPECIAL_COUNT } from '../game/specialCells';
-import { CLOSED_ROUNDS } from '../game/zones';
+import { HELP_TOPICS } from '../app/helpCards';
+import type { HelpCard, HelpTopic } from '../app/helpCards';
+import { prefersReducedMotion } from '../reducedMotion';
 import { createElement, query } from './dom';
-import { withIcons } from './icons/icons';
-import { POWER_UP_TEXTS } from './powerUpTexts';
+import { createPicture } from './helpPicture';
+import { icon, withIcons } from './icons/icons';
+import { MOVE_MS, getEasing } from './motion';
 
-interface Explanation {
-  name: string;
-  /** What is in curly brackets is an icon. */
-  text: string;
-  /** What each choice does, when their names do not say enough. */
-  choices?: [name: string, text: string][];
-  /** Only in the menu for games on one device. */
-  isLocal?: boolean;
+/** How far a finger has to move to the side to turn a card. */
+const SWIPE_PX = 40;
+
+interface HelpOptions {
+  /** Starts with this card instead of the list of topics. */
+  card?: string;
+  /** Leaves out what only applies to one device. */
+  inRoom: boolean;
+  /** Whether lessons can be started from here. */
+  canLearn: boolean;
 }
 
-export const OPTIONS: readonly Explanation[] = [
-  {
-    name: 'Classic and Party',
-    text: 'The mode decides whether luck plays a part:',
-    choices: [
-      ['Classic', 'pure strategy, with no luck involved.'],
-      ['Party', 'the same rules, plus power-ups from your power bar and from crates, zones that change part of the board, and special cells.'],
-    ],
-  },
-  {
-    name: 'Power Bar',
-    text: `In Party games, a reaction on your turn earns 3 of the ${BAR_SIZE} points you need while less than half of the board is taken, and 1 after that. A full bar lets you choose one of two power-ups. From the third turn in a row without a reaction, the bar drains faster and faster.`,
-  },
-  {
-    name: 'Crates',
-    text: `In Party games, these land on empty cells every ${CRATE_ROUNDS} rounds and unlock a round later. They give a random power-up to whoever owns the cell, or is first to take it. Without them, power-ups only come from the power bar.`,
-  },
-  {
-    name: 'Zones',
-    text: `In Party games, nobody can place a ball in part of the board for ${CLOSED_ROUNDS} rounds between crates. Its border pulses for a round before that. Anyone without a move outside misses their turn. There are three kinds, which mixed zones choose from at random:`,
-    choices: [
-      ['{closed} Closed', 'reactions still go through, and so does every power-up except Double.'],
-      ['{clear} Clear', 'everything inside vanishes, and anyone with no ball outside is out. The zone then swallows balls that fly into it. This happens at most twice per game.'],
-      ['{freeze} Freeze', 'balls inside lose their colour and nothing can touch them. Take someone’s last ball outside, and their frozen ones are yours.'],
-    ],
-  },
-  {
-    name: 'Special Cells',
-    text: `In Party games, some random cells change every ${CRATE_ROUNDS} rounds. The number above each starts at ${SPECIAL_COUNT} and drops with every explosion. At zero, the cell is normal again. Nothing explodes by itself: a cell that is suddenly full enough waits for one more ball.`,
-    choices: [
-      ['{unstable} Unstable', 'explodes one ball early, but still sends one to every neighbour. The missing ball appears from nowhere.'],
-      ['{sturdy} Sturdy', 'needs one more ball to explode, and keeps it afterwards.'],
-      ['{block} Block', `nobody can place a ball there. It swallows ${SPECIAL_COUNT} balls before it breaks, and stays until then.`],
-    ],
-  },
-  {
-    name: 'Power-ups',
-    text: `Save up to ${MAX_SAVED}, and use one per turn before placing your ball. If power-ups are hidden, others only see how many you have.`,
-    choices: POWER_UPS.map((powerUp) => {
-      const { icon, name, help } = POWER_UP_TEXTS[powerUp];
-      return [`{${icon}} ${name}`, help];
-    }),
-  },
-  { name: 'Board Size', text: 'Bigger boards make for longer games. Shapes with gaps have more corners and edges, where cells explode sooner. Fold and Corner wrap the board over a box, and balls fly around its edges.' },
-  { name: 'Players', text: 'How many take part, including AI players. Tap a name to change it.', isLocal: true },
-  {
-    name: 'Turn Order',
-    text: 'Tap {order} above the players to move them up or down, or to shuffle them. AI players can go anywhere. After a change, whoever is on top starts the next game. In a room, only the host can do this.',
-  },
-  {
-    name: 'AI Players',
-    text: 'How many of the players the computer controls, and how well they play:',
-    choices: [
-      ['Very easy', 'mostly places balls at random.'],
-      ['Easy', 'overlooks most of its good moves.'],
-      ['Medium', 'finds the best move for right now.'],
-      ['Hard', 'also thinks about what the others could do next.'],
-      ['Very hard', 'looks as many turns ahead as it can.'],
-    ],
-  },
-  {
-    name: 'Turn Timer',
-    text: 'How long each player has to move, and what happens if they run out of time:',
-    choices: [
-      ['AI moves', 'the AI makes a good move for them.'],
-      ['Skip turn', 'they miss the turn. The AI still places their first ball.'],
-      ['Next player moves', 'the next player places the ball for them, then has their own turn.'],
-    ],
-  },
-  {
-    name: 'Hints',
-    text: 'Tap {hint} on your turn to see what a very hard AI player would do, including with power-ups. The hint stays until you have placed your ball, and everyone sees that you used one. You choose how many each player gets per game. Undo does not give any back. If hints are only for players who are behind, whoever trails the leader when a game starts gets them, marked with {hint} in the score. In a series, only its own score counts. Nobody trails in the first game, so there are no hints yet.',
-  },
-  {
-    name: 'Score',
-    text: 'You get a point for each player who is out before you, so a win earns the most. With Score: wins, only games won count. Everyone takes turns to go first.',
-  },
-  {
-    name: 'Series',
-    text: 'Plays several games back to back, with a short break to look at the score. Whoever gets the most points wins a {trophy}, and there are awards for the longest chain reaction, the most captures and the best comeback. The total carries on. Hold stops the countdown, so that you can change something.',
-  },
-  {
-    name: 'Surprise Boards',
-    text: 'In a series, the first game is on the board you choose. After that:',
-    choices: [
-      ['Same board', 'nothing changes.'],
-      ['Any board', 'every game has another shape, and the size varies.'],
-      ['Anything', 'some games are also in the other mode.'],
-    ],
-  },
-  {
-    name: 'Vote on Games',
-    text: 'Before each game in a room, three random games come up, and everyone can vote for 15 seconds. Most votes wins. If that is a tie, or nobody votes, luck decides. The host then has 5 seconds to turn it down and choose something else. Nobody has to vote.',
-  },
-  {
-    name: 'View',
-    text: 'During a game, drag the board to turn it. Pinch or scroll to zoom in, then move around with two fingers or the right mouse button. Tap {view} to go back.',
-  },
-  {
-    name: 'Theme',
-    text: 'Colours for the board and menus. The full themes also change the font, the icons and how everything is drawn: as pixel art, or like a comic. To switch during a game, pause it or tap {settings}. AMOLED is pure black, which saves power on OLED screens.',
-  },
-  {
-    name: '2D Grid',
-    text: 'Shows a plain grid from straight above instead of cubes. Dragging it only moves it, once zoomed in. To switch during a game, pause it or tap {settings}. Fold and Corner always stay in 3D.',
-  },
-  {
-    name: 'Tap to Confirm',
-    text: 'Tap a cell once to pick it and again to place the ball, so a slip does not cost a turn.',
-  },
-  {
-    name: 'Engine',
-    text: 'What works out the rules and the moves of AI players on this device. All three play exactly alike, and the board is always drawn the same way. You can switch at any time, even during a game or in a room:',
-    choices: [
-      ['TypeScript', 'what the game was first written in.'],
-      ['WASM (C++) and WASM (Rust)', 'the same in two other languages, built to WebAssembly. AI players decide faster.'],
-    ],
-  },
-  { name: 'Sound Effects', text: 'Sounds for moves, explosions and wins.' },
-  { name: 'Music', text: 'Calm in menus, and livelier the longer a chain reaction gets.' },
-];
-
-/** Explains the options, and leads to the tutorial. */
+/** Explains the game in short cards, one topic after another. */
 export class HelpDialog {
   readonly element = createElement(`
-    <dialog class="help-dialog" aria-labelledby="help-title">
+    <dialog class="help-dialog" tabindex="-1" aria-labelledby="help-title">
       <div class="help-content">
         <div class="menu-header">
-          <h2 id="help-title">Help</h2>
+          <h2 id="help-title"></h2>
+          <span class="help-count"></span>
           <button type="button" class="link-btn close-btn">Close</button>
         </div>
-        <div class="learn-actions">
-          <button type="button" class="secondary-btn" data-course="basics">Learn to Play</button>
-          <button type="button" class="secondary-btn" data-course="party">Learn Party</button>
+        <div class="help-page" aria-live="polite"></div>
+        <div class="help-nav">
+          <button type="button" class="secondary-btn back-btn">Back</button>
+          <span class="help-dots" aria-hidden="true"></span>
+          <button type="button" class="primary-btn next-btn">Next</button>
         </div>
-        <dl></dl>
       </div>
     </dialog>
   `) as HTMLDialogElement;
-  private readonly learnActions = query(this.element, '.learn-actions');
+  private readonly title = query(this.element, 'h2');
+  private readonly count = query(this.element, '.help-count');
+  private readonly page = query(this.element, '.help-page');
+  private readonly nav = query(this.element, '.help-nav');
+  private readonly dots = query(this.element, '.help-dots');
+  private readonly nextButton = query(this.element, '.next-btn');
+  private options: HelpOptions = { inRoom: false, canLearn: false };
+  /** Which card is open, or null for the list of topics. */
+  private current: { topic: number; card: number } | null = null;
+  /** Aborted when a card closes, so that its picture stops. */
+  private playing: AbortController | null = null;
 
-  constructor(onLearn: (course: Course) => void) {
-    query(this.element, 'dl').append(...OPTIONS.map(createExplanation));
+  constructor(
+    private readonly onTry: (lesson: string) => void,
+    /** Stands in for the title during a vote. */
+    voteNotice: HTMLElement,
+  ) {
+    this.title.before(voteNotice);
     query(this.element, '.close-btn').addEventListener('click', () => this.close());
-    for (const button of this.learnActions.querySelectorAll('button')) {
-      button.addEventListener('click', () => onLearn(button.dataset.course as Course));
-    }
+    query(this.element, '.back-btn').addEventListener('click', () => this.turn(-1));
+    this.nextButton.addEventListener('click', () => this.turn(1));
     // The dialog's content fills it, so only the backdrop leads to a click on itself.
     this.element.addEventListener('click', (event) => {
       if (event.target === this.element) this.close();
     });
+    this.element.addEventListener('close', () => {
+      // This comes a little late, when it may be open again.
+      if (!this.element.open) this.playing?.abort();
+    });
+    this.element.addEventListener('keydown', ({ key }) => {
+      if (key === 'ArrowLeft') this.turn(-1);
+      if (key === 'ArrowRight') this.turn(1);
+    });
+    this.listenForSwipes();
   }
 
-  /** In an online room, this leaves out what only applies to one device. */
-  open({ inRoom }: { inRoom: boolean }) {
-    this.learnActions.hidden = inRoom;
-    this.element
-      .querySelectorAll<HTMLElement>('.local-option')
-      .forEach((option) => (option.hidden = inRoom));
-    this.element.showModal();
-    this.element.scrollTop = 0;
+  open(options: HelpOptions) {
+    this.options = options;
+    const topic = HELP_TOPICS.findIndex(({ cards }) => cards.some(({ id }) => id === options.card));
+    const card = topic < 0 ? -1 : this.listCards(topic).findIndex(({ id }) => id === options.card);
+    this.show(card < 0 ? null : { topic, card });
+    if (!this.element.open) this.element.showModal();
   }
 
   close() {
     this.element.close();
   }
-}
 
-function createExplanation({ name, text, choices, isLocal }: Explanation): HTMLElement {
-  const list = choices?.map(([choice, effect]) => `<li><b>${choice}:</b> ${effect}</li>`).join('');
-  const details = `${text}${list ? `<ul>${list}</ul>` : ''}`;
-  return createElement(`
-    <div class="${isLocal ? 'local-option' : ''}">
-      <dt>${name}</dt>
-      <dd>${withIcons(details)}</dd>
-    </div>
-  `);
+  private listCards(topic: number): HelpCard[] {
+    return HELP_TOPICS[topic].cards.filter(({ isLocal }) => !isLocal || !this.options.inRoom);
+  }
+
+  /** Goes on to the next card or back to the last one, from topic to topic. */
+  private turn(by: 1 | -1) {
+    if (!this.current) {
+      if (by === 1) this.show({ topic: 0, card: 0 }, by);
+      return;
+    }
+    const { topic } = this.current;
+    const card = this.current.card + by;
+    if (card < 0) this.show(null, by);
+    else if (card < this.listCards(topic).length) this.show({ topic, card }, by);
+    else if (topic + 1 < HELP_TOPICS.length) this.show({ topic: topic + 1, card: 0 }, by);
+    else this.close();
+  }
+
+  private show(open: { topic: number; card: number } | null, by: 1 | -1 | 0 = 0) {
+    this.playing?.abort();
+    this.playing = new AbortController();
+    this.current = open;
+    this.nav.hidden = !open;
+    if (!open) {
+      this.title.textContent = 'Help';
+      this.count.textContent = '';
+      this.page.replaceChildren(this.createTopics());
+    } else {
+      const cards = this.listCards(open.topic);
+      const card = cards[open.card];
+      this.title.textContent = HELP_TOPICS[open.topic].title;
+      this.count.textContent = `${open.card + 1} of ${cards.length}`;
+      this.dots.innerHTML = cards.map((_, i) => `<i class="${i === open.card ? 'current' : ''}"></i>`).join('');
+      const isLast = open.topic + 1 === HELP_TOPICS.length && open.card + 1 === cards.length;
+      this.nextButton.textContent = isLast ? 'Done' : 'Next';
+      this.page.replaceChildren(this.createCard(card, this.playing.signal));
+    }
+    // The button that had it may be gone, and then the arrow keys would do nothing.
+    if (this.element.open && !this.element.contains(document.activeElement)) this.element.focus();
+    if (by === 0 || prefersReducedMotion()) return;
+    const frames = [{ opacity: 0, transform: `translateX(${by * 28}px)` }, { opacity: 1, transform: 'none' }];
+    this.page.firstElementChild!.animate(frames, { duration: MOVE_MS, easing: getEasing('--slide-ease') });
+  }
+
+  private createTopics(): HTMLElement {
+    const list = createElement('<div class="help-topics"></div>');
+    list.append(...HELP_TOPICS.map((topic, i) => this.createTopic(topic, i)));
+    return list;
+  }
+
+  private createTopic({ title, icon: name }: HelpTopic, topic: number): HTMLElement {
+    const button = createElement(`
+      <button type="button" class="topic-btn">${icon(name)}<span>${title}</span></button>
+    `);
+    button.addEventListener('click', () => this.show({ topic, card: 0 }, 1));
+    return button;
+  }
+
+  private createCard({ title, text, picture, lesson }: HelpCard, signal: AbortSignal): HTMLElement {
+    const card = createElement(`
+      <article class="help-card">
+        <div class="help-picture"></div>
+        <div class="help-text">
+          <h3>${withIcons(title)}</h3>
+          <p>${withIcons(text)}</p>
+        </div>
+      </article>
+    `);
+    const shown = createPicture(picture);
+    query(card, '.help-picture').append(shown.element);
+    shown.play(signal);
+    if (lesson && this.options.canLearn) {
+      const button = createElement(
+        `<button type="button" class="secondary-btn try-btn">${icon('learn')} Try It</button>`,
+      );
+      button.addEventListener('click', () => this.onTry(lesson));
+      query(card, '.help-text').append(button);
+    }
+    return card;
+  }
+
+  private listenForSwipes() {
+    let start: { id: number; x: number; y: number } | null = null;
+    this.page.addEventListener('pointerdown', ({ pointerId, clientX, clientY, isPrimary }) => {
+      start = isPrimary ? { id: pointerId, x: clientX, y: clientY } : null;
+    });
+    this.element.addEventListener('pointerup', ({ pointerId, clientX, clientY }) => {
+      if (!start || start.id !== pointerId) return;
+      const [dx, dy] = [clientX - start.x, clientY - start.y];
+      start = null;
+      if (Math.abs(dx) >= SWIPE_PX && Math.abs(dx) > 2 * Math.abs(dy)) this.turn(dx < 0 ? 1 : -1);
+    });
+    this.element.addEventListener('pointercancel', () => (start = null));
+  }
 }

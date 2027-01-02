@@ -26,7 +26,7 @@ which `random() < attention`.
 What an AI player does when it is the mover:
 
 1. In Classic, or if it moves for someone else, [choose a ball](#choosing-a-ball).
-2. If it has an offer and fewer than two power-ups saved, pick one. `notice` the two. If it notices none,
+2. If it can pick from an offer, pick one. `notice` the two. If it notices none,
    take the first. If one, take that. If both, [compare them](#picking-a-power-up).
 3. Otherwise see whether [using a power-up](#using-a-power-up) is worth it. If so, do that. If not, choose
    a ball.
@@ -90,14 +90,14 @@ If there is a `clear` zone that has not closed yet and the player has no cell ou
 
 Nothing in Classic. Otherwise:
 
-- 6 for each power-up saved. A full bar (an offer) counts as one more, up to 2 in total.
+- 6 for each power-up saved. A full bar (an offer) counts as one more, but never more than there is [room](2-party.md) for.
 - 5 for each locked crate on an own cell.
 - 0.25 for each point on the bar, unless it is full.
 
 ## Looking ahead
 
 This tries every move, every reply and so on, as if everyone else were against the player. Most of the
-time goes into this. It is worth having its own compact copy of the board: version 2.3.0 uses one array
+time goes into this. It is worth having its own compact copy of the board: version 2.4.0 uses one array
 each for owners, balls, critical masses and special numbers, and one such board for every turn ahead.
 
 It knows about shields, grounded players, special cells, the zone on the board and when rounds end. It

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { allPositions, countBalls, getCell, getCriticalMass, isSame } from '../game/board';
 import { getLegalMoves, playAction } from '../game/engine';
-import { CRATE_ROUNDS, MAX_SAVED } from '../game/party';
+import { CRATE_ROUNDS, PARTY_DEFAULTS } from '../game/party';
 import { getTargets } from '../game/powerUps';
 import { POWER_UPS } from '../game/types';
 import type { Action, ActionResult, GameState, Position, PowerUp } from '../game/types';
@@ -117,7 +117,7 @@ describe('lessons', () => {
     const crate = playLesson('Open a crate');
     expect(crate.start.party!.saved[YOU]).toHaveLength(0);
     expect(crate.end.party!.saved[YOU]).toHaveLength(1);
-    expect(MAX_SAVED).toBe(2);
+    expect(PARTY_DEFAULTS).toMatchObject({ stackSize: 2, usesPerTurn: 1 });
   });
 
   it('shows what the text about closed zones says', () => {
@@ -433,6 +433,12 @@ describe('Tutorial', () => {
 
     tutorial.retry();
     expect(lesson().powerUps!.state.party!.saved[YOU]).toEqual(['shield', 'steal']);
+  });
+
+  it('can start with any lesson', () => {
+    const { tutorial, lesson } = setup();
+    tutorial.start('party', 8);
+    expect(lesson()).toMatchObject({ title: '{fuse} Fuse', step: 9, stepCount: 14 });
   });
 
   it('forgets a move that was still running when the lesson was left', async () => {

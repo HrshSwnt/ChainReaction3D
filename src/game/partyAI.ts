@@ -3,7 +3,7 @@ import { allPositions, getCell } from './board';
 import { SKILLS, notice } from './difficulty';
 import type { Difficulty } from './difficulty';
 import { canUsePowerUp, getLegalMoves, playAction, playMove } from './engine';
-import { MAX_SAVED, withoutSurprises } from './party';
+import { canPick, withoutSurprises } from './party';
 import { isValidUse } from './powerUps';
 import { searchMove } from './search';
 import type { SearchLimits } from './search';
@@ -32,7 +32,7 @@ export function chooseAction(
   const { attention, search } = SKILLS[difficulty];
   const limits = search && USE_SEARCH;
   const offer = party.offers[currentPlayerId];
-  if (offer && party.saved[currentPlayerId].length < MAX_SAVED) {
+  if (offer && canPick(party, currentPlayerId)) {
     const [noticed = offer[0], other] = notice([...offer], attention, random);
     return { pick: other ? choosePick(state, offer, random, limits) : noticed };
   }
@@ -74,7 +74,7 @@ function choosePick(
   const playerId = state.currentPlayerId;
   const rated = offer.map((pick) => {
     const after = playAction(state, { pick })!.state;
-    const picked = { ...after, party: { ...after.party!, hasUsedPowerUp: false } };
+    const picked = { ...after, party: { ...after.party!, used: 0 } };
     const uses = shortlist(picked, pick, random);
     const values = uses.map((use) => foresee(tryUse(picked, use, random), playerId, random, limits));
     return { pick, value: Math.max(-Infinity, ...values) };

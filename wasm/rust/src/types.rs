@@ -3,7 +3,9 @@
 pub const MAX_SIZE: usize = 11;
 pub const MAX_CELLS: usize = MAX_SIZE * MAX_SIZE;
 pub const MAX_PLAYERS: usize = 6;
-pub const MAX_SAVED: usize = 2;
+pub const MAX_SAVED: usize = 3;
+/// How many power-ups someone can use in a turn.
+pub const MAX_USES: usize = 3;
 
 /// Turns the numbers that JavaScript uses into an enum and back.
 macro_rules! numbered {
@@ -176,6 +178,21 @@ pub struct PartyOptions {
     pub has_crates: bool,
     pub zones: ZoneChoice,
     pub has_special_cells: bool,
+    /// How many power-ups someone can save. With 0, they use each on their next turn or lose it.
+    pub stack_size: usize,
+    pub uses_per_turn: usize,
+    /// Whether those far behind on the board get better power-ups, and more of them.
+    pub has_catch_up: bool,
+    /// Who is last in the score of a series, with a bit for each. If there is anyone, only they get
+    /// help: their reactions fill the bar faster all game.
+    pub trailing: u32,
+}
+
+impl PartyOptions {
+    /// How many power-ups someone can have at once. With a stack of 0, that is the one to use next.
+    pub fn room(&self) -> usize {
+        self.stack_size.max(1)
+    }
 }
 
 /// What Party mode adds for each player.
@@ -194,10 +211,11 @@ pub struct Party {
     pub round: u32,
     pub turns_left: u32,
     pub bars: [Bar; MAX_PLAYERS],
-    pub has_used_power_up: bool,
+    /// How many power-ups the current player has used this turn.
+    pub used: usize,
     pub crates: List<Crate, MAX_CELLS>,
-    /// At most one for each player, because they last for a turn.
-    pub shields: List<Shield, { 2 * MAX_PLAYERS }>,
+    /// They last for a turn.
+    pub shields: List<Shield, { MAX_USES * MAX_PLAYERS }>,
     pub grounded: List<u8, MAX_PLAYERS>,
     pub clears_left: u32,
     pub zone: Option<Zone>,

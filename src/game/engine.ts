@@ -1,12 +1,12 @@
 import { allPositions, clearBoard, cloneBoard, createBoard, hasBalls } from './board';
 import {
   BAR_SIZE,
-  MAX_SAVED,
+  PARTY_DEFAULTS,
+  canPick,
   cloneParty,
   createParty,
-  drainBar,
+  endTurnOf,
   passTurn,
-  rewardReaction,
   settleBoard,
 } from './party';
 import { removeSpecials } from './specialCells';
@@ -58,7 +58,6 @@ export function createGame(
     (_, id): Player => ({ id, isAI: isAI(id), name: names[id] ?? `Player ${id + 1}` }),
   );
 
-  const defaults = { hasCrates: true, zones: 'none', hasSpecialCells: false } as const;
   return {
     board: createBoard(boardSize, boardShape),
     players,
@@ -68,7 +67,7 @@ export function createGame(
     moves: [],
     actions: [],
     winnerId: null,
-    party: party && createParty({ ...defaults, ...party }, playerCount),
+    party: party && createParty({ ...PARTY_DEFAULTS, ...party }, playerCount),
   };
 }
 
@@ -112,8 +111,7 @@ export function playMove(state: GameState, { x, y }: Position): MoveResult | nul
   takeFrozenBalls(board, state.board, state.party, move.playerId);
   const party = state.party && cloneParty(state.party);
   if (party) {
-    if (waves.length > 0) rewardReaction(party, state);
-    else drainBar(party, move.playerId);
+    endTurnOf(party, state.board, move.playerId, waves.length > 0);
     settleBoard(party, board);
   }
   const next = endIfWon({
@@ -157,7 +155,7 @@ function endTurn(state: GameState, missed: number[] = []): GameState {
     if (state.phase === 'gameover') return state;
     if (!isAlive(state, nextId)) continue;
     if (canMove(state)) return state;
-    drainBar(party, nextId);
+    endTurnOf(party, board, nextId, false);
     party.missed.push(nextId);
   }
 }
@@ -177,7 +175,7 @@ export function isPartyAction(action: Action): action is PartyAction {
 /** Whether an action that led to `after` leaves the same player's turn going. */
 export function isTurnGoingOn(action: Action, after: GameState): boolean {
   if (action === 'hint') return true;
-  return isPartyAction(action) && ('pick' in action || after.party!.hasUsedPowerUp);
+  return isPartyAction(action) && ('pick' in action || after.party!.used > 0);
 }
 
 /** Plays any kind of action without mutating `state`. Returns null if it is not allowed. */
@@ -201,7 +199,7 @@ export function playAction(state: GameState, action: Action): ActionResult | nul
     return { move: null, state: { ...state, actions, moverId: nextAlivePlayer(state) } };
   }
   const party = state.party && cloneParty(state.party);
-  if (party) drainBar(party, state.currentPlayerId);
+  if (party) endTurnOf(party, state.board, state.currentPlayerId, false);
   const board = cloneBoard(state.board);
   return { move: null, state: endTurn({ ...state, board, actions, party }) };
 }
@@ -233,21 +231,22 @@ function playPartyAction(state: GameState, action: PartyAction): ActionResult | 
   settleBoard(party, board);
   const next = endIfWon({ ...state, board, party, actions });
   if (next.phase === 'gameover' || canMove(next)) return { move: null, effect, state: next };
-  drainBar(party, state.currentPlayerId);
+  endTurnOf(party, board, state.currentPlayerId, false);
   return { move: null, effect, state: endTurn(next, [state.currentPlayerId]) };
 }
 
 /** Whether the current player has a power-up and can still use one this turn. */
 export function canUsePowerUp({ party, currentPlayerId }: GameState, powerUp: PowerUp): boolean {
-  return !!party && !party.hasUsedPowerUp && party.saved[currentPlayerId].includes(powerUp);
+  if (!party || party.used >= party.usesPerTurn) return false;
+  return party.saved[currentPlayerId].includes(powerUp);
 }
 
 /** Saves one of the power-ups on offer, or returns null if that is not possible. */
 function pickPowerUp({ party: before, currentPlayerId }: GameState, powerUp: PowerUp) {
   const party = cloneParty(before!);
-  const saved = party.saved[currentPlayerId];
-  if (!party.offers[currentPlayerId]?.includes(powerUp) || saved.length >= MAX_SAVED) return null;
-  saved.push(powerUp);
+  if (!canPick(party, currentPlayerId)) return null;
+  if (!party.offers[currentPlayerId]!.includes(powerUp)) return null;
+  party.saved[currentPlayerId].push(powerUp);
   party.offers[currentPlayerId] = null;
   party.points[currentPlayerId] -= BAR_SIZE;
   return party;

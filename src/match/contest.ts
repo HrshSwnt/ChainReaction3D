@@ -77,12 +77,36 @@ export function findHintSeats({
   if (hintsFor === 'all') return null;
   const isOn = isSeriesOn({ series });
   if (!isOn && gameCount > 1) return [];
-  const players = scores.flatMap((score) => {
-    const count = score[isOn ? 'series' : 'room'][scoring];
-    return score.seat === null ? [] : [{ seat: score.seat, count }];
-  });
+  const players = listPlayers(scores, isOn ? 'series' : 'room', scoring);
   const best = Math.max(...players.map(({ count }) => count));
   return players.filter(({ count }) => count < best).map(({ seat }) => seat);
+}
+
+/**
+ * The seats of whoever is last in the series, in order, who get help in a Party game that allows
+ * it. That is nobody while everyone has the same.
+ */
+export function findTrailing({
+  mode,
+  hasCatchUp,
+  scoring,
+  scores,
+  series,
+}: Pick<Match, 'mode' | 'hasCatchUp' | 'scoring' | 'scores' | 'series'>): number[] {
+  if (mode !== 'party' || !hasCatchUp || !isSeriesOn({ series })) return [];
+  const players = listPlayers(scores, 'series', scoring);
+  const counts = players.map(({ count }) => count);
+  const last = Math.min(...counts);
+  if (last === Math.max(...counts)) return [];
+  const trailing = players.filter(({ count }) => count === last);
+  return trailing.map(({ seat }) => seat).sort((a, b) => a - b);
+}
+
+/** What counts for everyone who is in the next game. */
+function listPlayers(scores: readonly SeatScore[], span: 'series' | 'room', scoring: Scoring) {
+  return scores.flatMap((score) =>
+    score.seat === null ? [] : [{ seat: score.seat, count: score[span][scoring] }],
+  );
 }
 
 /** The score over any number of games, and the series they may be part of. */

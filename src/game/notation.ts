@@ -62,7 +62,7 @@ function formatParty(party: PartyState): string {
     list(party.points),
     list(party.offers.map((offer) => list(offer ?? [], '+'))),
     list(party.saved.map((saved) => list(saved, '+'))),
-    party.hasUsedPowerUp ? 1 : 0,
+    party.used,
     list(party.crates.map(({ x, y, isLocked }) => `${x}.${y}${isLocked ? 'L' : ''}`)),
     list(party.shields.map(({ x, y, playerId }) => `${x}.${y}.${playerId}`)),
     list(party.grounded),

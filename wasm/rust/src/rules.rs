@@ -9,6 +9,15 @@ use crate::types::*;
 type Players = u32;
 
 const BAR_SIZE: u32 = 6;
+/// What a full bar offers those who are catching up.
+const BEST_POWER_UPS: [PowerUp; 3] = [PowerUp::Double, PowerUp::Fuse, PowerUp::Steal];
+
+/// What decides how someone's bar fills, as it was before their ball.
+#[derive(Clone, Copy)]
+struct Standing {
+    is_early: bool,
+    is_helped: bool,
+}
 
 #[derive(Clone, Copy)]
 pub struct Game {
@@ -45,7 +54,7 @@ impl Game {
             round: 0,
             turns_left: self.player_count as u32,
             bars: [bar; MAX_PLAYERS],
-            has_used_power_up: false,
+            used: 0,
             crates: List::new(Crate { cell: 0, is_locked: false }),
             shields: List::new(Shield { cell: 0, player: 0 }),
             grounded: List::new(0),
@@ -181,7 +190,7 @@ impl Game {
             Action::Skip => {
                 let is_allowed = self.has_moved[usize::from(self.current)];
                 if is_allowed {
-                    self.drain_bar(self.current);
+                    self.end_turn_of(self.current, self.find_standing(self.current), false);
                     self.end_turn(None);
                 }
                 is_allowed
@@ -217,14 +226,10 @@ impl Game {
     }
 
     fn place(&mut self, cell: usize, waves: &mut Waves) {
-        let taken = self.all_cells().filter(|&cell| self.cells[cell].owner.is_some()).count();
+        let before = self.find_standing(self.current);
         self.has_moved[usize::from(self.current)] = true;
         self.react(cell, 1, waves);
-        if waves.exploded > 0 {
-            self.reward_reaction(taken);
-        } else {
-            self.drain_bar(self.current);
-        }
+        self.end_turn_of(self.current, before, waves.exploded > 0);
         self.settle();
         if !self.end_if_won() {
             self.end_turn(None);
@@ -344,13 +349,19 @@ impl Game {
 
     // --- Power-ups
 
+    /// What a full bar offers the current player, if they can pick from it now.
+    pub fn open_offer(&self) -> Option<(PowerUp, PowerUp)> {
+        let party = self.party.as_ref()?;
+        let bar = &party.bars[usize::from(self.current)];
+        // With a stack of 0, what someone picks after using another would be gone at the end of the turn.
+        let is_in_time = party.options.stack_size > 0 || party.used == 0;
+        bar.offer.filter(|_| bar.saved.len() < party.options.room() && is_in_time)
+    }
+
     fn pick(&mut self, power_up: PowerUp) -> bool {
-        let Some(party) = &mut self.party else { return false };
+        let is_offered = self.open_offer().is_some_and(|(first, second)| power_up == first || power_up == second);
+        let Some(party) = self.party.as_mut().filter(|_| is_offered) else { return false };
         let bar = &mut party.bars[usize::from(self.current)];
-        let Some((first, second)) = bar.offer else { return false };
-        if bar.saved.len() == MAX_SAVED || (power_up != first && power_up != second) {
-            return false;
-        }
         bar.saved.push(power_up);
         bar.offer = None;
         bar.points -= BAR_SIZE;
@@ -360,7 +371,7 @@ impl Game {
     /// Whether the current player has a power-up, and can still use one this turn.
     pub fn can_use(&self, power_up: PowerUp) -> bool {
         self.party.as_ref().is_some_and(|party| {
-            !party.has_used_power_up && party.bars[usize::from(self.current)].saved.contains(&power_up)
+            party.used < party.options.uses_per_turn && party.bars[usize::from(self.current)].saved.contains(&power_up)
         })
     }
 
@@ -390,6 +401,7 @@ impl Game {
                         self.is_own(usize::from(next)) && !self.is_wall(usize::from(next))
                     })
             }
+            PowerUp::Shield => self.is_own(target) && !self.has_shield(target),
             _ => self.is_own(target),
         }
     }
@@ -398,7 +410,7 @@ impl Game {
     fn use_power_up(&mut self, power_up: PowerUp, target: usize, waves: &mut Waves) {
         let current = self.current;
         let Some(party) = &mut self.party else { return };
-        party.has_used_power_up = true;
+        party.used += 1;
         let saved = &mut party.bars[usize::from(current)].saved;
         let mut is_spent = false;
         // Someone can have the same one twice.
@@ -435,7 +447,7 @@ impl Game {
         }
         self.settle();
         if !self.end_if_won() && !self.can_move() {
-            self.drain_bar(current);
+            self.end_turn_of(current, self.find_standing(current), false);
             self.end_turn(Some(current));
         }
     }
@@ -497,7 +509,7 @@ impl Game {
             if self.can_move() {
                 return;
             }
-            self.drain_bar(self.current);
+            self.end_turn_of(self.current, self.find_standing(self.current), false);
             if let Some(party) = &mut self.party {
                 party.missed.push(self.current);
             }
@@ -507,7 +519,7 @@ impl Game {
     fn pass_turn(&mut self, from: u8) {
         let Some(party) = &mut self.party else { return };
         let to = self.current;
-        party.has_used_power_up = false;
+        party.used = 0;
         party.grounded.retain(|&player| player != from);
         party.shields.retain(|shield| shield.player != to);
 
@@ -553,38 +565,68 @@ impl Game {
         party.crates.retain(|item| {
             let Some(owner) = owner_of(item.cell).filter(|_| !item.is_locked) else { return true };
             let saved = &mut party.bars[usize::from(owner)].saved;
-            if saved.len() < MAX_SAVED {
+            if saved.len() < party.options.room() {
                 saved.push(party.random.draw_from(PowerUp::ALL));
             }
             false
         });
     }
 
-    /// `taken` is how many cells had balls before.
-    fn reward_reaction(&mut self, taken: usize) {
+    /// Whether someone is so far behind on the board that they get help.
+    fn is_catching_up(&self, player: u8) -> bool {
+        let is_possible = |party: &Party| {
+            party.options.has_catch_up && party.options.trailing == 0 && party.round >= 3
+        };
+        if !self.party.as_ref().is_some_and(is_possible) {
+            return false;
+        }
+        let most = (0..self.player_count as u8).map(|other| self.count_balls(other)).max();
+        self.count_balls(player) * 2 <= most.unwrap_or(0)
+    }
+
+    fn find_standing(&self, player: u8) -> Standing {
+        let taken = self.all_cells().filter(|&cell| self.cells[cell].owner.is_some()).count();
+        Standing { is_early: taken * 2 < self.grid.cells.len(), is_helped: self.is_catching_up(player) }
+    }
+
+    /// Brings someone's power bar and power-ups up to date at the end of their turn.
+    fn end_turn_of(&mut self, player: u8, before: Standing, has_reaction: bool) {
+        self.drop_unused(player);
         let Some(party) = &mut self.party else { return };
-        let bar = &mut party.bars[usize::from(self.current)];
-        bar.quiet_turns = 0;
+        let bar = &mut party.bars[usize::from(player)];
+        bar.quiet_turns = if has_reaction || before.is_helped { 0 } else { bar.quiet_turns + 1 };
         if bar.offer.is_some() {
             return;
         }
-        bar.points += if taken * 2 < self.grid.cells.len() { 3 } else { 1 };
+        if has_reaction {
+            let is_doubled = before.is_helped || party.options.trailing >> player & 1 == 1;
+            let points = if before.is_early { 3 } else { 1 };
+            bar.points += if is_doubled { 2 * points } else { points };
+        }
+        if before.is_helped && bar.points < BAR_SIZE {
+            bar.points += 1;
+        }
+        bar.points = bar.points.saturating_sub(bar.quiet_turns.saturating_sub(2));
         if bar.points < BAR_SIZE {
             return;
         }
-        let first = party.random.draw(0, PowerUp::ALL.len() - 1);
-        let second = party.random.draw(0, PowerUp::ALL.len() - 2);
+        let pool = if before.is_helped { &BEST_POWER_UPS } else { PowerUp::ALL };
+        let first = party.random.draw(0, pool.len() - 1);
+        let second = party.random.draw(0, pool.len() - 2);
         // Never the same one twice
         let second = if second >= first { second + 1 } else { second };
-        bar.offer = Some((PowerUp::ALL[first], PowerUp::ALL[second]));
+        bar.offer = Some((pool[first], pool[second]));
     }
 
-    fn drain_bar(&mut self, player: u8) {
-        let Some(party) = &mut self.party else { return };
+    /// With a stack of 0, only what someone found by using something is kept for their next turn.
+    fn drop_unused(&mut self, player: u8) {
+        let Some(party) = self.party.as_mut().filter(|party| party.options.stack_size == 0) else { return };
         let bar = &mut party.bars[usize::from(player)];
-        bar.quiet_turns += 1;
-        if bar.offer.is_none() {
-            bar.points = bar.points.saturating_sub(bar.quiet_turns.saturating_sub(2));
+        if party.used == 0 {
+            bar.saved.clear();
+        }
+        if bar.offer.take().is_some() {
+            bar.points -= BAR_SIZE;
         }
     }
 

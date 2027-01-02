@@ -1,6 +1,7 @@
 import { HINTS_FOR, HINT_LIMITS } from '../app/settings';
 import type { GameOptions, HintLimit, HintsFor } from '../app/settings';
 import { createElement, query } from './dom';
+import { helpMark } from './helpMark';
 
 export type HintOptions = Pick<GameOptions, 'hintLimit' | 'hintsFor'>;
 
@@ -15,7 +16,7 @@ const GROUP_NAMES: Record<HintsFor, string> = {
 export class HintSetting {
   readonly element = createElement(`
     <div class="select-row toggle hint-setting" role="group" aria-label="Hints">
-      <span>Hints</span>
+      <span>Hints${helpMark('hints', 'Hints')}</span>
       <select aria-label="Hints per game"></select>
       <input type="checkbox" role="switch" aria-label="Hints" />
     </div>

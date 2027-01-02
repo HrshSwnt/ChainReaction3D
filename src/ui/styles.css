@@ -498,37 +498,37 @@ html, body {
   font-weight: 600;
 }
 
-.party-options {
+.party-btn {
   display: flex;
+  align-items: center;
   gap: 8px;
+  width: 100%;
   margin-bottom: 20px;
-}
-
-.party-options > * {
-  flex: auto;
-  min-width: 0;
-  padding: 6px;
+  padding: 6px 10px;
   background: var(--bg-tertiary);
   border: 1px solid var(--border);
   border-radius: 8px;
   color: var(--text-primary);
   font: inherit;
   font-size: 0.85rem;
-  white-space: nowrap;
+  text-align: left;
   cursor: pointer;
 }
 
-.party-options .short {
+.party-btn[hidden] {
   display: none;
 }
 
-.party-options button[aria-pressed='true'] {
+.party-btn:hover {
   border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 16%, var(--bg-tertiary));
 }
 
-.party-options button[aria-pressed='false'] {
-  color: var(--text-secondary);
+/* However much was chosen, it stays on one line. */
+.party-summary {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .setting-label,
@@ -782,7 +782,6 @@ html, body {
 
 button:focus-visible,
 .toggle input:focus-visible,
-.party-options > :focus-visible,
 .label-choice select:focus-visible,
 .game-count:focus-visible,
 .surprise:focus-visible,
@@ -1064,9 +1063,483 @@ button:focus-visible,
   flex: none;
 }
 
+/* Beside the name of an option. It adds no height, and reacts to taps around it as well. */
+.help-mark {
+  position: relative;
+  margin: 0 0 0 5px;
+  padding: 0;
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  line-height: 1;
+  opacity: 0.7;
+  cursor: pointer;
+}
+
+.help-mark::after {
+  content: '';
+  position: absolute;
+  inset: -9px -8px;
+}
+
+.help-mark:hover {
+  color: var(--accent);
+  opacity: 1;
+}
+
+/* During a pause, there is no room for them. */
+.pause-options .help-mark {
+  display: none;
+}
+
+/* Always the same size, so that the buttons stay where they are from card to card. */
 .help-dialog {
-  width: min(100% - 24px, 480px);
-  max-height: calc(100dvh - 24px);
+  width: min(100% - 24px, 420px);
+  height: min(100dvh - 24px, 580px);
+  max-height: none;
+  margin: auto;
+  overflow: hidden;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  outline: none;
+  color: var(--text-primary);
+}
+
+.help-dialog::backdrop,
+.lesson-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.7);
+}
+
+.help-content {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100%;
+  padding: 16px 20px;
+}
+
+.help-content h2,
+.lessons-content h2 {
+  font-size: 1.2rem;
+}
+
+.help-count {
+  margin-left: auto;
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+}
+
+/* In place of the title of a window, and no taller, so that nothing moves. */
+.vote-notice {
+  margin: -6px auto -6px 0;
+  animation: vote-notice var(--move-time) var(--move-ease);
+}
+
+/* The title still keeps the line as high as it was. */
+.vote-notice:not([hidden]) ~ h2 {
+  width: 0;
+  overflow: hidden;
+  visibility: hidden;
+  white-space: nowrap;
+}
+
+.vote-notice:not([hidden]) ~ .help-count {
+  display: none;
+}
+
+.vote-notice button {
+  padding: 3px 12px;
+  background: var(--accent);
+  border: none;
+  border-radius: 999px;
+  color: var(--on-accent);
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* Keeps its width while the seconds run down. */
+.vote-notice b {
+  display: inline-block;
+  min-width: 1.3em;
+  text-align: right;
+}
+
+@keyframes vote-notice {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vote-notice {
+    animation: none;
+  }
+}
+
+/* Leaves moving sideways to the cards. */
+.help-page {
+  flex: 1;
+  min-height: 0;
+  touch-action: pan-y;
+}
+
+.help-topics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  gap: 10px;
+  height: 100%;
+}
+
+.topic-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 8px;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--text-primary);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.topic-btn .icon {
+  color: var(--accent);
+  font-size: 2.2rem;
+}
+
+.topic-btn:hover,
+.lesson-btn:hover {
+  border-color: var(--accent);
+}
+
+.help-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  height: 100%;
+}
+
+.help-picture {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-height: 0;
+  padding: 10px;
+  overflow: hidden;
+  background: var(--bg-primary);
+  border-radius: 12px;
+  user-select: none;
+}
+
+.help-text {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 176px;
+}
+
+.help-text h3 {
+  font-size: 1.05rem;
+}
+
+.help-text p {
+  color: var(--text-secondary);
+  font-size: 0.95rem;
+  line-height: 1.4;
+}
+
+.help-text b {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.help-text .try-btn {
+  margin-top: auto;
+  padding: 9px;
+  font-size: 0.95rem;
+}
+
+.help-nav {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.help-nav[hidden] {
+  display: none;
+}
+
+.help-nav button {
+  width: 84px;
+  padding: 10px 0;
+  font-size: 0.95rem;
+}
+
+.help-dots {
+  display: flex;
+  flex: 1;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.help-dots i {
+  width: 6px;
+  height: 6px;
+  background: var(--text-secondary);
+  border-radius: 50%;
+  opacity: 0.35;
+}
+
+.help-dots .current {
+  background: var(--accent);
+  opacity: 1;
+}
+
+/* The small boards in the help */
+.mini-board {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  --player-color: var(--player-0);
+}
+
+.mini-board svg {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  overflow: visible;
+}
+
+.mini-board .cell {
+  rx: var(--cell-round, 2px);
+  fill: var(--bg-tertiary);
+  stroke: var(--border);
+  stroke-width: 0.6;
+}
+
+.mini-board .unstable {
+  stroke: var(--danger);
+  stroke-dasharray: 2 1.5;
+  stroke-width: 1.2;
+}
+
+.mini-board .sturdy {
+  stroke: var(--text-primary);
+  stroke-width: 1.8;
+}
+
+.mini-board .block {
+  fill: var(--text-secondary);
+}
+
+.mini-board text {
+  fill: var(--text-primary);
+  font: 700 5px var(--font);
+  text-anchor: end;
+}
+
+.mini-board .block + text {
+  fill: var(--bg-primary);
+}
+
+.mini-board .ball {
+  rx: var(--ball-round, 3.4px);
+}
+
+.mini-board .crate {
+  fill: color-mix(in srgb, var(--hint) 45%, var(--bg-tertiary));
+  stroke: var(--hint);
+  stroke-width: 1;
+}
+
+.mini-board .crate path {
+  fill: none;
+}
+
+.mini-board .locked {
+  opacity: 0.5;
+}
+
+.mini-board .zone {
+  fill: color-mix(in srgb, var(--danger) 22%, transparent);
+  stroke: var(--danger);
+  stroke-width: 1.4;
+}
+
+.mini-board .zone.freeze {
+  fill: color-mix(in srgb, var(--text-primary) 14%, transparent);
+  stroke: var(--text-primary);
+}
+
+.mini-board .zone.clear {
+  fill: color-mix(in srgb, var(--bg-primary) 75%, transparent);
+}
+
+.mini-board .zone.soon {
+  fill: none;
+  stroke-dasharray: 4 3;
+}
+
+.mini-board .shield {
+  fill: none;
+  stroke-width: 1.4;
+}
+
+.mini-board .marks rect {
+  fill: none;
+  stroke-width: 1.6;
+}
+
+.mini-board .marks .tapped {
+  fill: color-mix(in srgb, var(--text-primary) 14%, transparent);
+}
+
+.mini-board .marks .again {
+  fill: color-mix(in srgb, var(--text-primary) 40%, transparent);
+}
+
+.mini-board .marks .allowed {
+  stroke-dasharray: 2 2;
+}
+
+.mini-board .marks .swallowed {
+  stroke-width: 3;
+}
+
+.mini-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  max-width: 210px;
+  height: 20px;
+}
+
+.mini-bar .power-pips {
+  max-width: none;
+}
+
+.mini-bar[hidden] {
+  display: none;
+}
+
+/* Room for two, so that the bar does not change its length. */
+.mini-saved {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  width: 66px;
+  white-space: nowrap;
+}
+
+.mini-board.flat .cell {
+  rx: 0;
+  fill: none;
+  stroke-width: 1;
+}
+
+.mini-board.themes {
+  padding: 8px;
+  background: var(--bg-primary);
+  border-radius: 8px;
+}
+
+.mini-board.turning svg {
+  animation: help-turn 9s ease-in-out infinite;
+}
+
+@keyframes help-turn {
+  0%,
+  100% {
+    transform: perspective(600px) rotateX(20deg) rotateZ(0);
+  }
+
+  35% {
+    transform: perspective(600px) rotateX(48deg) rotateZ(38deg) scale(0.86);
+  }
+
+  70% {
+    transform: perspective(600px) rotateX(38deg) rotateZ(-30deg) scale(0.9);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mini-board.turning svg {
+    animation: none;
+    transform: perspective(600px) rotateX(48deg) rotateZ(38deg) scale(0.86);
+  }
+}
+
+.help-rows {
+  display: grid;
+  gap: 6px;
+  width: min(100%, 270px);
+}
+
+.help-rows p,
+.help-shapes p {
+  color: var(--text-secondary);
+  font-size: 0.85rem;
+  text-align: center;
+}
+
+.help-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 0.95rem;
+  white-space: nowrap;
+}
+
+.help-row b {
+  margin-left: auto;
+  font-weight: 600;
+}
+
+.help-row.marked {
+  border-color: var(--accent);
+}
+
+.help-row.out span {
+  opacity: 0.45;
+}
+
+.help-shapes {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+}
+
+.help-shapes .board-picture svg {
+  width: min(130px, 24vh);
+  height: min(130px, 24vh);
+}
+
+/* Every lesson of the tutorial */
+.lesson-dialog {
+  width: min(100% - 24px, 520px);
+  max-height: calc(100dvh - 12px);
   margin: auto;
   background: var(--bg-secondary);
   border: 1px solid var(--border);
@@ -1074,57 +1547,254 @@ button:focus-visible,
   color: var(--text-primary);
 }
 
-.help-content {
-  padding: 0 24px 20px;
-}
-
-/* Stays in reach while the explanations scroll. */
-.help-content .menu-header {
-  position: sticky;
-  top: 0;
-  padding: 16px 0 8px;
-  background: var(--bg-secondary);
-}
-
-.help-dialog::backdrop {
-  background: rgba(0, 0, 0, 0.7);
-}
-
-.learn-actions {
+.lessons-content {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 10px;
-  margin-top: 4px;
+  gap: 14px;
+  padding: 16px 20px 20px;
 }
 
-.learn-actions button {
-  padding: 10px 6px;
-  font-size: 0.95rem;
-}
-
-.help-dialog dl {
-  display: grid;
-  gap: 10px;
-  margin-top: 14px;
-  font-size: 0.9rem;
-  line-height: 1.35;
-}
-
-.help-dialog dt {
-  font-weight: 600;
-}
-
-.help-dialog dd {
+.lessons-content h3 {
+  margin-bottom: 6px;
   color: var(--text-secondary);
+  font-size: 0.9rem;
 }
 
-.help-dialog ul {
-  padding-left: 18px;
+.lesson-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  gap: 6px;
 }
 
-.help-dialog b {
+.lesson-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 8px;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border);
+  border-radius: 8px;
   color: var(--text-primary);
-  font-weight: 600;
+  font: inherit;
+  font-size: 0.85rem;
+  line-height: 1.15;
+  text-align: left;
+  cursor: pointer;
+}
+
+.lesson-btn.next {
+  border-color: var(--accent);
+}
+
+.lesson-number {
+  flex: none;
+  width: 1.3em;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.lesson-btn:is(.done, .next) .lesson-number {
+  color: var(--accent);
+}
+
+/* Small phones */
+@media (max-width: 500px) and (max-height: 600px) {
+  .help-dialog {
+    width: calc(100% - 12px);
+    height: calc(100dvh - 12px);
+  }
+
+  .help-content {
+    gap: 8px;
+    padding: 8px 12px 10px;
+  }
+
+  .help-card {
+    gap: 8px;
+  }
+
+  .help-text {
+    gap: 3px;
+    min-height: 158px;
+  }
+
+  .help-text p {
+    font-size: 0.85rem;
+    line-height: 1.3;
+  }
+
+  .help-text .try-btn {
+    padding: 6px;
+    font-size: 0.85rem;
+  }
+
+  .help-nav button {
+    width: 72px;
+    padding: 7px 0;
+  }
+
+  .help-nav {
+    gap: 6px;
+  }
+
+  .topic-btn {
+    font-size: 0.85rem;
+  }
+
+  .lesson-dialog {
+    width: calc(100% - 12px);
+  }
+
+  .lessons-content {
+    gap: 6px;
+    padding: 6px 12px 10px;
+  }
+
+  .lessons-content h3 {
+    margin-bottom: 2px;
+    font-size: 0.8rem;
+  }
+
+  .lesson-list {
+    gap: 4px;
+  }
+
+  .lesson-btn {
+    gap: 5px;
+    min-height: 32px;
+    padding: 1px 5px;
+    font-size: 0.75rem;
+    line-height: 1.05;
+  }
+}
+
+/* Every title stays on one line. The dots show which card this is as well. */
+@media (max-width: 350px) {
+  .help-content h2 {
+    font-size: 1.05rem;
+    white-space: nowrap;
+  }
+
+  .help-count {
+    display: none;
+  }
+}
+
+/* Phones on their side: the text goes beside the picture. */
+@media (max-height: 500px) and (min-width: 460px) {
+  .help-dialog {
+    width: min(100% - 12px, 660px);
+    height: min(100dvh - 12px, 400px);
+  }
+
+  .help-content {
+    gap: 6px;
+    padding: 6px 14px 8px;
+  }
+
+  .help-topics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .help-card {
+    flex-direction: row;
+  }
+
+  .help-picture {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .help-text {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .help-text p {
+    font-size: 0.88rem;
+    line-height: 1.3;
+  }
+
+  .help-text .try-btn {
+    padding: 6px;
+  }
+
+  .help-nav button {
+    padding: 6px 0;
+  }
+
+  .lesson-dialog {
+    width: min(100% - 12px, 760px);
+  }
+
+  .lessons-content {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    gap: 4px 12px;
+    padding: 4px 14px 8px;
+  }
+
+  .lessons-content .menu-header {
+    grid-column: span 2;
+  }
+
+  .lessons-content [role='group']:nth-child(2) .lesson-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lessons-content h3 {
+    margin-bottom: 2px;
+  }
+
+  .lesson-list {
+    gap: 3px;
+  }
+
+  .lesson-btn {
+    gap: 5px;
+    min-height: 31px;
+    padding: 1px 5px;
+    font-size: 0.75rem;
+    line-height: 1.05;
+  }
+}
+
+/* Clear Score and End Series each take two short lines to fit beside the other two buttons. */
+@media (max-width: 459px), (min-width: 460px) and (max-width: 740px) and (max-height: 500px) {
+  .menu-box .form-actions:has(.learn-btn):has(.clear-btn:not([hidden])):has(.end-btn:not([hidden])) {
+    .text-btn {
+      flex: 0 1 auto;
+      padding: 0 2px;
+      font-size: 0.75rem;
+      line-height: 1.05;
+      white-space: normal;
+    }
+
+    .learn-btn {
+      padding-right: 6px;
+      padding-left: 6px;
+    }
+  }
+}
+
+/* Two columns side by side leave no room for these. */
+@media (min-width: 760px), (min-width: 460px) and (max-width: 640px) and (max-height: 500px) {
+  .players-column .help-mark {
+    display: none;
+  }
+}
+
+@media (max-width: 350px) and (max-height: 600px) {
+  .settings-content .toggle .help-mark {
+    display: none;
+  }
+}
+
+@media (min-width: 460px) and (max-width: 640px) and (max-height: 500px) {
+  .game-options .setting-label .help-mark {
+    display: none;
+  }
 }
 
 /* Who plays, and what. The same on one device and in a room. */
@@ -1158,8 +1828,37 @@ button:focus-visible,
   width: auto;
 }
 
-.form-actions .online-btn {
+.form-actions :is(.learn-btn, .online-btn) {
   flex: 2;
+}
+
+/* Beside Clear Score and End Series, there is only room for the icon. */
+.form-actions:has(.text-btn:not([hidden])) .learn-btn {
+  flex: 0 0 auto;
+  padding-right: 12px;
+  padding-left: 12px;
+}
+
+.form-actions:has(.text-btn:not([hidden])) .learn-btn .btn-label {
+  display: none;
+}
+
+/* Until the tutorial has been opened for the first time */
+.learn-btn.glowing {
+  box-shadow: 0 0 12px 1px color-mix(in srgb, var(--accent) 65%, transparent);
+  animation: learn-glow 2s ease-in-out infinite;
+}
+
+@keyframes learn-glow {
+  50% {
+    box-shadow: 0 0 3px 0 color-mix(in srgb, var(--accent) 30%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .learn-btn.glowing {
+    animation: none;
+  }
 }
 
 /* Online menu */
@@ -1365,6 +2064,71 @@ button:focus-visible,
 .order-dialog .name-row button:disabled {
   opacity: 0.3;
   cursor: default;
+}
+
+/* What the host or someone at this device chooses about Party games */
+.party-dialog .player-dialog-content {
+  gap: 10px;
+}
+
+.party-group h3 {
+  margin-bottom: 2px;
+  color: var(--text-primary);
+  font-size: 0.95rem;
+}
+
+.party-group :is(.toggle, .select-row) {
+  margin: 0;
+  padding: 5px 0;
+  font-size: 0.85rem;
+}
+
+.party-dialog .close-btn {
+  justify-self: center;
+}
+
+.player-dialog-content .note {
+  font-size: 0.8rem;
+}
+
+@media (max-height: 560px) {
+  .party-dialog .player-dialog-content {
+    gap: 6px;
+    padding: 12px 20px;
+  }
+
+  .party-group :is(.toggle, .select-row) {
+    padding: 3px 0;
+  }
+}
+
+/* Both groups beside each other */
+@media (max-height: 450px) and (min-width: 460px) {
+  .party-dialog {
+    width: min(540px, calc(100% - 24px));
+    max-height: calc(100% - 12px);
+  }
+
+  .party-dialog .player-dialog-content {
+    row-gap: 4px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 24px;
+  }
+
+  .party-dialog :is(h2, .close-btn) {
+    grid-column: span 2;
+  }
+}
+
+@media (max-height: 450px) and (min-width: 460px) and (max-width: 560px) {
+  .party-group :is(.toggle, .select-row) {
+    gap: 8px;
+    font-size: 0.75rem;
+    letter-spacing: 0;
+    white-space: nowrap;
+  }
 }
 
 @media (max-height: 700px) {
@@ -1710,6 +2474,15 @@ button:focus-visible,
 }
 
 /* Party mode */
+.catching-up {
+  flex: none;
+  color: var(--accent);
+}
+
+.catching-up[hidden] {
+  display: none;
+}
+
 .saved-power-ups {
   flex: none;
   margin-left: auto;
@@ -2829,7 +3602,7 @@ button:focus-visible,
   }
 
   .subtitle,
-  .party-options,
+  .party-btn,
   .setting-group {
     margin-bottom: 12px;
   }
@@ -2898,14 +3671,11 @@ button:focus-visible,
     margin: 6px 0;
   }
 
-  .party-options > * {
-    padding: 4px;
-    font-size: 0.75rem;
-  }
-
-  .party-options {
-    gap: 6px;
+  .party-btn {
     margin-bottom: 9px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+    font-size: 0.8rem;
   }
 
   .toggle {
@@ -3017,7 +3787,7 @@ button:focus-visible,
 
   .setting-group,
   .players-column,
-  .party-options {
+  .party-btn {
     margin-bottom: 7px;
   }
 
@@ -3034,7 +3804,7 @@ button:focus-visible,
   }
 
   .game-options .setting-group,
-  .game-options .party-options {
+  .game-options .party-btn {
     margin-bottom: 5px;
   }
 }
@@ -3057,7 +3827,7 @@ button:focus-visible,
 
   .setting-group,
   .players-column,
-  .party-options {
+  .party-btn {
     margin-bottom: 5px;
   }
 
@@ -3097,7 +3867,7 @@ button:focus-visible,
 
   .setting-group,
   .players-column,
-  .party-options,
+  .party-btn,
   .players-column .setting-group,
   .mode-setting .button-group,
   .game-options .toggle,
@@ -3286,7 +4056,7 @@ button:focus-visible,
   }
 
   .setting-group,
-  .party-options {
+  .party-btn {
     margin-bottom: 5px;
   }
 }
@@ -3300,16 +4070,6 @@ button:focus-visible,
   .with-form:not(:has(.online-room)),
   .with-form .online-room {
     column-gap: 14px;
-  }
-
-  .party-options {
-    gap: 4px;
-  }
-
-  .party-options > * {
-    padding-left: 2px;
-    padding-right: 2px;
-    font-size: 0.7rem;
   }
 
   .select-row,
@@ -3507,6 +4267,53 @@ button:focus-visible,
 
   .in-party .hud-panel .power-icon {
     font-size: 0.8rem;
+  }
+}
+
+/* Three power-ups only fit beside each other with their names below the icons. */
+@media (max-aspect-ratio: 7/5) and (max-width: 759px), (max-height: 500px) and (min-aspect-ratio: 7/5) {
+  .tray-body.crowded {
+    flex-direction: row;
+    gap: 4px;
+  }
+
+  .hud-panel .tray-body.crowded .power-btn {
+    flex: 1 1 0;
+    flex-direction: column;
+    justify-content: center;
+    gap: 1px;
+    min-width: 0;
+    padding: 3px 0;
+    font-size: 0.72rem;
+    text-align: center;
+  }
+
+  .crowded .power-effect {
+    display: none;
+  }
+
+  /* Players can have up to five icons. */
+  .saved-power-ups:has(> :nth-child(4)) {
+    font-size: 0.55rem;
+  }
+}
+
+/* There is room for the icons beside the names, but less for the texts of power-ups. */
+@media (max-height: 500px) and (min-aspect-ratio: 7/5) {
+  .hud-players .saved-power-ups {
+    position: static;
+    padding: 0;
+    background: none;
+    font-size: 0.65rem;
+  }
+
+  .tray-top {
+    gap: 5px;
+    font-size: 0.7rem;
+  }
+
+  .hud-panel .tray-body.crowded .power-btn {
+    font-size: 0.6rem;
   }
 }
 
@@ -3926,22 +4733,6 @@ button:focus-visible,
   .menu-content {
     --menu-side: 16px;
   }
-
-  .party-options {
-    gap: 4px;
-  }
-
-  .party-options > * {
-    padding-left: 3px;
-    padding-right: 3px;
-    font-size: 0.7rem;
-  }
-}
-
-@media (max-width: 350px) {
-  .party-options > * {
-    font-size: 0.65rem;
-  }
 }
 
 /* The narrowest columns, on either way up. */
@@ -4015,62 +4806,7 @@ button:focus-visible,
   }
 }
 
-/* All of the Party options stay on one line, which takes shorter names on phones. */
-.party-options button {
-  flex-shrink: 0;
-}
-
-@media (min-width: 760px) {
-  .party-options > * {
-    font-size: 0.78rem;
-  }
-}
-
-@media (max-width: 759px) {
-  .party-options {
-    gap: 4px;
-  }
-
-  .party-options > * {
-    font-size: 0.7rem;
-  }
-
-  .party-options select {
-    padding-right: 0;
-    padding-left: 2px;
-  }
-
-  .party-options .long {
-    display: none;
-  }
-
-  .party-options .short {
-    display: inline;
-  }
-}
-
-@media (max-width: 350px), (min-width: 460px) and (max-width: 640px) and (max-height: 500px) {
-  .party-options {
-    gap: 3px;
-  }
-
-  .party-options > * {
-    padding-left: 2px;
-    padding-right: 2px;
-    font-size: 0.65rem;
-  }
-}
-
 @media (min-width: 460px) and (max-width: 500px) and (max-height: 500px) {
-  .party-options {
-    gap: 2px;
-  }
-
-  .party-options > * {
-    padding-left: 1px;
-    padding-right: 1px;
-  }
-
   .room-code-row,
   .room-code-row > div {
     gap: 4px;
@@ -4121,7 +4857,7 @@ button:focus-visible,
     padding-block: calc(3px + var(--roomy, 0px));
   }
 
-  .party-options > * {
+  .party-btn {
     padding-block: calc(4px + var(--roomy, 0px));
   }
 
@@ -4175,7 +4911,7 @@ button:focus-visible,
     padding-block: calc(5px + var(--roomy, 0px));
   }
 
-  .party-options > * {
+  .party-btn {
     padding-block: calc(6px + var(--roomy, 0px));
   }
 

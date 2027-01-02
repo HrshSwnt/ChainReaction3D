@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createFeats } from '../game/awards';
-import { findHintSeats } from './contest';
+import { findHintSeats, findTrailing } from './contest';
 import type { SeatScore } from './contest';
 
 type Counts = [points: number, wins: number];
@@ -11,13 +11,14 @@ function createScore(seat: number | null, series: Counts, room: Counts): SeatSco
   return { ...common, seat, series: toTally(series), room: toTally(room) };
 }
 
+const scores = [
+  createScore(2, [4, 1], [4, 1]),
+  createScore(0, [1, 0], [9, 2]),
+  createScore(1, [4, 2], [5, 2]),
+  createScore(null, [30, 9], [30, 9]), // Has left, so nobody has to catch up with them.
+];
+
 describe('who gets hints', () => {
-  const scores = [
-    createScore(2, [4, 1], [4, 1]),
-    createScore(0, [1, 0], [9, 2]),
-    createScore(1, [4, 2], [5, 2]),
-    createScore(null, [30, 9], [30, 9]), // Has left, so nobody has to catch up with them.
-  ];
   const single = {
     ...{ hintsFor: 'behind' as const, scoring: 'points' as const },
     ...{ gameCount: 1, scores, series: null },
@@ -44,5 +45,33 @@ describe('who gets hints', () => {
     expect(findHintSeats({ ...single, scores: level })).toEqual([]);
     expect(findHintSeats({ ...single, gameCount: 3 })).toEqual([]);
     expect(findHintSeats({ ...single, scores: [] })).toEqual([]);
+  });
+});
+
+describe('who gets help in a Party series', () => {
+  const series = {
+    ...{ mode: 'party' as const, hasCatchUp: true, scoring: 'points' as const },
+    ...{ scores, series: { length: 3, played: 1 } },
+  };
+
+  it('is whoever is last in it, in order of their seats', () => {
+    expect(findTrailing(series)).toEqual([0]);
+    const two = [...scores, createScore(3, [1, 0], [9, 9])].reverse();
+    expect(findTrailing({ ...series, scores: two })).toEqual([0, 3]);
+    expect(findTrailing({ ...series, scoring: 'wins' })).toEqual([0]);
+  });
+
+  it('is nobody without the option, a series or a difference', () => {
+    const level = [0, 1].map((seat) => createScore(seat, [2, 1], [3, seat]));
+    for (const change of [
+      { mode: 'classic' as const },
+      { hasCatchUp: false },
+      { series: null },
+      { series: { length: 3, played: 3 } },
+      { scores: level },
+      { scores: [] },
+    ]) {
+      expect(findTrailing({ ...series, ...change })).toEqual([]);
+    }
   });
 });

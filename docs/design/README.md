@@ -1,6 +1,6 @@
 # The design of Chain Reaction 3D
 
-This describes version 2.3.0 completely, without depending on a programming language, a graphics
+This describes version 2.4.0 completely, without depending on a programming language, a graphics
 library or a UI framework. With these pages and the files in [`data/`](data), you can build the game
 again in something else and check that it plays the same.
 
@@ -55,13 +55,13 @@ should not change in another version either.
 
 ## Checking another version
 
-The data was written by version 2.3.0, and a test keeps it true to the code.
+The data was written by version 2.4.0, and a test keeps it true to the code.
 
 | File | What it is for |
 | --- | --- |
 | [`random.json`](data/random.json) | The first five random numbers for some seeds, and the generator's state after each, as an unsigned number |
 | [`boards.json`](data/boards.json) | Every shape and size: how many balls each cell needs (`.` is a gap), the neighbours of each cell in order, and for bent boards where each cell is in space |
-| [`games.json`](data/games.json) | 22 whole games in both modes, with a check after every action |
+| [`games.json`](data/games.json) | 26 whole games in both modes, with a check after every action |
 | [`choices.json`](data/choices.json) | What AI players choose in the middle of big games |
 | [`messages.json`](data/messages.json) | Messages of online rooms that are valid, and some that must be refused |
 | [`lessons.json`](data/lessons.json) | Boards, steps and texts of the tutorial |

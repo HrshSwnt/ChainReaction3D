@@ -47,6 +47,7 @@ export class BoardSetting {
       BOARD_SIZES,
       (boardSize) => change({ boardSize }),
       formatSize,
+      'board',
     );
     this.element = this.size.element;
     query(this.element, '.setting-label').append(this.shapeRow);

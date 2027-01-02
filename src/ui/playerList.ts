@@ -2,8 +2,8 @@ import type { HudStatus } from '../app/controller';
 import type { Emote } from '../game/emotes';
 import { isAlive } from '../game/engine';
 import { nameSuffix } from '../game/names';
-import { BAR_SIZE } from '../game/party';
-import type { GameState, PartyState, Player, PowerUp } from '../game/types';
+import { BAR_SIZE, getsHelp } from '../game/party';
+import type { GameState, Player, PowerUp } from '../game/types';
 import { playerColor } from '../theme';
 import { createElement, query } from './dom';
 import { EmoteSpot } from './emoteSpot';
@@ -37,7 +37,7 @@ export class PlayerList {
       element.classList.toggle('active', id === state.currentPlayerId);
       element.classList.toggle('eliminated', !isAlive(state, id));
       if (state.party && isAlive(state, id)) {
-        showParty(item, state.party, id, status.hidesPowerUps && id !== trayOwner);
+        showParty(item, state, id, status.hidesPowerUps && id !== trayOwner);
       } else {
         item.saved.hidden = item.bar.hidden = true;
       }
@@ -81,7 +81,8 @@ export class PlayerList {
 }
 
 /** Shows a player's power bar and saved power-ups. `isSecret` only tells how many. */
-function showParty({ saved, bar }: Item, party: PartyState, id: number, isSecret: boolean) {
+function showParty({ saved, bar }: Item, { board, party: state }: GameState, id: number, isSecret: boolean) {
+  const party = state!;
   const points = Math.min(BAR_SIZE, party.points[id]);
   bar.hidden = false;
   bar.style.setProperty('--filled', String(points / BAR_SIZE));
@@ -90,11 +91,18 @@ function showParty({ saved, bar }: Item, party: PartyState, id: number, isSecret
   const texts = party.saved[id].map((powerUp) => POWER_UP_TEXTS[powerUp]);
   const isGrounded = party.grounded.includes(id);
   const icons = texts.map((text) => (isSecret ? 'secret' : text.icon));
-  const names = isSecret ? [`${texts.length} power-ups`] : texts.map(({ name }) => name);
-  saved.hidden = texts.length === 0 && !isGrounded;
+  const count = texts.length === 1 ? '1 power-up' : `${texts.length} power-ups`;
+  const names = isSecret ? (texts.length > 0 ? [count] : []) : texts.map(({ name }) => name);
+  const isHelped = getsHelp(party, board, id);
+  saved.hidden = texts.length === 0 && !isGrounded && !isHelped;
   if (isGrounded) icons.push('heldBack');
+  if (isHelped) icons.unshift('comeback');
   saved.innerHTML = icons.map(icon).join('');
-  saved.ariaLabel = saved.title = [...names, ...(isGrounded ? ['held back'] : [])].join(', ');
+  saved.ariaLabel = saved.title = [
+    ...(isHelped ? ['catching up'] : []),
+    ...names,
+    ...(isGrounded ? ['held back'] : []),
+  ].join(', ');
 }
 
 export function playerSuffix(player: Player, { you, away }: Pick<HudStatus, 'you' | 'away'>) {

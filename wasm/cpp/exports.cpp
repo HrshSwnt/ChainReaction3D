@@ -33,6 +33,24 @@ struct Writer {
   }
 };
 
+/** Reads numbers from the buffer, one after the other. */
+struct Reader {
+  int count = 0;
+  int next() { return buffer[count++]; }
+};
+
+static PartyOptions readOptions(Reader& in) {
+  PartyOptions options;
+  options.hasCrates = in.next();
+  options.zones = ZoneChoice(in.next());
+  options.hasSpecialCells = in.next();
+  options.stackSize = in.next();
+  options.usesPerTurn = in.next();
+  options.hasCatchUp = in.next();
+  options.trailing = in.next();
+  return options;
+}
+
 // --- Playing
 
 EXPORT(getBuffer)() -> int32_t* { return buffer; }
@@ -42,8 +60,10 @@ EXPORT(start)(int size, int shape, int players, int first) -> void {
   session.begin();
 }
 
-EXPORT(startParty)(uint32_t seed, int hasCrates, int zones, int hasSpecialCells) -> void {
-  session.game.startParty(seed, hasCrates, ZoneChoice(zones), hasSpecialCells);
+/** The options are in the buffer, in the same order as `writeState` has them. */
+EXPORT(startParty)(uint32_t seed) -> void {
+  Reader in;
+  session.game.startParty(seed, readOptions(in));
   session.begin();
 }
 
@@ -101,8 +121,10 @@ EXPORT(writeState)() -> int {
 
   const Zone& zone = party.zone;
   const Area& area = zone.area;
-  out.add(party.hasCrates, party.zones, party.hasSpecialCells);
-  out.add(party.random.state, party.round, party.turnsLeft, party.hasUsedPowerUp, party.clearsLeft);
+  const PartyOptions& options = party.options;
+  out.add(options.hasCrates, options.zones, options.hasSpecialCells);
+  out.add(options.stackSize, options.usesPerTurn, options.hasCatchUp, options.trailing);
+  out.add(party.random.state, party.round, party.turnsLeft, party.used, party.clearsLeft);
   out.add(zone.kind, area.x, area.y, area.width, area.height, zone.closesAt, zone.opensAt);
   for (int player = 0; player < game.playerCount; player++) {
     const Offer& offer = party.offers[player];
@@ -122,21 +144,13 @@ EXPORT(writeState)() -> int {
   return out.count;
 }
 
-/** Reads numbers from the buffer, one after the other. */
-struct Reader {
-  int count = 0;
-  int next() { return buffer[count++]; }
-};
-
 static void readParty(Reader& in, Game& game) {
   Party& party = game.party;
-  bool hasCrates = in.next();
-  ZoneChoice zones = ZoneChoice(in.next());
-  bool hasSpecialCells = in.next();
-  game.startParty(in.next(), hasCrates, zones, hasSpecialCells);
+  PartyOptions options = readOptions(in);
+  game.startParty(in.next(), options);
   party.round = in.next();
   party.turnsLeft = in.next();
-  party.hasUsedPowerUp = in.next();
+  party.used = in.next();
   party.clearsLeft = in.next();
 
   Zone& zone = party.zone;

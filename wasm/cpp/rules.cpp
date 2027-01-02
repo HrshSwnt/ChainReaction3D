@@ -29,11 +29,9 @@ void Game::start(int size, Shape shape, int players, int first) {
   party.zone.kind = NO_ZONE;
 }
 
-void Game::startParty(uint32_t seed, bool hasCrates, ZoneChoice zones, bool hasSpecialCells) {
+void Game::startParty(uint32_t seed, const PartyOptions& options) {
   party.isOn = true;
-  party.hasCrates = hasCrates;
-  party.zones = zones;
-  party.hasSpecialCells = hasSpecialCells;
+  party.options = options;
   party.random.state = seed;
   party.turnsLeft = playerCount;
   party.clearsLeft = 2;
@@ -110,7 +108,7 @@ bool Game::play(ActionKind kind, int target, Waves& waves) {
     case SKIP:
       if (!isOwnTurn || !hasMoved[current]) return false;
       party.missed.clear();
-      if (party.isOn) drainBar(current);
+      if (party.isOn) endTurnOf(current, findStanding(current), false);
       endTurn();
       return true;
     case HAND_OVER:
@@ -143,14 +141,11 @@ bool Game::canMove() const {
 }
 
 void Game::place(int cell, Waves& waves) {
-  int takenCells = 0;
-  for (int other : grid->cells) takenCells += cells[other].owner != NOBODY;
-
+  Standing before = findStanding(current);
   hasMoved[current] = true;
   react(cell, 1, waves);
   if (party.isOn) {
-    if (waves.exploded > 0) rewardReaction(takenCells);
-    else drainBar(current);
+    endTurnOf(current, before, waves.exploded > 0);
     settle();
   }
   if (endIfWon()) return;
@@ -258,19 +253,29 @@ void Game::takeFrozenBalls(Players outsideBefore) {
 
 // --- Power-ups
 
+/** With a stack of 0, there is room for the one to use next. */
+bool Game::hasRoom(int player) const {
+  int room = party.options.stackSize > 0 ? party.options.stackSize : 1;
+  return party.saved[player].count < room;
+}
+
+bool Game::canPick() const {
+  // With a stack of 0, what someone picks after using another would be gone at the end of the turn.
+  bool isInTime = party.options.stackSize > 0 || party.used == 0;
+  return party.offers[current].isOpen && hasRoom(current) && isInTime;
+}
+
 bool Game::pick(PowerUp powerUp) {
   Offer& offer = party.offers[current];
-  auto& saved = party.saved[current];
-  if (!offer.isOpen || saved.count == MAX_SAVED) return false;
-  if (powerUp != offer.first && powerUp != offer.second) return false;
-  saved.push(powerUp);
+  if (!canPick() || (powerUp != offer.first && powerUp != offer.second)) return false;
+  party.saved[current].push(powerUp);
   offer.isOpen = false;
   party.points[current] -= 6;
   return true;
 }
 
 bool Game::canUse(PowerUp powerUp) const {
-  return party.isOn && !party.hasUsedPowerUp && party.saved[current].has(powerUp);
+  return party.isOn && party.used < party.options.usesPerTurn && party.saved[current].has(powerUp);
 }
 
 bool Game::canAim(PowerUp powerUp, int target) const {
@@ -287,10 +292,11 @@ bool Game::canAim(PowerUp powerUp, int target) const {
   if (target < 0 || target >= grid->size * grid->size) return false;
   if (!grid->exists[target] || isWall(target)) return false;
   if (powerUp == DOUBLE) return canPlace(target);
-  if (powerUp != STEAL) return isOwn(target);
-  if (cells[target].owner == NOBODY || isOwn(target)) return false;
+  if (powerUp == FUSE) return isOwn(target);
   for (const Shield& shield : party.shields)
     if (shield.cell == target) return false;
+  if (powerUp == SHIELD) return isOwn(target);
+  if (cells[target].owner == NOBODY || isOwn(target)) return false;
   for (int i = 0; i < grid->neighborCount[target]; i++) {
     int next = grid->neighbors[target][i];
     if (isOwn(next) && !isWall(next)) return true;
@@ -300,8 +306,10 @@ bool Game::canAim(PowerUp powerUp, int target) const {
 
 void Game::use(PowerUp powerUp, int target, Waves& waves) {
   auto& saved = party.saved[current];
-  saved.removeAt(saved[0] == powerUp ? 0 : 1);
-  party.hasUsedPowerUp = true;
+  int first = 0;
+  while (saved[first] != powerUp) first++;
+  saved.removeAt(first);
+  party.used++;
 
   Players outsideBefore = findOwnersOutside();
   switch (powerUp) {
@@ -338,7 +346,7 @@ void Game::use(PowerUp powerUp, int target, Waves& waves) {
   if (waves.exploded > 0) party.quietTurns[current] = 0;
   settle();
   if (endIfWon() || canMove()) return;
-  drainBar(current);
+  endTurnOf(current, findStanding(current), false);
   party.missed.clear();
   party.missed.push(current);
   endTurn();
@@ -369,13 +377,13 @@ void Game::endTurn() {
     if (endIfWon()) return;
     if (isOut(current)) continue;
     if (canMove()) return;
-    drainBar(current);
+    endTurnOf(current, findStanding(current), false);
     party.missed.push(current);
   }
 }
 
 void Game::passTurn(int from) {
-  party.hasUsedPowerUp = false;
+  party.used = 0;
   for (int i = party.grounded.count - 1; i >= 0; i--)
     if (party.grounded[i] == from) party.grounded.removeAt(i);
   for (int i = party.shields.count - 1; i >= 0; i--)
@@ -398,9 +406,9 @@ void Game::startRound() {
   if (zone.kind != NO_ZONE && party.round >= zone.opensAt) zone.kind = NO_ZONE;
   if (zone.kind == CLEAR && party.round == zone.closesAt) clearZone();
   int step = party.round % 5;
-  if (party.hasCrates && step == 0) dropCrates();
-  if (party.zones != NO_ZONE && step == 1 && party.round > 1) announceZone();
-  if (party.hasSpecialCells && step == 3) changeCells();
+  if (party.options.hasCrates && step == 0) dropCrates();
+  if (party.options.zones != NO_ZONE && step == 1 && party.round > 1) announceZone();
+  if (party.options.hasSpecialCells && step == 3) changeCells();
 }
 
 /** Brings shields and crates up to date after balls have moved. */
@@ -413,32 +421,65 @@ void Game::settle() {
     int owner = cells[crate.cell].owner;
     if (crate.isLocked || owner == NOBODY) {
       party.crates[kept++] = crate;
-    } else if (party.saved[owner].count < MAX_SAVED) {
+    } else if (hasRoom(owner)) {
       party.saved[owner].push(PowerUp(party.random.draw(0, POWER_UP_COUNT - 1)));
     }
   }
   party.crates.count = kept;
 }
 
-void Game::rewardReaction(int takenCells) {
-  party.quietTurns[current] = 0;
-  Offer& offer = party.offers[current];
+/** Whether someone is so far behind on the board that they get help. */
+bool Game::isCatchingUp(int player) const {
+  const PartyOptions& options = party.options;
+  if (!options.hasCatchUp || options.trailing != 0 || party.round < 3) return false;
+  int most = 0;
+  for (int other = 0; other < playerCount; other++) {
+    int balls = countBalls(other);
+    if (balls > most) most = balls;
+  }
+  return countBalls(player) * 2 <= most;
+}
+
+Game::Standing Game::findStanding(int player) const {
+  if (!party.isOn) return {};
+  int taken = 0;
+  for (int cell : grid->cells) taken += cells[cell].owner != NOBODY;
+  return {taken * 2 < grid->cells.count, isCatchingUp(player)};
+}
+
+/** Brings someone's power bar and power-ups up to date at the end of their turn. */
+void Game::endTurnOf(int player, Standing before, bool hasReaction) {
+  dropUnused(player);
+  int& quietTurns = party.quietTurns[player];
+  quietTurns = hasReaction || before.isHelped ? 0 : quietTurns + 1;
+  Offer& offer = party.offers[player];
   if (offer.isOpen) return;
-  int& points = party.points[current];
-  points += takenCells * 2 < grid->cells.count ? 3 : 1;
+
+  int& points = party.points[player];
+  if (hasReaction) {
+    bool isDoubled = before.isHelped || (party.options.trailing >> player & 1);
+    points += (before.isEarly ? 3 : 1) * (isDoubled ? 2 : 1);
+  }
+  if (before.isHelped && points < 6) points++;
+  int lost = quietTurns - 2;
+  if (lost > 0) points = points > lost ? points - lost : 0;
   if (points < 6) return;
 
-  int first = party.random.draw(0, POWER_UP_COUNT - 1);
-  int second = party.random.draw(0, POWER_UP_COUNT - 2);
+  // Those who get help choose from the best, which are the first three.
+  int choices = before.isHelped ? 3 : POWER_UP_COUNT;
+  int first = party.random.draw(0, choices - 1);
+  int second = party.random.draw(0, choices - 2);
   if (second >= first) second++;  // Never the same one twice
   offer = {PowerUp(first), PowerUp(second), true};
 }
 
-void Game::drainBar(int player) {
-  int lost = ++party.quietTurns[player] - 2;
-  if (lost <= 0 || party.offers[player].isOpen) return;
-  int& points = party.points[player];
-  points = points > lost ? points - lost : 0;
+/** With a stack of 0, only what someone found by using something is kept for their next turn. */
+void Game::dropUnused(int player) {
+  if (party.options.stackSize > 0) return;
+  if (party.used == 0) party.saved[player].clear();
+  if (!party.offers[player].isOpen) return;
+  party.offers[player].isOpen = false;
+  party.points[player] -= 6;
 }
 
 // --- What luck brings
@@ -454,7 +495,7 @@ void Game::dropCrates() {
 }
 
 void Game::announceZone() {
-  ZoneChoice kind = party.zones;
+  ZoneChoice kind = party.options.zones;
   if (kind == MIXED) kind = ZoneChoice(party.random.draw(CLOSED, FREEZE));
   if (kind == CLEAR) {
     if (party.clearsLeft > 0) party.clearsLeft--;

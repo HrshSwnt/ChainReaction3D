@@ -58,10 +58,10 @@ describe('the AI in a Party game', () => {
       for (let seed = 1; seed <= 60; seed++) {
         const random = seededRandom(seed);
         let state = createGame(2, 2, 5, [], 'square', { seed });
-        for (let i = 0; i < 16; i++) state = playMove(state, chooseMove(state, random)!)!.state;
+        for (let i = 0; i < 24 && state.phase === 'playing'; i++) state = playMove(state, chooseMove(state, random)!)!.state;
         if (state.phase !== 'playing') continue;
         const saved: PartyState['saved'] = [['double', 'steal'], ['double', 'steal']];
-        const action = chooseAction({ ...state, party: { ...state.party!, offers: [null, null], saved } }, random, difficulty);
+        const action = chooseAction({ ...state, party: { ...state.party!, points: [0, 0], offers: [null, null], saved } }, random, difficulty);
         if (typeof action === 'object' && action && 'use' in action) uses++;
       }
       return uses;
@@ -73,7 +73,7 @@ describe('the AI in a Party game', () => {
 
   it('picks from a full bar, even after using a power-up this turn', () => {
     const offers: PartyState['offers'] = [['fuse', 'steal'], null];
-    const state = party(QUIET, { points: [6, 0], offers, hasUsedPowerUp: true });
+    const state = party(QUIET, { points: [6, 0], offers, used: 1 });
     expect(['fuse', 'steal']).toContain((chooseAction(state) as { pick: string }).pick);
 
     const isFull = party(QUIET, { points: [6, 0], offers, saved: [['shield', 'shield'], []] });

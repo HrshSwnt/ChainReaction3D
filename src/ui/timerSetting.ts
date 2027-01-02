@@ -2,6 +2,7 @@ import { TURN_LENGTHS } from '../app/settings';
 import { TIME_UP_RULES } from '../game/timeUp';
 import type { TimeUpRule } from '../game/timeUp';
 import { createElement, query } from './dom';
+import { helpMark } from './helpMark';
 
 export interface TimerOptions {
   turnSeconds: number;
@@ -24,7 +25,7 @@ const RULE_TEXT: Record<TimeUpRule, string> = {
 export class TimerSetting {
   readonly element = createElement(`
     <div class="select-row" role="group" aria-label="Turn Timer">
-      <span>Turn Timer</span>
+      <span>Turn Timer${helpMark('timer', 'Turn Timer')}</span>
       <select class="turn-length" aria-label="Turn length"></select>
       <select class="time-up" aria-label="When time runs out"></select>
     </div>

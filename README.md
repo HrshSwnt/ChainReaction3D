@@ -9,7 +9,7 @@ A sleek 3D Chain Reaction board game built with Three.js and Vite.
 - **3D Rendering** - Glowing balls that sit inside see-through cubes and leap from one to the next, using Three.js
 - **Party Mode** - Earn power-ups, open crates, survive the zones, use special cells and push your luck, on one device or online
 - **Tutorial** - Learn the rules, and then Party mode, in short steps on a real board
-- **Help** - Explains what every option in the menu does
+- **Help** - Short cards with moving boards, and a question mark beside each option
 - **Multiple Board Sizes** - 5×5, 7×7, 9×9, and 11×11 grids
 - **Board Shapes** - Square, L-shape, ring, cross, diamond and bridge, at every size
 - **Bent Boards** - Fold the board over the edge of a box, or wrap it around a corner with three sides
@@ -58,7 +58,7 @@ npm run check
 
 ## Game Rules
 
-Choose **Help** and then **Learn to Play** in the menu to learn these by playing.
+Choose **Learn to Play** in the menu to learn these by playing.
 
 1. Players take turns placing a ball on an empty cell or one they already own
 2. A cell explodes when it holds as many balls as it has neighbours: 2 in a corner, 3 on an edge, 4 elsewhere.
@@ -126,15 +126,16 @@ themselves. **Mute others** hides everyone's messages except your own.
 ## Party Mode
 
 Choose **Party** at the top of the menu to add luck and power-ups to the rules above. In an
-online room, the host chooses the mode for everyone. To try every power-up first, choose **Help**
-and then **Learn Party**.
+online room, the host chooses the mode for everyone. To try every power-up first, choose
+**Learn to Play**.
 
 - **Power bar** - a reaction on your turn earns 3 points while less than half of the board is
   taken, and 1 after that. At 6 points, choose one of two power-ups. From the third turn in a row
   without a reaction, the bar drains faster and faster
 - **Crates** - these land on empty cells every 5 rounds. They unlock a round later, and give a
   random power-up to whoever owns the cell, or is first to take it
-- **Using them** - save up to two, and use one per turn before placing your ball
+- **Using them** - save up to two, and use one per turn before placing your ball, or change both
+  numbers below
 - **Zones** - between crates, part of the board changes for 3 rounds. Its border pulses for a round
   before that. Nobody can place a ball inside, and anyone with no move outside misses their turn
 
@@ -166,9 +167,16 @@ moves first after that has an advantage.
 | Grounded | On their next turn, an opponent can only add to their own cells |
 | Scatter | Three of your balls land on random empty cells |
 
-**Hide power-ups** means others only see how many you have saved. The menu beside it sets
-whether zones are mixed, always of one type, or left out. **Crates** and **Special cells** turn
-those on or off. Without crates, power-ups only come from the power bar.
+Tap the line below **Party** to change what its games are like:
+
+| Option | What it does |
+| --- | --- |
+| Save up to | How many power-ups you can keep, from 0 to 3. With 0, what you get is for your next turn, and gone once you place your ball |
+| Use per turn | How many you can use before placing your ball, from 1 to 3, but never more than you can save |
+| Keep secret | Others only see how many you have saved |
+| Rubber-banding | From round 3 on, anyone with at most half as many balls as the leader fills their bar faster, never loses points, and is only offered Double, Fuse or Steal. In a series, whoever is last in the score gets twice the points for reactions all game instead |
+| Crates, Special cells | Turn these on or off. Without crates, power-ups only come from the power bar |
+| Zones | Mixed, always of one type, or none |
 
 ## Scores and Series
 
@@ -229,6 +237,7 @@ With **Vote on games**, three random games come up before every game, also the f
 board, with Classic and Party among them.
 
 - Everyone has 15 seconds to vote and can change their mind. It ends early once everyone has voted.
+- If you have the help or the settings open, **Vote now** appears at the top and takes you to the vote.
 - Most votes wins. Luck decides if that is a tie or if nobody votes, so it is fine to ignore it.
 - The host then has 5 seconds to **Reject** the winner or **Start Now**. Otherwise, it starts by itself.
 - After rejecting or cancelling a vote, the host chooses the next game, or starts a **New Vote**.
@@ -258,12 +267,16 @@ This project is configured for GitHub Pages deployment via GitHub Actions. Push 
 
 ## Future Enhancements
 
-Everything that was planned so far is in version 2.3.0. Version 2.2.0, tagged `v2.2.0`, ran
-only in TypeScript. Version 2.1.0, tagged `v2.1.0`, had slower AI
+The latest finished version is 2.4.0. Version 2.3.0, tagged `v2.3.0`, had fixed rules for power-ups
+and all of the help on one page. Version 2.2.0, tagged `v2.2.0`, ran only in TypeScript. Version 2.1.0, tagged `v2.1.0`, had slower AI
 players, and neither votes nor a choice of the turn order. Version 2.0.0, tagged `v2.0.0`, came before the
 full themes and the new icons. **Classic** mode is
 pure strategy, with no luck involved. Its rules are finished, and the version tagged `classic-v1.0.0`
 marks them. New rules go into a separate mode.
+
+### Planned for 2.5.0: design your own boards
+
+Draw any shape, on phones and computers alike, save it, and play on it with others.
 
 ### Next: play it, and collect ideas
 
@@ -280,6 +293,12 @@ what that brings. It says what limits WebAssembly in a browser today, and when i
 - The board comes first. Most of its gain would come from a renderer of our own instead of Three.js, which is more
   than half of the program code.
 - Menus, sound and rooms would not get noticeably faster, and every new feature would have to be built twice.
+
+### Done: version 2.4.0
+
+- [x] Menus that move and respond
+- [x] Party options: how many power-ups to save, how many to use per turn, and help for those far behind
+- [x] Help in short cards to go through, and a button for the tutorial in the menu
 
 ### Done: Party mode
 

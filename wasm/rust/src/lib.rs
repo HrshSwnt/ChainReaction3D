@@ -103,8 +103,10 @@ fn write_party(out: &mut Writer, party: &Party, player_count: usize) {
     let to_number = |power_up: Option<PowerUp>| power_up.map_or(-1, |power_up| power_up as i32);
     let options = &party.options;
     out.add([options.has_crates.into(), options.zones as i32, options.has_special_cells.into()]);
+    out.add([options.stack_size as i32, options.uses_per_turn as i32]);
+    out.add([options.has_catch_up.into(), options.trailing as i32]);
     out.add([party.random.state, party.round, party.turns_left].map(|value| value as i32));
-    out.add([party.has_used_power_up.into(), party.clears_left as i32]);
+    out.add([party.used as i32, party.clears_left as i32]);
     match party.zone {
         None => out.add([ZoneChoice::None as i32, 0, 0, 0, 0, 0, 0]),
         Some(Zone { kind, area, closes_at, opens_at }) => {
@@ -116,7 +118,7 @@ fn write_party(out: &mut Writer, party: &Party, player_count: usize) {
     for bar in &party.bars[..player_count] {
         out.add([bar.points as i32, bar.quiet_turns as i32]);
         out.add([bar.offer.map(|(first, _)| first), bar.offer.map(|(_, second)| second)].map(to_number));
-        out.add([bar.saved.first().copied(), bar.saved.get(1).copied()].map(to_number));
+        out.add([0, 1, 2].map(|i| to_number(bar.saved.get(i).copied())));
     }
     out.add([party.crates.len() as i32]);
     party.crates.iter().for_each(|item| out.add([item.cell.into(), item.is_locked.into()]));
@@ -160,16 +162,27 @@ fn read_cell(packed: i32) -> Cell {
     }
 }
 
+/// All but the seed, which is 0 until it is known.
+fn read_options(input: &mut Reader) -> PartyOptions {
+    PartyOptions {
+        seed: 0,
+        has_crates: input.next_bool(),
+        zones: ZoneChoice::from_number(input.next()).expect("unknown zones"),
+        has_special_cells: input.next_bool(),
+        stack_size: input.next() as usize,
+        uses_per_turn: input.next() as usize,
+        has_catch_up: input.next_bool(),
+        trailing: input.next() as u32,
+    }
+}
+
 fn read_party(input: &mut Reader, game: &mut Game) {
-    let has_crates = input.next_bool();
-    let zones = ZoneChoice::from_number(input.next()).expect("unknown zones");
-    let has_special_cells = input.next_bool();
-    let seed = input.next() as u32;
-    game.start_party(PartyOptions { seed, has_crates, zones, has_special_cells });
+    let options = read_options(input);
+    game.start_party(PartyOptions { seed: input.next() as u32, ..options });
     let Some(party) = &mut game.party else { return };
     party.round = input.next() as u32;
     party.turns_left = input.next() as u32;
-    party.has_used_power_up = input.next_bool();
+    party.used = input.next() as usize;
     party.clears_left = input.next() as u32;
 
     let kind = match ZoneChoice::from_number(input.next()) {
@@ -221,17 +234,14 @@ extern "C" fn start(size: i32, shape: i32, players: i32, first: i32) {
     with_state(|state| state.session.begin(game));
 }
 
+/// The options are in the buffer, in the same order as `writeState` has them.
 #[unsafe(export_name = "startParty")]
-extern "C" fn start_party(seed: u32, has_crates: i32, zones: i32, has_special_cells: i32) {
-    with_state(|state| {
-        let mut game = state.session.game;
-        game.start_party(PartyOptions {
-            seed,
-            has_crates: has_crates != 0,
-            zones: ZoneChoice::from_number(zones).expect("unknown zones"),
-            has_special_cells: has_special_cells != 0,
-        });
-        state.session.begin(game);
+extern "C" fn start_party(seed: u32) {
+    with_state(|State { session, buffer, .. }| {
+        let options = read_options(&mut Reader { numbers: buffer.iter() });
+        let mut game = session.game;
+        game.start_party(PartyOptions { seed, ..options });
+        session.begin(game);
     });
 }
 
