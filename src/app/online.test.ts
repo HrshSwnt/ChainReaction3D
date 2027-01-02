@@ -4,6 +4,7 @@ import { EMOTE_COOLDOWN_MS } from '../game/emotes';
 import type { Emote } from '../game/emotes';
 import { countHints, getLegalMoves, isPartyAction } from '../game/engine';
 import { formatBoard } from '../game/notation';
+import { CRATE_ROUNDS } from '../game/party';
 import { getTargets, isUseful } from '../game/powerUps';
 import { BOARD_SHAPES } from '../game/shapes';
 import { seededRandom } from '../game/testing';
@@ -31,7 +32,8 @@ import { DEFAULT_SETTINGS } from './settings';
 
 const TURN_MS = 30_000;
 const UNTIMED: GameOptions = {
-  ...{ mode: 'classic', hidePowerUps: false, zones: 'none', hasSpecialCells: false },
+  ...{ mode: 'classic', hidePowerUps: false, hasCrates: true },
+  ...{ zones: 'none', hasSpecialCells: false },
   ...{ boardSize: 5, boardShape: 'square' },
   ...{ aiCount: 0, difficulty: 'medium', turnSeconds: 0, timeUp: 'ai', hintLimit: 0, hintsFor: 'all' },
   ...{ gameCount: 1, surprise: 'none', scoring: 'points' },
@@ -1468,6 +1470,18 @@ describe('Party mode online', () => {
       expect(device.state).toEqual(host.state);
       expect(device.winner).toBe(host.winner);
     }
+  });
+
+  it('has no crates on any device if the host turns them off', async () => {
+    const { host, guests, devices } = await openRoom(['Ada'], { ...PARTY, hasCrates: false });
+    expect(guests[0].room!.lobby.hasCrates).toBe(false);
+    host.online.start();
+    await playOn(devices, seededRandom(2), () => {
+      for (const { state } of devices) expect(state?.party?.crates ?? []).toEqual([]);
+      return false;
+    });
+    expect(host.state!.party!.round).toBeGreaterThan(CRATE_ROUNDS);
+    expect(guests[0].state).toEqual(host.state);
   });
 
   it('gives every game its own luck', async () => {

@@ -32,7 +32,8 @@ export const MAX_PLAYERS = 6;
 /**
  * Humans take the first seats and AI players the last ones. Seats without an
  * entry in `names` are called "Player 1", "Player 2" and so on. With `party`, it is a Party
- * game. Those have no zones or special cells unless asked for. `firstId` has the first turn.
+ * game. Those have crates, but no zones or special cells unless asked for. `firstId` has the
+ * first turn.
  */
 export function createGame(
   playerCount: number,
@@ -56,6 +57,7 @@ export function createGame(
     (_, id): Player => ({ id, isAI: id >= humanCount, name: names[id] ?? `Player ${id + 1}` }),
   );
 
+  const defaults = { hasCrates: true, zones: 'none', hasSpecialCells: false } as const;
   return {
     board: createBoard(boardSize, boardShape),
     players,
@@ -65,7 +67,7 @@ export function createGame(
     moves: [],
     actions: [],
     winnerId: null,
-    party: party && createParty({ zones: 'none', hasSpecialCells: false, ...party }, playerCount),
+    party: party && createParty({ ...defaults, ...party }, playerCount),
   };
 }
 

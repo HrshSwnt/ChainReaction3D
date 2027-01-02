@@ -154,7 +154,8 @@ moves first after that has an advantage.
 | 🎲 Scatter | Three of your balls land on random empty cells |
 
 **Hide power-ups** means others only see how many you have saved. The menu beside it sets
-whether zones are mixed, always of one type, or left out. **Special cells** turns those on or off.
+whether zones are mixed, always of one type, or left out. **Crates** and **Special cells** turn
+those on or off. Without crates, power-ups only come from the power bar.
 
 ## Scores and Series
 

@@ -24,7 +24,8 @@ const LATE_POINTS = 1;
 
 /**
  * Crates land whenever this many rounds have been played. Zones come in between: they are
- * announced when the crates unlock, and gone when the next ones land.
+ * announced when the crates unlock, and gone when the next ones land. Without crates, zones
+ * and special cells still come at the same times.
  */
 export const CRATE_ROUNDS = 5;
 const CELLS_PER_CRATE = 60;
@@ -37,12 +38,12 @@ const MAX_CLEARS = 2;
 const DRAIN_TURN = 3;
 
 export function createParty(
-  { seed, zones, hasSpecialCells }: PartyOptions,
+  { seed, hasCrates, zones, hasSpecialCells }: PartyOptions,
   playerCount: number,
 ): PartyState {
   const forEach = <T>(create: () => T) => Array.from({ length: playerCount }, create);
   return {
-    ...{ seed, zones, hasSpecialCells },
+    ...{ seed, hasCrates, zones, hasSpecialCells },
     random: seed,
     round: 0,
     turnsLeft: playerCount,
@@ -158,8 +159,8 @@ function startRound(party: PartyState, board: Board) {
 
   if (party.zone && party.round >= party.zone.opensAt) party.zone = null;
   if (party.zone?.kind === 'clear' && party.round === party.zone.closesAt) clearZone(party, board);
-  if (party.round % CRATE_ROUNDS === 0) dropCrates(party, board);
-  else if (party.zones !== 'none' && party.round > 1 && party.round % CRATE_ROUNDS === 1) {
+  if (party.hasCrates && party.round % CRATE_ROUNDS === 0) dropCrates(party, board);
+  if (party.zones !== 'none' && party.round > 1 && party.round % CRATE_ROUNDS === 1) {
     announceZone(party, board, party.zones);
   }
   if (party.hasSpecialCells && party.round % CRATE_ROUNDS === FIRST_SPECIALS) {

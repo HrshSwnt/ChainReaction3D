@@ -14,6 +14,8 @@ export interface GameOptions {
   mode: GameMode;
   /** In Party games, whether others only see how many power-ups someone has saved. */
   hidePowerUps: boolean;
+  /** In Party games, whether crates with power-ups land from time to time. */
+  hasCrates: boolean;
   /** In Party games, what happens to a part of the board from time to time. */
   zones: ZoneChoice;
   /** In Party games, whether random cells change for a while from time to time. */
@@ -66,6 +68,7 @@ export const SERIES_LENGTHS = [1, 3, 5, 7, 10];
 export const DEFAULT_SETTINGS: Readonly<GameSettings> = {
   mode: 'classic',
   hidePowerUps: false,
+  hasCrates: true,
   zones: 'mixed',
   hasSpecialCells: true,
   boardSize: 7,
@@ -89,6 +92,7 @@ export const DEFAULT_SETTINGS: Readonly<GameSettings> = {
 export function pickOptions({
   mode,
   hidePowerUps,
+  hasCrates,
   zones,
   hasSpecialCells,
   boardSize,
@@ -103,7 +107,7 @@ export function pickOptions({
   surprise,
   scoring,
 }: GameOptions): GameOptions {
-  const party = { hidePowerUps, zones, hasSpecialCells };
+  const party = { hidePowerUps, hasCrates, zones, hasSpecialCells };
   const board = { boardSize, boardShape };
   const timer = { turnSeconds, timeUp };
   const hints = { hintLimit, hintsFor };

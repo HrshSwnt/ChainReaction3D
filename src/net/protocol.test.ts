@@ -12,6 +12,7 @@ const game = {
   you: 1,
   mode: 'classic' as const,
   hidePowerUps: false,
+  hasCrates: true,
   zones: 'mixed' as const,
   hasSpecialCells: true,
   boardSize: 5,
@@ -72,6 +73,8 @@ describe('messages from a host', () => {
     { hidePowerUps: 'yes' },
     { zones: 'walls' },
     { hasSpecialCells: 1 },
+    { hasCrates: 'no' },
+    { hasCrates: undefined },
     { sync: -1 },
     { names: ['A'] },
     { names: ['A', 'B', 'a name that is far too long'] },
@@ -155,7 +158,7 @@ describe('messages from a host', () => {
 
   it('accepts a lobby only if every AI player has a name', () => {
     const lobby = {
-      ...{ mode: 'party', hidePowerUps: true, zones: 'clear', hasSpecialCells: true },
+      ...{ mode: 'party', hidePowerUps: true, hasCrates: false, zones: 'clear', hasSpecialCells: true },
       ...{ boardSize: 5, boardShape: 'ring', aiCount: 1, difficulty: 'easy', turnSeconds: 0, timeUp: 'ai' },
       ...{ hintLimit: 'unlimited', hintsFor: 'all', gameCount: 5, surprise: 'all', scoring: 'points' },
       ...{ inGame: false, coHost: null },
@@ -176,6 +179,7 @@ describe('messages from a host', () => {
     expect(parse({ hidePowerUps: undefined })).toBeNull();
     expect(parse({ zones: true })).toBeNull();
     expect(parse({ hasSpecialCells: undefined })).toBeNull();
+    expect(parse({ hasCrates: undefined })).toBeNull();
 
     expect(parse({ series: null, break: null, scores: [] })).not.toBeNull();
     expect(parse({ break: { msLeft: null, ready: [] } })).not.toBeNull();
@@ -255,6 +259,7 @@ describe('actions', () => {
     expect(restoreGame(party)).toEqual(restoreGame(party));
     expect(restoreGame(party)!.party).toMatchObject({ seed: 7, zones: 'mixed' });
     expect(restoreGame({ ...party, zones: 'none' })!.party!.zones).toBe('none');
+    expect(restoreGame({ ...party, hasCrates: false })!.party!.hasCrates).toBe(false);
     expect(restoreGame({ ...party, actions: ['scatter'] })).toBeNull();
     expect(restoreGame({ ...game, actions: ['scatter'] })).toBeNull();
   });

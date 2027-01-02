@@ -27,7 +27,7 @@ import { SURPRISES } from '../match/surprise';
 import type { Setup } from '../match/surprise';
 
 /** Increase when a change would stop older pages from playing with newer ones. */
-export const PROTOCOL_VERSION = 17;
+export const PROTOCOL_VERSION = 18;
 
 /** An online game resumes by itself after this long, so nobody can hold it up forever. */
 export const MAX_PAUSE_MS = 120_000;
@@ -180,6 +180,7 @@ type Opening = Pick<
   | 'boardSize'
   | 'boardShape'
   | 'seed'
+  | 'hasCrates'
   | 'zones'
   | 'hasSpecialCells'
   | 'first'
@@ -187,8 +188,9 @@ type Opening = Pick<
 
 /** The game of a snapshot before anything happened. */
 export function openGame(opening: Opening): GameState {
-  const { names, aiCount, boardSize, boardShape, seed, zones, hasSpecialCells, first } = opening;
-  const party = seed === null ? null : { seed, zones, hasSpecialCells };
+  const { names, aiCount, boardSize, boardShape, first } = opening;
+  const { seed, hasCrates, zones, hasSpecialCells } = opening;
+  const party = seed === null ? null : { seed, hasCrates, zones, hasSpecialCells };
   return createGame(names.length, aiCount, boardSize, names, boardShape, party, first);
 }
 
@@ -294,11 +296,13 @@ function parseAction(data: Record<string, unknown>) {
 }
 
 function parseOptions(data: Record<string, unknown>): GameOptions | null {
-  const { mode, hidePowerUps, zones, hasSpecialCells, boardSize, boardShape } = data;
+  const { mode, hidePowerUps, hasCrates, zones, hasSpecialCells } = data;
+  const { boardSize, boardShape } = data;
   const { aiCount, difficulty, turnSeconds, timeUp, hintLimit, hintsFor } = data;
   const { gameCount, surprise, scoring } = data;
   if (!isOneOf(GAME_MODES, mode)) return null;
-  if (typeof hidePowerUps !== 'boolean' || typeof hasSpecialCells !== 'boolean') return null;
+  if (typeof hidePowerUps !== 'boolean' || typeof hasCrates !== 'boolean') return null;
+  if (typeof hasSpecialCells !== 'boolean') return null;
   if (!isOneOf(ZONE_CHOICES, zones)) return null;
   if (!isOneOf(BOARD_SIZES, boardSize) || !isOneOf(BOARD_SHAPES, boardShape)) return null;
   if (!isCount(aiCount) || !isOneOf(DIFFICULTIES, difficulty)) return null;
@@ -306,7 +310,7 @@ function parseOptions(data: Record<string, unknown>): GameOptions | null {
   if (!isOneOf(HINT_LIMITS, hintLimit) || !isOneOf(HINTS_FOR, hintsFor)) return null;
   if (!isOneOf(SERIES_LENGTHS, gameCount) || !isOneOf(SCORINGS, scoring)) return null;
   if (!isOneOf(SURPRISES, surprise)) return null;
-  const party = { hidePowerUps, zones, hasSpecialCells };
+  const party = { hidePowerUps, hasCrates, zones, hasSpecialCells };
   const board = { boardSize, boardShape };
   const timer = { turnSeconds, timeUp };
   const hints = { hintLimit, hintsFor };

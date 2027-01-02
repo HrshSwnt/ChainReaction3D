@@ -128,6 +128,35 @@ describe('crates', () => {
     expect(getCell(board, after!.crates[0])!.owner).toBeNull();
   });
 
+  it('can be left out, with zones and special cells coming when they always do', () => {
+    /** The rounds in which something new appears, up to the third time that crates would land. */
+    function findArrivals(hasCrates: boolean) {
+      const options = { seed: 5, hasCrates, zones: 'closed', hasSpecialCells: true } as const;
+      let state = createGame(2, 0, 9, [], 'square', options);
+      const arrivals = { crates: new Set(), zones: new Set(), specials: new Set() };
+      while (state.party!.round <= 3 * CRATE_ROUNDS) {
+        const quiet = getLegalMoves(state).find(
+          (p) => getCell(state.board, p)!.count + 1 < getCriticalMass(state.board, p),
+        )!;
+        const next = act(state, quiet);
+        const { round, crates, zone } = next.party!;
+        const listSpecials = ({ board }: GameState) =>
+          JSON.stringify(getCells(board).map((cell) => cell.special));
+        if (crates.some(({ isLocked }) => isLocked)) arrivals.crates.add(round);
+        if (zone && !state.party!.zone) arrivals.zones.add(round);
+        if (listSpecials(next) !== listSpecials(state)) arrivals.specials.add(round);
+        state = next;
+      }
+      return arrivals;
+    }
+    const [withCrates, without] = [true, false].map(findArrivals);
+    expect([...withCrates.crates]).toEqual([5, 10, 15]);
+    expect(without.crates.size).toBe(0);
+    expect(without.zones).toEqual(withCrates.zones);
+    expect(without.specials).toEqual(withCrates.specials);
+    expect([without.zones.size, without.specials.size]).toEqual([3, 3]);
+  });
+
   it('are more common on larger boards', () => {
     const landed = [5, 7, 9, 11].map((size) => {
       let state = createGame(2, 0, size, [], 'square', { seed: 1 });

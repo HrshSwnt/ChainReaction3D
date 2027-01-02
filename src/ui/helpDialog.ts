@@ -30,7 +30,7 @@ const OPTIONS: readonly Explanation[] = [
   },
   {
     name: 'Crates',
-    text: `In Party games, these land on empty cells every ${CRATE_ROUNDS} rounds and unlock a round later. They give a random power-up to whoever owns the cell, or is first to take it.`,
+    text: `In Party games, these land on empty cells every ${CRATE_ROUNDS} rounds and unlock a round later. They give a random power-up to whoever owns the cell, or is first to take it. Without them, power-ups only come from the power bar.`,
   },
   {
     name: 'Zones',

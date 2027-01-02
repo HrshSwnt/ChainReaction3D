@@ -23,6 +23,7 @@ type Content =
       label: string;
       powerUps: { powerUp: PowerUp; isEnabled: boolean }[];
       hinted: PowerUp | null;
+      hasCrates: boolean;
     };
 
 /** The power bar and power-ups of whoever is playing on this device. */
@@ -80,7 +81,8 @@ export class PowerTray {
     }
 
     if (content.powerUps.length === 0) {
-      return [createElement('<p class="tray-hint">Set off reactions or open crates to get some</p>')];
+      const sources = content.hasCrates ? 'reactions or open crates' : 'reactions';
+      return [createElement(`<p class="tray-hint">Set off ${sources} to get some</p>`)];
     }
     const buttons = content.powerUps.map(({ powerUp, isEnabled }) =>
       createPowerButton(powerUp, isEnabled, powerUp === content.hinted, () => onAimPowerUp(powerUp)),
@@ -123,7 +125,7 @@ function describe(state: GameState, status: TrayStatus, playerId: number): Conte
   let label = 'Power-ups';
   if (isUp && party.hasUsedPowerUp) label = 'One used this turn';
   else if (offer) label = hasRoom ? 'Bar full!' : 'Bar full: use one first';
-  return { kind: 'saved', label, powerUps, hinted };
+  return { kind: 'saved', label, powerUps, hinted, hasCrates: party.hasCrates };
 }
 
 function findHintedPowerUp(hint: Action): PowerUp | null {

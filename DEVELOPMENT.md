@@ -287,7 +287,8 @@ and animates the difference. The HUD decides what to keep secret, in `getTrayOwn
 
 `PartyState.zone` is the zone that is closed or announced, with its kind and the rounds it closes and
 opens in. It never changes in between, so "is it closed?" depends only on the round. Zones come
-between crates: they are announced when crates unlock, and gone when the next ones land.
+between crates: they are announced when crates unlock, and gone when the next ones land. Without
+crates (`hasCrates`), zones and special cells keep the same times.
 `getZoneAreas` lists every rectangle with 25% to 40% of a board's cells. `canPlaceNow` is the one place
 that decides where a ball can go.
 

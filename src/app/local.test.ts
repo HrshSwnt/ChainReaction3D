@@ -99,6 +99,15 @@ function setup(changes: Partial<GameSettings> = {}) {
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
 
+describe('crates', () => {
+  it.each([true, false])('can be chosen for Party games (%s)', (hasCrates) => {
+    const device = setup({ mode: 'party', hasCrates });
+    device.play.start();
+    expect(device.state.party!.hasCrates).toBe(hasCrates);
+    expect(device.view.match.hasCrates).toBe(hasCrates);
+  });
+});
+
 describe('score', () => {
   it('adds up from game to game, with everyone taking turns to go first', async () => {
     const device = setup({ playerCount: 3 });

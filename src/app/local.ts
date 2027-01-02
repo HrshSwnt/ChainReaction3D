@@ -169,8 +169,10 @@ export function createLocalGame(
   random: () => number = Math.random,
 ): GameState {
   const { playerCount, aiCount, boardSize, boardShape, playerNames } = settings;
-  const { mode, zones, hasSpecialCells } = settings;
+  const { mode, hasCrates, zones, hasSpecialCells } = settings;
   const party =
-    mode === 'party' ? { seed: Math.floor(random() * 2 ** 32), zones, hasSpecialCells } : null;
+    mode === 'party'
+      ? { seed: Math.floor(random() * 2 ** 32), hasCrates, zones, hasSpecialCells }
+      : null;
   return createGame(playerCount, aiCount, boardSize, playerNames, boardShape, party, first);
 }

@@ -119,6 +119,8 @@ export interface Zone extends Position {
 export interface PartyOptions {
   /** Where all the luck in the game comes from. */
   seed: number;
+  /** Whether crates with power-ups land during the game. */
+  hasCrates: boolean;
   zones: ZoneChoice;
   /** Whether cells change at random during the game. */
   hasSpecialCells: boolean;
