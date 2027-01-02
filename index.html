@@ -6,6 +6,57 @@
     <meta name="description" content="Chain Reaction 3D - A sleek 3D board game with chain reaction mechanics" />
     <meta name="theme-color" content="#0a0a0f" />
     <title>Chain Reaction 3D</title>
+    <script>
+      // Each deploy deletes the files of the one before, which a stored copy of this page still asks
+      // for. This gets the new page instead. It is written here because no other file is sure to exist.
+      (() => {
+        const KEY = 'chain-reaction-missing';
+        let isHandled = false;
+
+        function explain() {
+          const show = () => {
+            document.body.innerHTML =
+              '<p style="font: 18px sans-serif; text-align: center; margin: 40vh 16px 0">' +
+              'The game could not load. <button onclick="location.reload()">Try again</button></p>';
+          };
+          if (document.body) show();
+          else document.addEventListener('DOMContentLoaded', show);
+        }
+
+        async function recover(file) {
+          try {
+            // Reloading did not help the last time, so do not go on forever.
+            if (sessionStorage.getItem(KEY) === file) throw new Error('Still missing: ' + file);
+            sessionStorage.setItem(KEY, file);
+            // Replaces the stored copy.
+            const response = await fetch(location.pathname + location.search, { cache: 'reload' });
+            if (!response.ok) throw new Error('No page: ' + response.status);
+            location.reload();
+          } catch {
+            // So that trying again by hand starts afresh.
+            try {
+              sessionStorage.removeItem(KEY);
+            } catch {
+              // Storage is refused.
+            }
+            explain();
+          }
+        }
+
+        // Errors of files do not bubble, but can be captured.
+        addEventListener(
+          'error',
+          ({ target }) => {
+            const file = target.src || target.href;
+            const isOurs = file && file.startsWith(new URL('assets/', document.baseURI).href);
+            if (!isOurs || isHandled || document.readyState === 'complete') return;
+            isHandled = true;
+            void recover(file);
+          },
+          true,
+        );
+      })();
+    </script>
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💥</text></svg>" />
   </head>
   <body>

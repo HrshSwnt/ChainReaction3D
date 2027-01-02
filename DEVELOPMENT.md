@@ -407,6 +407,10 @@ The project auto-deploys to GitHub Pages on push to `main`:
 The repository's Pages source must be set to **GitHub Actions** (Settings → Pages). A fork
 needs this done once before its first deploy.
 
+Browsers store the page for 10 minutes, but each deploy deletes the script and styles of the one
+before. A stored page that misses them gets the new one, with the script in `index.html`. If that does
+not help, it says so instead of staying blank.
+
 ## Testing
 
 ```bash
