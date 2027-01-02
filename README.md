@@ -265,32 +265,21 @@ full themes and the new icons. **Classic** mode is
 pure strategy, with no luck involved. Its rules are finished, and the version tagged `classic-v1.0.0`
 marks them. New rules go into a separate mode.
 
-### Next: a WebAssembly version
+### Next: play it, and collect ideas
 
-Build the game again with WebAssembly (WASM), to find out how much faster it gets. The
-[design](docs/design/README.md) describes version 2.3.0 completely, without depending on a programming
-language or framework, so the new version can be written in anything that compiles to WASM.
+- [ ] Play more games over time, on different phones and with different people, and note what goes wrong
+- [ ] Collect requests for features, more than for how it looks
 
-**What stays the same:** the rules, the luck of Party mode, what AI players choose, and the messages of
-online rooms. So both versions can play in the same room, and comparing their speed is fair.
+Both decide what comes next, and whether the plan below is worth it.
 
-**What to expect:** AI players take the longest, up to 26 ms for one move on a fast computer and 53 ms
-on an iPhone 13. They should gain the most, though less than before: making them faster in TypeScript first already
-cut that from 76 ms. Drawing is mostly up to the graphics chip, so animations are unlikely
-to change much.
+### Planned for 3.0.0: the whole game in WebAssembly
 
-- [x] Describe the design without depending on a language, with recorded games to check against
-- [x] Measure how fast the game is
-- [x] Make the AI players faster without another language, for a fairer comparison
-- [x] Build the rules in C++ and in Rust, until all recorded games match ([code](wasm/README.md),
-      [results](docs/design/8-speed.md#in-c-and-rust))
-- [x] Add the AI players to both, and compare their speed on a computer: about 3 times as fast at hard and
-      very hard, and 11 to 20 times at medium
-- [x] Compare their speed on a phone: 3 to 5 times as fast at hard and very hard, and 10 to 18 times at medium
-      ([results](docs/design/8-speed.md#on-a-phone))
-- [x] Use both in this version of the game, with a switch in the settings
-- [ ] Build the board, menus, sound and online rooms, and compare loading, drawing and size
-- [ ] Write down the results, next to those of version 2.2.0
+[The plan](docs/plans/3.0.0-webassembly.md) is to build the board, menus, sound and online rooms again, and to measure
+what that brings. It says what limits WebAssembly in a browser today, and when it makes sense to come back to it. In short:
+
+- The board comes first. Most of its gain would come from a renderer of our own instead of Three.js, which is more
+  than half of the program code.
+- Menus, sound and rooms would not get noticeably faster, and every new feature would have to be built twice.
 
 ### Done: Party mode
 
@@ -304,6 +293,16 @@ A more chaotic way to play, where luck matters and power-ups build up during the
 - [x] A help entry for each power-up, and Party lessons in the tutorial
 - [x] Zones that close, clear or freeze for a few rounds
 - [x] Special cells that need more or fewer balls for a while, and blocks that can be broken
+
+### Done: rules and AI players in C++ and Rust
+
+- [x] [A design](docs/design/README.md) that does not depend on a language, with recorded games to check against
+- [x] Faster AI players in TypeScript, for a fair comparison
+- [x] The rules and AI players [in C++ and in Rust](wasm/README.md), with a switch in the settings
+- [x] [Compared on a computer](docs/design/8-speed.md#in-c-and-rust): about 3 times as fast at hard and very hard, and 11
+      to 20 times at medium
+- [x] [Compared on a phone](docs/design/8-speed.md#on-a-phone): 3 to 5 times as fast at hard and very hard, and 10 to 18
+      times at medium
 
 ### Done: online rooms
 

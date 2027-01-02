@@ -5,6 +5,7 @@
 ```
 docs/design/              # How the whole game works, for building it in another language
 └── data/                 # Recorded games and other data to check such a version with
+docs/plans/               # What could come later, and what to think of first
 public/                   # Copied to the site as it is: licences of icons and fonts
 bench/                    # A page that measures how fast the game is
 wasm/                     # The rules and AI players in C++ and in Rust, which can be chosen in the settings
