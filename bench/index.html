@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Chain Reaction 3D: speed</title>
+    <style>
+      body { margin: 16px; font: 15px/1.5 system-ui, sans-serif; background: #0a0a0f; color: #e0e0e8; }
+      #board { position: relative; width: min(960px, 100%); height: 540px; }
+      table { margin: 16px 0; border-collapse: collapse; }
+      th, td { padding: 4px 16px 4px 0; text-align: left; }
+      td { font-variant-numeric: tabular-nums; }
+      pre { white-space: pre-wrap; user-select: all; }
+    </style>
+  </head>
+  <body>
+    <h1>How fast is it?</h1>
+    <p id="status">Keep this page in view. It takes about half a minute.</p>
+    <table><tbody></tbody></table>
+    <div id="board"></div>
+    <pre></pre>
+    <script type="module" src="./bench.ts"></script>
+  </body>
+</html>

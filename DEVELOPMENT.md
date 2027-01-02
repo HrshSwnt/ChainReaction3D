@@ -3,7 +3,11 @@
 ## Project Structure
 
 ```
+docs/design/              # How the whole game works, for building it in another language
+└── data/                 # Recorded games and other data to check such a version with
+bench/                    # A page that measures how fast the game is
 src/
+├── designData.test.ts    # Keeps docs/design/data up to date
 ├── main.ts               # Creates the parts below and connects them
 ├── theme.ts              # Themes: colours for the page, board and players
 ├── reducedMotion.ts      # Whether the device asks for less movement
@@ -28,9 +32,9 @@ src/
 │   ├── aiEmotes.ts       # What AI players say, and when
 │   ├── names.ts          # Random names and the "(AI)" label
 │   ├── shapes.ts         # Which cells each shape of board has, and where they are in space
-│   ├── notation.ts       # Boards written as text, for lessons and tests
+│   ├── notation.ts       # Boards and whole games written as text, for lessons and tests
 │   ├── classicGames.json # Whole games that Classic mode must always play the same
-│   └── testing.ts        # Seeded random for tests
+│   └── testing.ts        # Seeded random and fingerprints for tests
 ├── app/
 │   ├── controller.ts     # Runs a game: turns, when input counts, what is shown
 │   ├── session.ts        # Where moves come from: this device, the AI or the network
@@ -434,6 +438,10 @@ The tests cover the rules (including full games on every board size and shape), 
 handling, online play between simulated devices (including dropped connections), and that the
 balls drawn after each move match the real board. Pull requests run them too.
 
+`designData.test.ts` compares the game with the files in `docs/design/data`, which are for versions of
+the game in other languages. If it fails, the game changed. If that was the plan, write the files again
+with `npx vitest run designData -u` and update the text in `docs/design`. In Classic, it never should be.
+
 They do not cover layout, appearance or real WebRTC connections, so check these by hand:
 - [ ] Two devices on different networks can play an online game, in Classic and in Party mode
 - [ ] The setup menu fits without scrolling on desktop and upright phones, with 6 players
@@ -452,6 +460,9 @@ They do not cover layout, appearance or real WebRTC connections, so check these 
 - [ ] Touch input, including dragging with one finger and pinching with two
 
 ## Performance Tips
+
+To measure the speed, run `npm run dev` and open `http://localhost:3000/bench/`. Keep that page in view.
+[The design](docs/design/8-speed.md) has the results of version 2.0.0, and what each of them means.
 
 - The cubes' walls are drawn as whole rows and columns, in a single draw call
 - Bloom pass can be expensive on mobile

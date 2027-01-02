@@ -12,7 +12,7 @@ export interface AIEmote {
 const BIG_SWING = 4;
 const REPLY_CHANCE = 0.75;
 
-const REPLIES: Record<Emote, Emote[]> = {
+export const REPLIES: Record<Emote, Emote[]> = {
   laugh: ['angry', 'cool'],
   cool: ['laugh', 'wow'],
   wow: ['cool', 'laugh'],

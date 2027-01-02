@@ -235,10 +235,32 @@ This project is configured for GitHub Pages deployment via GitHub Actions. Push 
 
 ## Future Enhancements
 
-The game as it is now is **Classic** mode: pure strategy, with no luck involved. Its rules are
-finished, and the version tagged `classic-v1.0.0` marks them. New rules go into a separate mode.
+Everything that was planned so far is in version 2.0.0, which is tagged `v2.0.0`. **Classic** mode is
+pure strategy, with no luck involved. Its rules are finished, and the version tagged `classic-v1.0.0`
+marks them. New rules go into a separate mode.
 
-### Party mode
+### Next: a WebAssembly version
+
+Build the game again with WebAssembly (WASM), to find out how much faster it gets. The
+[design](docs/design/README.md) describes version 2.0.0 completely, without depending on a programming
+language or framework, so the new version can be written in anything that compiles to WASM.
+
+**What stays the same:** the rules, the luck of Party mode, what AI players choose, and the messages of
+online rooms. So both versions can play in the same room, and comparing their speed is fair.
+
+**What to expect:** AI players take the longest, up to 77 ms for one move on a fast computer and more on
+phones. They should gain the most. Drawing is mostly up to the graphics chip, so animations are unlikely
+to change much.
+
+- [x] Describe the design without depending on a language, with recorded games to check against
+- [x] Measure how fast version 2.0.0 is
+- [ ] Choose a language, and build the rules until all recorded games match
+- [ ] Add the AI players, and compare their speed on a computer and a phone
+- [ ] Use both in this version of the game, if they turn out to be worth it
+- [ ] Build the board, menus, sound and online rooms, and compare loading, drawing and size
+- [ ] Write down the results, next to those of version 2.0.0
+
+### Done: Party mode
 
 A more chaotic way to play, where luck matters and power-ups build up during the game.
 
@@ -251,7 +273,7 @@ A more chaotic way to play, where luck matters and power-ups build up during the
 - [x] Zones that close, clear or freeze for a few rounds
 - [x] Special cells that need more or fewer balls for a while, and blocks that can be broken
 
-### Online rooms
+### Done: online rooms
 
 - [x] Score that carries on from game to game
 - [x] Series of games back to back
@@ -259,7 +281,7 @@ A more chaotic way to play, where luck matters and power-ups build up during the
 - [x] Another board or mode for every game of a series
 - [x] Scores and series on one device
 
-### Later
+### Done: everything else
 
 - [x] Hint system showing optimal moves
 - [x] Background music

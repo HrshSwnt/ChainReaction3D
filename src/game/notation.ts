@@ -1,5 +1,5 @@
 import { createBoard } from './board';
-import type { Board } from './types';
+import type { Board, GameState, PartyState } from './types';
 
 /**
  * Builds a board from rows such as '.. a1 ##': '..' is empty and '##' is a gap. Otherwise
@@ -25,4 +25,45 @@ export function formatBoard(board: Board): string[] {
       })
       .join(' '),
   );
+}
+
+/**
+ * Everything about a game on one line, except for how it got there. It is the same for any version
+ * of the game, whatever it is written in, so that they can be compared. See `docs/design/`.
+ */
+export function formatState({ board, currentPlayerId, moverId, winnerId, party }: GameState): string {
+  const cells = formatBoard(board).map((row, y) =>
+    row
+      .split(' ')
+      .map((text, x) => {
+        const special = board.cells[y][x]?.special;
+        return special ? `${text}${special.kind[0]}${special.left}` : text;
+      })
+      .join(' '),
+  );
+  const winner = winnerId ?? '-';
+  return [cells.join('/'), currentPlayerId, moverId, winner, party ? formatParty(party) : '-'].join('|');
+}
+
+function formatParty(party: PartyState): string {
+  const { zone } = party;
+  const list = (items: readonly unknown[], separator = ',') => items.join(separator) || '-';
+  return [
+    party.random >>> 0,
+    party.round,
+    party.turnsLeft,
+    list(party.points),
+    list(party.offers.map((offer) => list(offer ?? [], '+'))),
+    list(party.saved.map((saved) => list(saved, '+'))),
+    party.hasUsedPowerUp ? 1 : 0,
+    list(party.crates.map(({ x, y, isLocked }) => `${x}.${y}${isLocked ? 'L' : ''}`)),
+    list(party.shields.map(({ x, y, playerId }) => `${x}.${y}.${playerId}`)),
+    list(party.grounded),
+    party.clearsLeft,
+    zone
+      ? [zone.kind, zone.x, zone.y, zone.width, zone.height, zone.closesAt, zone.opensAt].join('.')
+      : '-',
+    list(party.quietTurns),
+    list(party.missed),
+  ].join(';');
 }

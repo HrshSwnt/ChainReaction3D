@@ -2,7 +2,7 @@ import type { Player } from './types';
 
 export const MAX_NAME_LENGTH = 12;
 
-const NAMES = [
+export const NAMES = [
   'Ada', 'Arlo', 'Bea', 'Beau', 'Cleo', 'Cruz', 'Dara', 'Dex', 'Eli', 'Esme',
   'Finn', 'Gus', 'Hana', 'Hugo', 'Iris', 'Ivan', 'Jade', 'Joe', 'Kai', 'Kira',
   'Leo', 'Luna', 'Maya', 'Milo', 'Nia', 'Nico', 'Omar', 'Opal', 'Otis', 'Pia',

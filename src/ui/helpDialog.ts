@@ -15,7 +15,7 @@ interface Explanation {
   isLocal?: boolean;
 }
 
-const OPTIONS: readonly Explanation[] = [
+export const OPTIONS: readonly Explanation[] = [
   {
     name: 'Classic and Party',
     text: 'The mode decides whether luck plays a part:',
