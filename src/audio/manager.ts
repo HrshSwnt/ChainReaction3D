@@ -10,12 +10,17 @@ export class AudioManager implements GameAudio {
   private context: AudioContext | null = null;
   private enabled = true;
   private readonly music = new Music();
+  /** Resolves once the browser allows sound, which can be straight away. */
+  readonly allowed: Promise<void>;
 
   constructor() {
-    // Browsers only allow audio after the user has interacted with the page. Phones can take it away
-    // again, for example during a call.
-    document.addEventListener('pointerup', () => this.unlock());
-    document.addEventListener('keyup', () => this.unlock());
+    // Most browsers only allow audio once the user has interacted with the page, but some allow it
+    // straight away. A mouse counts when pressed, and a finger when lifted. Phones can take audio
+    // away again, for example during a call, so this keeps listening.
+    for (const event of ['pointerdown', 'pointerup', 'keydown']) {
+      document.addEventListener(event, () => void this.unlock());
+    }
+    this.allowed = this.unlock();
   }
 
   setEnabled(enabled: boolean) {
@@ -81,12 +86,12 @@ export class AudioManager implements GameAudio {
     this.playTone(1047, 0.2, 'triangle', 0.08);
   }
 
-  private unlock() {
+  private async unlock() {
     if (!this.context) {
       this.context = new AudioContext();
       this.music.start(this.context);
     }
-    if (this.context.state !== 'running') void this.context.resume();
+    if (this.context.state !== 'running') await this.context.resume();
   }
 
   private playTone(frequency: number, duration: number, type: OscillatorType = 'sine', delay = 0) {

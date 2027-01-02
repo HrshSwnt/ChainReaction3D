@@ -95,6 +95,7 @@ src/
 │   ├── playerDialog.ts   # What a host can do with another player
 │   ├── settingsDialog.ts # Theme, 2D grid, sounds, music and tap to confirm
 │   ├── pageTheme.ts      # Passes a theme's colours to the style sheet
+│   ├── titleScreen.ts    # Asks for a tap first, where the browser needs one to allow sound
 │   ├── toast.ts          # Short messages that go away by themselves
 │   ├── emotePicker.ts    # Choosing something to say
 │   ├── emoteSpot.ts      # Bubbles with what players say, in the player list and the score table
@@ -446,6 +447,7 @@ They do not cover layout, appearance or real WebRTC connections, so check these 
 - [ ] The chain reaction carries on behind the result
 - [ ] Neither that nor the game behind the menus is shown if the device asks for reduced motion
 - [ ] Sound effects
+- [ ] "Tap to start" shows in a browser that blocks sound, and the music starts with the tap
 - [ ] Music in menus, in a long chain reaction, during a pause and after returning to the page
 - [ ] Touch input, including dragging with one finger and pinching with two
 

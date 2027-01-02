@@ -40,6 +40,7 @@ app.append(canvasContainer);
 const renderer = new Renderer(canvasContainer, (isMoved) => ui.setViewMoved(isMoved));
 const demo = new DemoGame(renderer);
 const audio = new AudioManager();
+audio.setHidden(document.hidden);
 const ui = new DomUI(app, settings.playerNames, {
   onStart: () => getPlay().start(),
   onReady: () => getPlay().setReady(),
@@ -201,6 +202,11 @@ function openRoomFromLink() {
   tutorial.stop();
   local.stop();
   ui.openOnline(code);
+}
+// Without music, there is nothing to wait for. A link to a room goes straight there instead.
+if (settings.musicEnabled) {
+  ui.showTitle();
+  void audio.allowed.then(() => ui.skipTitle());
 }
 openRoomFromLink();
 window.addEventListener('hashchange', openRoomFromLink);

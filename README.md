@@ -67,7 +67,8 @@ Undo returns to your previous turn, taking back any AI moves made since.
 
 **Settings** has the theme, 2D grid, sound effects, music and tap to confirm. It opens from every menu
 and, with ⚙️, during a game. The pause screen has the same options. The browser remembers these.
-Browsers only allow sound after the first tap or key press, so the music starts then.
+Most browsers only allow sound after the first tap or key press, so the game opens with **Tap to
+start**. Links to a room skip that, and so does turning the music off.
 
 The turn timer allows 15, 30, 60 or 90 seconds a turn, or can be turned off. When someone runs
 out of time, one of these happens:

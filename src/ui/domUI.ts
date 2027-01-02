@@ -25,6 +25,7 @@ import { PausePanel } from './pausePanel';
 import type { PowerTrayHandlers } from './powerTray';
 import { SettingsDialog } from './settingsDialog';
 import { SetupPanel } from './setupPanel';
+import { TitleScreen } from './titleScreen';
 import { Toast } from './toast';
 import { TutorialPanel } from './tutorialPanel';
 import type { TutorialPanelHandlers } from './tutorialPanel';
@@ -55,6 +56,7 @@ interface UIHandlers extends PowerTrayHandlers, GameOverHandlers {
 
 /** Owns the HTML panels and decides which of them are visible. */
 export class DomUI implements GameUI, LocalUI, OnlineUI, TutorialUI {
+  private readonly title = new TitleScreen(() => this.showSetup());
   private readonly setup: SetupPanel;
   private readonly online: OnlinePanel;
   private readonly hud: Hud;
@@ -120,6 +122,7 @@ export class DomUI implements GameUI, LocalUI, OnlineUI, TutorialUI {
     this.tutorial = new TutorialPanel(handlers.tutorial);
     this.resetView.addEventListener('click', handlers.onResetView);
     container.append(
+      this.title.element,
       this.setup.element,
       this.online.element,
       this.pause.element,
@@ -142,6 +145,16 @@ export class DomUI implements GameUI, LocalUI, OnlineUI, TutorialUI {
   openOnline(code?: string) {
     this.online.prefill({ name: this.local?.settings.playerNames[0] ?? '', code });
     this.showEntry({ connecting: false, error: null });
+  }
+
+  /** Asks for a tap before the main menu, until `skipTitle` is called. */
+  showTitle() {
+    this.setVisible({ title: true });
+    this.title.focus();
+  }
+
+  skipTitle() {
+    this.title.skip();
   }
 
   showSetup() {
@@ -268,6 +281,7 @@ export class DomUI implements GameUI, LocalUI, OnlineUI, TutorialUI {
   }
 
   private setVisible({
+    title = false,
     setup = false,
     online = false,
     hud = false,
@@ -278,6 +292,7 @@ export class DomUI implements GameUI, LocalUI, OnlineUI, TutorialUI {
     if (hud || tutorial) this.help.close();
     // So can the next game of a series, while the host is still deciding.
     if (hud && !gameOver) this.confirm.close();
+    this.title.element.hidden = !title;
     this.setup.element.hidden = !setup;
     this.online.element.hidden = !online;
     this.hud.element.hidden = !hud;
@@ -292,7 +307,7 @@ export class DomUI implements GameUI, LocalUI, OnlineUI, TutorialUI {
     this.tutorial.element.hidden = !tutorial;
     // The board leaves room for the tutorial instead of the HUD.
     this.container.classList.toggle('in-tutorial', tutorial);
-    const inMenus = setup || online;
+    const inMenus = title || setup || online;
     if (inMenus === this.container.classList.contains('in-menus')) return;
     this.container.classList.toggle('in-menus', inMenus);
     this.handlers.onMenus(inMenus);
