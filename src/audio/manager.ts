@@ -89,6 +89,11 @@ export class AudioManager implements GameAudio {
     this.playTone(1047, 0.2, 'triangle', 0.08);
   }
 
+  /** Soft, because it follows every choice in the menus. */
+  playClick() {
+    this.playTone(1319, 0.04, 'triangle', 0, 0.1);
+  }
+
   private playTurnedOn() {
     this.playTone(587, 0.1);
     this.playTone(880, 0.22, 'sine', 0.09);
@@ -102,12 +107,18 @@ export class AudioManager implements GameAudio {
     if (this.context.state !== 'running') await this.context.resume();
   }
 
-  private playTone(frequency: number, duration: number, type: OscillatorType = 'sine', delay = 0) {
+  private playTone(
+    frequency: number,
+    duration: number,
+    type: OscillatorType = 'sine',
+    delay = 0,
+    volume = 0.3,
+  ) {
     if (!this.enabled || !this.context) return;
     const oscillator = this.context.createOscillator();
     oscillator.type = type;
     oscillator.frequency.value = frequency;
-    this.playSource(oscillator, 0.3, duration, delay);
+    this.playSource(oscillator, volume, duration, delay);
   }
 
   private playNoise(duration: number, volume: number) {

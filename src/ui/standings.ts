@@ -8,6 +8,7 @@ import { playerColor } from '../theme';
 import { createElement, query } from './dom';
 import { EmoteSpot } from './emoteSpot';
 import { icon } from './icons/icons';
+import { countTo } from './motion';
 import { setPlayerLabel } from './playerList';
 
 /** Whether anyone has got anything yet. */
@@ -103,9 +104,11 @@ export class Standings {
     if (shown === this.shown) return;
     this.shown = shown;
     this.element.classList.toggle('without-series', !series);
+    const before = this.rows.map(({ score }) => score);
     this.rows = rows.map((score) => {
       const isYou = you !== null && score.seat === you;
-      const element = createRow(score, isYou, (tally) => tally[scoring]);
+      const old = before.find(({ name, seat }) => name === score.name && seat === score.seat);
+      const element = createRow(score, old, isYou, (tally) => tally[scoring]);
       const getsHints = !score.isAI && score.seat !== null && hinted?.includes(score.seat);
       if (getsHints) query(element, 'th > div').append(createHintBadge());
       return { score, element };
@@ -126,7 +129,13 @@ export class Standings {
   }
 }
 
-function createRow(score: SeatScore, isYou: boolean, count: (tally: Tally) => number) {
+/** The points count up from those in `old`, if there are any. */
+function createRow(
+  score: SeatScore,
+  old: SeatScore | undefined,
+  isYou: boolean,
+  count: (tally: Tally) => number,
+) {
   // Names come from other people, so they are only ever inserted as text.
   const row = document.createElement('tr');
   row.classList.toggle('is-you', isYou);
@@ -146,8 +155,8 @@ function createRow(score: SeatScore, isYou: boolean, count: (tally: Tally) => nu
   row.append(
     name,
     createCell('of-game', score.game ? `+${count(score.game)}` : '–'),
-    createCell('of-series', String(count(score.series))),
-    createCell('of-room', String(count(score.room))),
+    createCountingCell('of-series', count((old ?? score).series), count(score.series)),
+    createCountingCell('of-room', count((old ?? score).room), count(score.room)),
   );
   return row;
 }
@@ -156,5 +165,11 @@ function createCell(kind: string, text: string): HTMLElement {
   const cell = document.createElement('td');
   cell.className = kind;
   cell.textContent = text;
+  return cell;
+}
+
+function createCountingCell(kind: string, from: number, to: number): HTMLElement {
+  const cell = createCell(kind, '');
+  countTo(cell, from, to);
   return cell;
 }

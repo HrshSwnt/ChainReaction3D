@@ -44,7 +44,7 @@ export class Hud {
   private readonly countdown = new Countdown((msLeft) => {
     this.timeLeft.textContent = String(Math.ceil(msLeft / 1000));
     this.timeLeft.classList.toggle('hurry', msLeft <= HURRY_MS);
-  });
+  }, true);
   private readonly pauseButton: HTMLButtonElement;
   private readonly undoButton: HTMLButtonElement;
   private readonly hintButton: HTMLButtonElement;

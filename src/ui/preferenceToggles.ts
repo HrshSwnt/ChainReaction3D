@@ -20,6 +20,8 @@ export class PreferenceToggles {
   constructor({ onFlat, onPreferences }: PreferenceHandlers) {
     this.flat = createToggle('2D Grid', onFlat);
     this.sound = createToggle('Sound Effects', (soundEnabled) => onPreferences({ soundEnabled }));
+    // Makes a sound of its own.
+    this.sound.element.classList.add('sound-toggle');
     this.music = createToggle('Music', (musicEnabled) => onPreferences({ musicEnabled }));
     this.tapToConfirm = createToggle('Tap to Confirm', (tapToConfirm) =>
       onPreferences({ tapToConfirm }),

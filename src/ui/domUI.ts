@@ -11,6 +11,7 @@ import { isSeriesOn } from '../match/contest';
 import type { RoomErrorReason } from '../net/connection';
 import { THEMES } from '../theme';
 import type { ThemeId } from '../theme';
+import type { BoardOptions } from './boardSetting';
 import { ConfirmDialog } from './confirmDialog';
 import type { Question } from './confirmDialog';
 import { createElement } from './dom';
@@ -20,6 +21,7 @@ import type { GameOverHandlers, MatchView } from './gameOverPanel';
 import { HelpDialog } from './helpDialog';
 import { Hud } from './hud';
 import { icon } from './icons/icons';
+import { pop } from './motion';
 import { OnlinePanel } from './onlinePanel';
 import type { OnlinePanelHandlers } from './onlinePanel';
 import { applyPageTheme } from './pageTheme';
@@ -43,6 +45,10 @@ interface UIHandlers extends PowerTrayHandlers, GameOverHandlers {
   onEngine(id: EngineId): void;
   /** Chose between a plain grid and cubes. */
   onFlat(isFlat: boolean): void;
+  /** Chose something, in a menu or elsewhere. */
+  onChoice(): void;
+  /** The next game is going to be on this board. */
+  onBoard(board: BoardOptions): void;
   /** The menus, which show the board only as a background, opened or closed. */
   onMenus(open: boolean): void;
   /** Puts the view of the board back to how it was. */
@@ -59,6 +65,12 @@ interface UIHandlers extends PowerTrayHandlers, GameOverHandlers {
   tutorial: TutorialPanelHandlers;
   online: Omit<OnlinePanelHandlers, keyof GameOverHandlers | 'onOrder' | 'onAsk' | 'onHelp' | 'onSettings'>;
 }
+
+/** Buttons that choose something, rather than lead somewhere. Lists and switches do as well. */
+const CHOICES = ['.button-group', '.party-options', '.theme-list', '.name-list', '.vote-choices']
+  .map((group) => `${group} button`)
+  .concat('.shuffle-btn')
+  .join();
 
 /** Owns the HTML panels and decides which of them are visible. */
 export class DomUI implements GameUI, LocalUI, OnlineUI, TutorialUI {
@@ -80,6 +92,8 @@ export class DomUI implements GameUI, LocalUI, OnlineUI, TutorialUI {
   private local: LocalView | null = null;
   /** Of the game or room on screen, or the last one. */
   private view: MatchView | null = null;
+  /** Rooms have their own options. */
+  private isInRoom = false;
   private readonly resetView = createElement(
     `<button type="button" class="hud-btn reset-view-btn" title="Reset view" aria-label="Reset view" hidden>
       ${icon('view')}
@@ -145,6 +159,7 @@ export class DomUI implements GameUI, LocalUI, OnlineUI, TutorialUI {
       this.confirm.element,
       this.toast.element,
     );
+    this.listenForChoices();
     this.setReconnecting(false);
     this.showSetup();
   }
@@ -170,6 +185,8 @@ export class DomUI implements GameUI, LocalUI, OnlineUI, TutorialUI {
   }
 
   showEntry(options: { connecting: boolean; error: RoomErrorReason | null }) {
+    this.isInRoom = false;
+    if (this.local) this.handlers.onBoard(this.local.settings);
     this.online.showEntry(options);
     this.setVisible({ online: true });
   }
@@ -181,6 +198,8 @@ export class DomUI implements GameUI, LocalUI, OnlineUI, TutorialUI {
   }
 
   updateRoom(room: RoomView) {
+    this.isInRoom = true;
+    this.handlers.onBoard(room.lobby);
     const { lobby: match, isHost: canManage } = room;
     const { players: people, startsVote } = match;
     this.updateMatch({ ...room, match, people, canManage, startsVote });
@@ -188,6 +207,7 @@ export class DomUI implements GameUI, LocalUI, OnlineUI, TutorialUI {
 
   updateSetup(view: LocalView) {
     this.local = view;
+    if (!this.isInRoom) this.handlers.onBoard(view.settings);
     this.setup.update(view);
     for (const { preferences } of [this.settings, this.pause]) {
       preferences.setPreferences(view.settings);
@@ -270,6 +290,24 @@ export class DomUI implements GameUI, LocalUI, OnlineUI, TutorialUI {
 
   showNotice(text: string) {
     this.toast.show(text);
+  }
+
+  private listenForChoices() {
+    this.container.addEventListener('click', ({ target }) => {
+      const button = (target as Element).closest('button');
+      if (!button) return;
+      // Springs back after the shortest tap as well.
+      pop(button, 0.95);
+      if (button.matches(CHOICES)) this.handlers.onChoice();
+    });
+    this.container.addEventListener('change', ({ target }) => {
+      const control = target as Element;
+      if (!control.matches('select, [type=checkbox]:not(.sound-toggle *)')) return;
+      if (control.matches('select')) pop(control, 0.94);
+      this.handlers.onChoice();
+    });
+    // Without this, buttons on iPhones do not show that they are pressed.
+    this.container.addEventListener('touchstart', () => {}, { passive: true });
   }
 
   private confirmEndSeries() {

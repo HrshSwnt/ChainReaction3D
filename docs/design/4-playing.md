@@ -210,9 +210,11 @@ in the room as without votes, or starts another vote. That is only for one game.
 
 ## The game behind the menus
 
-AI players play each other on an 11×11 board of random shape, with six players, blurred in the background.
-The first 60 balls are placed at random without showing them, and never make anything explode. Then a `medium`
-AI player moves 450 ms after the end of each animation. After a win, the reaction goes on for 2.5 seconds, and
+Six AI players play each other on the board for the next game, a little blurred in the background. In a room, that is
+the room's board. Choosing another size or shape starts over on that one at once. The board is as high as the screen, so that
+its edges show around the menu. Phones on their side have no room for that, so there it covers the whole screen.
+The first balls, one for every two cells, are placed at random without showing them, and never make anything explode.
+Then a `medium` AI player moves 450 ms after the end of each animation. After a win, the reaction goes on for 2.5 seconds, and
 then there is another game. It stops while out of sight, and is left out if the device asks for less movement.
 
 ## Endless chains

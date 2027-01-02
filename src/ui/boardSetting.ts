@@ -4,6 +4,7 @@ import type { BoardShape } from '../game/shapes';
 import type { Position } from '../game/types';
 import { ChoiceGroup } from './choiceGroup';
 import { createElement, query } from './dom';
+import { pop } from './motion';
 
 export interface BoardOptions {
   boardSize: number;
@@ -57,6 +58,8 @@ export class BoardSetting {
   }
 
   update({ boardSize, boardShape }: BoardOptions) {
+    const { options } = this;
+    if (boardSize !== options.boardSize || boardShape !== options.boardShape) pop(this.picture, 0.5);
     this.options = { boardSize, boardShape };
     this.size.update(boardSize);
     this.shape.value = boardShape;

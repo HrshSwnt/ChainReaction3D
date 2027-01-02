@@ -1,7 +1,9 @@
 import type { GameMode } from '../app/settings';
 import type { ZoneChoice } from '../game/types';
+import { ChoiceMarker } from './choiceMarker';
 import { createElement, query } from './dom';
 import { icon } from './icons/icons';
+import { setUnfolded } from './motion';
 
 export interface ModeOptions {
   mode: GameMode;
@@ -43,6 +45,7 @@ export class ModeSetting {
     </div>
   `);
   private readonly buttons: Record<GameMode, HTMLElement>;
+  private readonly marker = new ChoiceMarker(query(this.element, '.button-group'), 2);
   private readonly secrecy = query(this.element, '.secrecy');
   private readonly crates = query(this.element, '.crates');
   private readonly zones = query<HTMLSelectElement>(this.element, '.zones');
@@ -72,6 +75,7 @@ export class ModeSetting {
   }
 
   update({ mode, hidePowerUps, hasCrates, zones, hasSpecialCells }: ModeOptions) {
+    this.marker.moveTo(mode === 'classic' ? 0 : 1);
     for (const [id, button] of Object.entries(this.buttons)) {
       button.classList.toggle('active', id === mode);
       setOn(button, id === mode);
@@ -80,8 +84,8 @@ export class ModeSetting {
     setOn(this.crates, hasCrates);
     this.zones.value = zones;
     setOn(this.specials, hasSpecialCells);
-    query(this.element, '.subtitle').hidden = mode === 'party';
-    query(this.element, '.party-options').hidden = mode !== 'party';
+    setUnfolded(query(this.element, '.subtitle'), mode === 'classic');
+    setUnfolded(query(this.element, '.party-options'), mode === 'party');
   }
 }
 

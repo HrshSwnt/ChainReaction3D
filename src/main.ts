@@ -21,6 +21,7 @@ import { Renderer } from './render/renderer';
 import { DEFAULT_THEME, THEMES, isThemeId } from './theme';
 import type { ThemeId } from './theme';
 import { DomUI } from './ui/domUI';
+import { pop } from './ui/motion';
 
 const THEME_KEY = 'chain-reaction-theme';
 const FLAT_KEY = 'chain-reaction-2d';
@@ -43,7 +44,7 @@ canvasContainer.id = 'game-canvas';
 app.append(canvasContainer);
 
 const renderer = new Renderer(canvasContainer, (isMoved) => ui.setViewMoved(isMoved));
-const demo = new DemoGame(renderer);
+const demo = new DemoGame(renderer, settings);
 const audio = new AudioManager();
 audio.setHidden(document.hidden);
 const ui = new DomUI(app, settings.playerNames, {
@@ -71,6 +72,10 @@ const ui = new DomUI(app, settings.playerNames, {
     save(FLAT_KEY, String(isFlat));
   },
   onEngine: (id) => void selectEngine(id),
+  onChoice: () => audio.playClick(),
+  onBoard: (board) => {
+    if (demo.setBoard(board)) pop(canvasContainer);
+  },
   onMenus: (open) => {
     renderer.setBackdrop(open);
     audio.setPlaying(!open);

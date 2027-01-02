@@ -5,11 +5,12 @@ import type { BoardShape } from '../game/shapes';
 import { seededRandom } from '../game/testing';
 import type { Board, MoveResult } from '../game/types';
 import { DEMO_RESULT_MS, DEMO_TURN_MS, DemoGame } from './demoGame';
+import { BOARD_SIZES } from './settings';
 
 const ANIMATION_MS = 100;
 const wait = (ms: number) => vi.advanceTimersByTimeAsync(ms);
 
-function setup(seed = 1) {
+function setup(seed = 1, boardShape: BoardShape = 'square', boardSize = 7) {
   const boards: Board[] = [];
   const moves: MoveResult[] = [];
   const continued: Board[] = [];
@@ -21,7 +22,8 @@ function setup(seed = 1) {
       return new Promise<void>((resolve) => setTimeout(resolve, ANIMATION_MS));
     },
   };
-  return { demo: new DemoGame(view, seededRandom(seed)), boards, moves, continued };
+  const demo = new DemoGame(view, { boardSize, boardShape }, seededRandom(seed));
+  return { demo, boards, moves, continued };
 }
 
 beforeEach(() => void vi.useFakeTimers());
@@ -35,15 +37,35 @@ describe('DemoGame', () => {
     for (let id = 0; id < 6; id++) expect(countBalls(boards[0], id)).toBeGreaterThan(0);
   });
 
-  it('can start on every shape of board', () => {
-    const shapes = new Set<BoardShape>();
-    for (let seed = 1; seed <= 200; seed++) {
-      const { demo, boards } = setup(seed);
+  it.each(BOARD_SIZES)('can start on every shape of a board of size %i', (size) => {
+    for (const shape of BOARD_SHAPES) {
+      const { demo, boards } = setup(1, shape, size);
       demo.start();
-      shapes.add(boards[0].shape);
+      expect(boards[0]).toMatchObject({ size, shape });
+      for (let id = 0; id < 6; id++) expect(countBalls(boards[0], id)).toBeGreaterThan(0);
       demo.stop();
     }
-    expect(shapes.size).toBe(BOARD_SHAPES.length);
+  });
+
+  it('starts over on another board, but only if it is another one', async () => {
+    const { demo, boards, moves } = setup();
+    demo.start();
+    await wait(DEMO_TURN_MS + ANIMATION_MS / 2);
+    expect(demo.setBoard({ boardSize: 7, boardShape: 'square' })).toBe(false);
+    expect(boards).toHaveLength(1);
+    expect(demo.setBoard({ boardSize: 9, boardShape: 'ring' })).toBe(true);
+    expect(boards[1]).toMatchObject({ size: 9, shape: 'ring' });
+    await wait(5 * (DEMO_TURN_MS + ANIMATION_MS));
+    expect(boards).toHaveLength(2);
+    for (const { state } of moves.slice(1)) expect(state.board.size).toBe(9);
+  });
+
+  it('remembers the board while it is stopped', () => {
+    const { demo, boards } = setup();
+    expect(demo.setBoard({ boardSize: 5, boardShape: 'l' })).toBe(false);
+    expect(boards).toHaveLength(0);
+    demo.start();
+    expect(boards[0]).toMatchObject({ size: 5, shape: 'l' });
   });
 
   it('plays one game after another', async () => {

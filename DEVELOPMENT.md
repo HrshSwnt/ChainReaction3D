@@ -46,7 +46,7 @@ src/
 │   ├── controller.ts     # Runs a game: turns, when input counts, what is shown
 │   ├── session.ts        # Where moves come from: this device, the AI or the network
 │   ├── tutorial.ts       # Steps through the lessons
-│   ├── demoGame.ts       # The AI game behind the menus
+│   ├── demoGame.ts       # The AI game behind the menus, on the chosen board
 │   ├── lessons.ts        # Text and starting board of each lesson
 │   ├── local.ts          # Games on one device: settings, score and series
 │   ├── online.ts         # Entering rooms, starting games in them, leaving
@@ -117,7 +117,9 @@ src/
 │   ├── emotePicker.ts    # Choosing something to say
 │   ├── emoteSpot.ts      # Bubbles with what players say, in the player list and the score table
 │   ├── pausePanel.ts     # Covers the board during a pause, with the settings and a way out
+│   ├── choiceMarker.ts   # Slides to the chosen one of a row of buttons
 │   ├── countdown.ts      # Keeps a time left on screen up to date
+│   ├── motion.ts         # Unfolding, popping and counting, for all menus
 │   ├── gameOverPanel.ts
 │   ├── tutorialPanel.ts  # Lesson text beside or below the board
 │   ├── dom.ts            # Small DOM helpers
@@ -375,6 +377,10 @@ players by position. Keep each position's hue, because people playing together o
 different themes. The tests check that text is readable and that players can be told apart.
 
 The style sheet only uses the variables set in `src/ui/pageTheme.ts`, never colors of its own.
+
+Movement is the same: use `--move-time`, `--move-ease` and `--slide-ease` (for heights), or the helpers in
+`src/ui/motion.ts`. Then every style moves in its own way, and nothing moves if the device asks for that.
+
 Light themes have no bloom, because the board itself would glow. Their balls have halos instead,
 in a brighter version of the ball's colour so that they do not look like shadows.
 

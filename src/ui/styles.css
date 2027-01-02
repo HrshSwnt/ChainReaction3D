@@ -15,6 +15,130 @@ select {
   display: none !important;
 }
 
+/*
+ * How everything moves. The styles have their own ways in themeStyles.css. Nothing takes longer
+ * than a quarter of a second, so that nobody has to wait, and nothing moves if the device asks for
+ * that. motion.ts has the same time.
+ */
+:root {
+  --move-time: 0.2s;
+  /* For what can go a little too far, and for what cannot, such as heights. */
+  --move-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --slide-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --fade-time: 0.2s;
+}
+
+button,
+select {
+  transition:
+    color var(--fade-time),
+    background-color var(--fade-time),
+    border-color var(--fade-time),
+    box-shadow var(--fade-time),
+    opacity var(--fade-time),
+    transform var(--move-time) var(--move-ease),
+    scale var(--move-time) var(--move-ease);
+}
+
+/* Buttons give way at once, and then spring back. */
+@media (prefers-reduced-motion: no-preference) {
+  button:where(:active:not(:disabled)) {
+    scale: 0.95;
+    transition-duration: 0.05s;
+  }
+
+  /* A press near the edge still counts, although the button is smaller by then. */
+  button:where(:active:not(:disabled))::after {
+    content: '';
+    position: absolute;
+    inset: calc(-4% - 3px);
+  }
+
+  .toggle:active input {
+    scale: 0.92;
+  }
+
+  .has-menu:active {
+    scale: 0.97;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --move-time: 0s;
+  }
+}
+
+/* Windows rise, and sink again in browsers that can wait for that. */
+dialog {
+  opacity: 0;
+  translate: 0 20px;
+  pointer-events: none;
+  transition:
+    opacity var(--move-time),
+    translate var(--move-time) var(--move-ease),
+    display var(--move-time) allow-discrete,
+    overlay var(--move-time) allow-discrete;
+}
+
+dialog[open] {
+  opacity: 1;
+  translate: 0;
+  pointer-events: auto;
+
+  @starting-style {
+    opacity: 0;
+    translate: 0 20px;
+  }
+}
+
+dialog::backdrop {
+  opacity: 0;
+  transition:
+    opacity var(--move-time),
+    display var(--move-time) allow-discrete,
+    overlay var(--move-time) allow-discrete;
+}
+
+dialog[open]::backdrop {
+  opacity: 1;
+
+  @starting-style {
+    opacity: 0;
+  }
+}
+
+/* These start whenever something comes on screen. */
+.menu-box,
+.menu-content:not(.titled),
+.pause-content,
+.gameover-content,
+.tutorial-panel {
+  animation: menu-rise var(--move-time) var(--move-ease) backwards;
+}
+
+.gameover-panel,
+.online-entry,
+.online-room,
+.form-actions button,
+.hint-setting select,
+.start-row select {
+  animation: appear var(--move-time) backwards;
+}
+
+@keyframes menu-rise {
+  from {
+    opacity: 0;
+    translate: 0 24px;
+  }
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
 html, body {
   width: 100%;
   height: 100%;
@@ -50,17 +174,24 @@ html, body {
 }
 
 /*
- * Behind the menus, the board is a blurred background that covers the whole screen. It is
- * larger than that, because its far side looks narrower.
+ * Behind the menus is the board for the next game, a little blurred. It is as high as the screen, so
+ * that it shows above and below the box on phones, and on all sides elsewhere.
  */
 .in-menus #game-canvas {
   top: 50%;
   left: 50%;
-  width: max(125vw, 125vh);
-  height: max(125vw, 125vh);
+  width: max(100%, 100vh);
   padding: 0;
-  filter: blur(4px);
-  transform: translate(-50%, -50%);
+  filter: blur(2.5px);
+  translate: -50% -50%;
+}
+
+/* Phones on their side have no room around the box, so the board is larger than the screen. */
+@media (max-height: 500px) {
+  .in-menus #game-canvas {
+    width: 125vw;
+    height: 125vw;
+  }
 }
 
 /* This is about the board, and would show around the edges of the menu. */
@@ -137,7 +268,7 @@ html, body {
 
 /* Where sound is allowed anyway, this screen is gone before it would show. */
 .title-screen > * {
-  animation: title-appear 0.5s 0.3s backwards;
+  animation: appear 0.5s 0.3s backwards;
 }
 
 .title-screen button {
@@ -158,12 +289,6 @@ html, body {
 
 .title-screen button:focus-visible {
   outline-offset: 8px;
-}
-
-@keyframes title-appear {
-  from {
-    opacity: 0;
-  }
 }
 
 /* Menus */
@@ -190,7 +315,8 @@ html, body {
   max-width: 450px;
   width: 90%;
   max-height: 94vh;
-  overflow-y: auto;
+  /* What bounces can go past the edge for a moment. */
+  overflow: hidden auto;
 }
 
 /* The main menu has its title above the box. */
@@ -209,7 +335,7 @@ html, body {
   background: var(--bg-secondary);
   border: 1px solid var(--border);
   border-radius: 16px;
-  overflow-y: auto;
+  overflow: hidden auto;
 }
 
 .title-row {
@@ -338,13 +464,6 @@ html, body {
   }
 }
 
-@keyframes menu-rise {
-  from {
-    opacity: 0;
-    transform: translateY(24px);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .writing :is(path, circle, rect),
   .titled:has(.writing) .menu-box,
@@ -464,8 +583,26 @@ html, body {
 }
 
 .button-group {
+  position: relative;
+  /* Keeps the marker among the buttons. */
+  isolation: isolate;
   display: flex;
   gap: 8px;
+}
+
+/* On top of the buttons it slides over, and below the text of the chosen one. */
+.choice-marker {
+  position: absolute;
+  z-index: 0;
+  inset-block: 0;
+  left: 0;
+  width: calc((100% - (var(--choices) - 1) * 8px) / var(--choices));
+  translate: calc(var(--choice) * (100% + 8px));
+  background: var(--accent);
+  border-radius: 8px;
+  transition:
+    translate var(--move-time) var(--move-ease),
+    scale var(--move-time) var(--move-ease);
 }
 
 .button-group button {
@@ -478,7 +615,6 @@ html, body {
   border-radius: 8px;
   cursor: pointer;
   font-size: 0.95rem;
-  transition: all 0.2s;
 }
 
 .button-group button:hover:not(:disabled, .active) {
@@ -487,9 +623,11 @@ html, body {
 }
 
 .button-group button.active {
-  background: var(--accent);
+  position: relative;
+  z-index: 1;
+  background: none;
   color: var(--on-accent);
-  border-color: var(--accent);
+  border-color: transparent;
 }
 
 .button-group button:disabled {
@@ -614,7 +752,10 @@ html, body {
   border: 1px solid var(--border);
   border-radius: 12px;
   cursor: pointer;
-  transition: background 0.3s, border-color 0.3s;
+  transition:
+    background var(--fade-time),
+    border-color var(--fade-time),
+    scale var(--move-time) var(--move-ease);
 }
 
 .toggle input::before {
@@ -624,7 +765,9 @@ html, body {
   height: 18px;
   background: var(--text-secondary);
   border-radius: 50%;
-  transition: transform 0.3s, background 0.3s;
+  transition:
+    transform var(--move-time) var(--move-ease),
+    background var(--fade-time);
 }
 
 .toggle input:checked {
@@ -657,7 +800,6 @@ button:focus-visible,
   font-weight: 600;
   border-radius: 8px;
   cursor: pointer;
-  transition: all 0.3s;
 }
 
 .primary-btn:hover:not(:disabled) {
@@ -682,7 +824,6 @@ button:focus-visible,
   font-weight: 600;
   border-radius: 8px;
   cursor: pointer;
-  transition: background 0.2s;
 }
 
 .secondary-btn:hover:not(:disabled) {
@@ -1495,7 +1636,6 @@ button:focus-visible,
   border-radius: 8px;
   cursor: pointer;
   font-size: 0.9rem;
-  transition: all 0.2s;
 }
 
 .settings-open-btn {
@@ -1587,7 +1727,7 @@ button:focus-visible,
   background: linear-gradient(var(--player-color) 0 0) 0 / calc(var(--filled) * 100%) no-repeat
     var(--border);
   border-radius: 2px;
-  transition: background-size 0.4s;
+  transition: background-size var(--move-time) var(--slide-ease);
 }
 
 .power-tray {
@@ -1624,7 +1764,7 @@ button:focus-visible,
   height: 8px;
   background: var(--border);
   border-radius: 2px;
-  transition: background 0.3s;
+  transition: background var(--fade-time);
 }
 
 .power-pips .filled {
@@ -3949,5 +4089,133 @@ button:focus-visible,
   .room-code-row .copy-btn {
     padding: 5px 4px;
     font-size: 0.72rem;
+  }
+}
+
+/*
+ * Larger phones have height to spare. Every line of the main menu and of rooms gets a part of it,
+ * to be easier to hit, and the fullest menu still fits.
+ */
+@media (max-width: 759px) and (min-height: 581px) and (max-height: 1040px) {
+  .menu-content {
+    --spare: clamp(0px, (100dvh - 580px) / 40, 5.5px);
+    --roomy: var(--spare);
+  }
+
+  /* Rooms have more lines. */
+  .menu-content:not(.titled) {
+    --spare: clamp(0px, (100dvh - 620px) / 45, 5px);
+  }
+
+  .button-group button {
+    padding-block: calc(5px + var(--roomy, 0px));
+  }
+
+  .name-row input {
+    padding-block: calc(4px + var(--roomy, 0px));
+  }
+
+  .label-choice select,
+  .select-row select,
+  .order-btn {
+    padding-block: calc(3px + var(--roomy, 0px));
+  }
+
+  .party-options > * {
+    padding-block: calc(4px + var(--roomy, 0px));
+  }
+
+  .start-row .start-btn {
+    min-height: calc(44px + 2 * var(--roomy, 0px));
+  }
+
+  .form-actions .secondary-btn {
+    padding-block: calc(10px + var(--roomy, 0px));
+  }
+
+  .room-players .name-row {
+    padding-block: calc(4px + var(--roomy, 0px));
+  }
+
+  /* Their thicker lines take some of it already. */
+  :is([data-style='pixel'], [data-style='cel']) .menu-content {
+    --roomy: max(0px, var(--spare) - 1px);
+  }
+}
+
+@media (max-width: 759px) and (min-height: 581px) and (max-height: 670px) {
+  .button-group button {
+    padding-block: calc(3px + var(--roomy, 0px));
+  }
+}
+
+/* From here on, everything is larger to begin with. */
+@media (max-width: 759px) and (min-height: 851px) and (max-height: 1040px) {
+  .menu-content {
+    max-height: calc(100% - 16px);
+    --spare: clamp(0px, (100dvh - 830px) / 40, 5px);
+  }
+
+  .menu-content:not(.titled) {
+    --spare: clamp(0px, (100dvh - 850px) / 40, 4px);
+  }
+
+  .button-group button {
+    padding-block: calc(8px + var(--roomy, 0px));
+  }
+
+  .name-row input,
+  .room-players .name-row {
+    padding-block: calc(9px + var(--roomy, 0px));
+  }
+
+  .label-choice select,
+  .select-row select,
+  .order-btn {
+    padding-block: calc(5px + var(--roomy, 0px));
+  }
+
+  .party-options > * {
+    padding-block: calc(6px + var(--roomy, 0px));
+  }
+
+  .form-actions .secondary-btn {
+    padding-block: calc(12px + var(--roomy, 0px));
+  }
+}
+
+/* On the shortest phones, the code of a room takes the place of the heading. */
+@media (max-width: 459px) and (max-height: 520px) {
+  .menu-content:has(.online-room:not([hidden])) {
+    .menu-header {
+      position: relative;
+      z-index: 1;
+      justify-content: flex-end;
+      pointer-events: none;
+    }
+
+    .menu-header h1,
+    .room-code-row .setting-label {
+      display: none;
+    }
+
+    .menu-header button {
+      pointer-events: auto;
+    }
+
+    .online-room {
+      margin-top: -32px;
+    }
+
+    .room-code-row {
+      justify-content: flex-start;
+      min-height: 32px;
+      margin-right: 104px;
+      margin-bottom: 2px;
+    }
+
+    .room-code {
+      font-size: 1.1rem;
+    }
   }
 }

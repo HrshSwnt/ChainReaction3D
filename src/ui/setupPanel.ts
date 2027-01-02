@@ -9,6 +9,7 @@ import { createElement, query } from './dom';
 import { GameForm } from './gameForm';
 import type { GameFormHandlers } from './gameForm';
 import { icon } from './icons/icons';
+import { setUnfolded } from './motion';
 import { findScore, showScore } from './standings';
 import { TitleArt } from './titleArt';
 
@@ -86,7 +87,7 @@ export class SetupPanel {
     this.playerCount.update(playerCount);
     this.nameRows.forEach(({ row, input, suffix }, seat) => {
       const player = this.seated[seat];
-      row.hidden = player === undefined;
+      setUnfolded(row, player !== undefined);
       if (player === undefined) return;
       suffix.hidden = player < playerCount - aiCount;
       input.placeholder = this.generatedNames[player];

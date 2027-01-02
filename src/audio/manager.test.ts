@@ -90,6 +90,15 @@ describe('AudioManager', () => {
     expect(played).toEqual([587, 880]);
   });
 
+  it('clicks only while sounds are on', () => {
+    const { audio } = setup(true);
+    audio.playClick();
+    expect(played).toEqual([1319]);
+    audio.setEnabled(false);
+    audio.playClick();
+    expect(played).toHaveLength(1);
+  });
+
   it('comes back after the browser took sound away', () => {
     const { contexts, press } = setup(true);
     contexts[0].state = 'interrupted';

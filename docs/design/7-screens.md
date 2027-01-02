@@ -11,8 +11,27 @@ Title ─→ Main menu ─→ Game ⇄ Pause
 ```
 
 A link to a room opens Play Online with the code filled in. Everything has to fit without scrolling on phones, both
-upright and sideways. Only the help scrolls. On small screens, leave out words next to icons before making anything
-smaller.
+upright and sideways, down to 320×480. Only the help scrolls. On small screens, leave out words next to icons before making
+anything smaller. On phones with height to spare, buttons and lists get a part of it, to be easier to hit.
+
+### Movement
+
+Nobody should ever have to wait, so everything here takes 0.2 seconds and works from the start.
+
+| What | How it moves |
+| --- | --- |
+| A button is pressed | Shrinks to 95% at once, and springs back when let go, even after the shortest tap. A press at its very edge still counts |
+| Something else is chosen in a row of buttons | The coloured marker slides from the old choice to the new one |
+| Another choice in a list | The list does the same as a button |
+| Another board | Its small picture and the board behind the menu grow into place |
+| Options that depend on others, and names | Unfold and fold away, and what is below makes room |
+| Menus, windows and results | Rise by about 20 pixels while they fade in. Windows sink again when they close |
+| Points in a result | Count up from what they were before the game |
+| The power bar, and the seconds left when a new turn starts | Run quickly to the new value |
+
+Each style has its own way: `sleek` slows down towards the end, `pixel` moves in 4 steps, and `cel` goes a little too far
+and then back. Heights never go too far, so that nothing has to scroll for a moment. If the device asks for less movement,
+there is none of this, and only colours fade.
 
 ### Title
 
@@ -179,6 +198,7 @@ half of that.
 | A wave explodes | Noise, 0.3 s, at 0.2. 110 Hz sawtooth, 0.3 s |
 | A wave captures something | 660 Hz, 0.15 s |
 | Someone wins | 523 Hz 0.15 s, then 659 Hz 0.15 s after 0.15 s, then 784 Hz 0.3 s after 0.3 s |
+| Something is chosen in a menu, a list or a switch | 1319 Hz triangle, 0.04 s, at 0.1 |
 | A message | 880 Hz 0.08 s, then 1175 Hz 0.1 s after 0.07 s |
 | A power-up | Triangle waves: 330 Hz 0.12 s, 494 Hz 0.12 s after 0.07 s, 740 Hz 0.25 s after 0.14 s |
 | A ball is destroyed | Noise, 0.15 s, at 0.25. 1480 Hz triangle, 0.25 s |

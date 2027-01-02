@@ -69,6 +69,9 @@
 
 /* Pixel art */
 [data-style='pixel'] {
+  --move-ease: steps(4);
+  --slide-ease: steps(4);
+  --fade-time: 0s;
   --font: var(--pixel-font);
   font-synthesis: none;
 
@@ -124,7 +127,6 @@
     box-shadow:
       inset 2px 2px 0 rgb(255 255 255 / 0.14),
       inset -2px -2px 0 rgb(0 0 0 / 0.28);
-    transition: none;
   }
 
   :is(.primary-btn, .secondary-btn, .hud-btn, .power-btn, .emote-btn),
@@ -144,6 +146,10 @@
 
 /* Comics */
 [data-style='cel'] {
+  /* Goes a little too far, and then back. */
+  --move-ease: cubic-bezier(0.3, 1.5, 0.5, 1);
+  --slide-ease: ease-out;
+  --fade-time: 0.1s;
   --font: var(--cel-font);
   font-weight: 500;
 
@@ -204,7 +210,6 @@
   :is(.primary-btn, .secondary-btn, .hud-btn, .power-btn, .emote-btn),
   .button-group button {
     box-shadow: 2px 2px 0 var(--border);
-    transition: transform 0.08s, box-shadow 0.08s;
 
     &:active:not(:disabled) {
       box-shadow: 0 0 0 var(--border);
