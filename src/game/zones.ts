@@ -75,8 +75,12 @@ export function isDoomed(party: PartyState | null, position: Position): boolean 
 
 /** Everyone with a ball in a cell that is not walled off. */
 export function getOwnersOutside(board: Board, isWall: (position: Position) => boolean) {
-  const owners = allPositions(board).map((p) => (isWall(p) ? null : getCell(board, p)!.owner));
-  return new Set(owners.filter((owner) => owner !== null));
+  const owners = new Set<number>();
+  for (const position of allPositions(board)) {
+    const { owner } = getCell(board, position)!;
+    if (owner !== null && !isWall(position)) owners.add(owner);
+  }
+  return owners;
 }
 
 /** Empties an area. Changes `board`. */

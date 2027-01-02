@@ -1,6 +1,6 @@
 # 8. Speed
 
-How to compare another version, such as one that uses WebAssembly, with version 2.1.0.
+How to compare another version, such as one that uses WebAssembly, with version 2.2.0.
 
 ## What is likely to be faster
 
@@ -14,10 +14,9 @@ How to compare another version, such as one that uses WebAssembly, with version 
 So expect quicker AI players, or better ones in the same time, rather than smoother animations.
 
 To get an idea, the rules and AI were also written in plain C++ from these pages, and run on the same computer as below. They
-chose the same moves, 3 to 4 times as fast at `veryHard`, and 30 times as fast at `medium` on the biggest board. This was a
-normal program, not WebAssembly in a browser, which is usually somewhat slower. `medium` gains so much because version 2.1.0
-makes new objects for every move that it tries. Changing that would speed up the TypeScript version as well, so it is worth
-comparing with that, too.
+chose the same moves. Version 2.1.0 took 3 to 4 times as long at `veryHard`, and 30 times as long at `medium` on the biggest
+board. This was a normal program, not WebAssembly in a browser, which is usually somewhat slower. Since then, version 2.2.0
+got [much faster](#what-made-it-faster) without another language, so compare with that.
 
 ## Measuring
 
@@ -38,27 +37,38 @@ browser, built for release, with nothing else running. Measure on a phone as wel
 Calling from JavaScript into WebAssembly and back costs time. So measure from JavaScript, as the game would use it, and have
 one call do as much as possible: a whole AI choice, or a whole move with its waves.
 
-[`bench/`](../../bench) does this for version 2.1.0. Run `npm run dev`, and open `http://localhost:3000/bench/` in any browser.
+[`bench/`](../../bench) does this for version 2.2.0. Run `npm run dev`, and open `http://localhost:3000/bench/` in any browser.
 
-## Version 2.1.0
+## Version 2.2.0
 
-Measured on 1 January 2027 in the `neon` theme, on a fast desktop computer (AMD Ryzen 7 9850X3D, Linux), in Chromium 156. Runs were
-within about 6% of each other. Phones were not measured, and will be slower.
+Measured on 1 January 2027, on a fast desktop computer (AMD Ryzen 7 9850X3D, Linux), in Chromium 156. Version 2.1.0 was measured
+before and after that, and differed by less than 7%. Phones were not measured, and will be slower.
 
-| | |
-| --- | --- |
-| Rules | 57,000 to 62,500 actions per second |
-| Endless chain | 27,000 waves per second |
-| Page busy for each frame, full board | 0.5 to 0.6 ms |
-| Page busy for each frame, endless chain | 0.7 ms |
-| Frames, both of these | 160 per second, which is as many as the screen shows |
-| Size, compressed | 242 kB, 31 kB more for online rooms, and 13 or 29 kB for the font of a full theme |
+| | 2.2.0 | 2.1.0 |
+| --- | --- | --- |
+| Rules, actions per second | 236,000 | 62,000 |
+| Endless chain, waves per second | 47,600 | 27,000 |
+| Page busy for each frame, full board | 0.6 ms | 0.6 ms |
+| Page busy for each frame, endless chain | 0.8 ms | 0.8 ms |
+| Size, compressed | 251 kB | 242 kB |
 
-| Slowest choice | `medium` | `hard` | `veryHard` |
+Online rooms are another 31 kB, and the font of a full theme 13 or 29 kB. Version 2.1.0 drew both boards at 160 frames per
+second, as many as the screen shows, and nothing about drawing has changed.
+
+| Slowest choice, 2.2.0 (2.1.0) | `medium` | `hard` | `veryHard` |
 | --- | --- | --- | --- |
-| Classic, 11×11, six players | 2.4 ms | 43 ms | 50 ms |
-| Party, 11×11, six players | 28 ms | 36 ms | 77 ms |
-| Classic, 9×9 ring, three players | 0.6 ms | 1.1 ms | 29 ms |
-| Party, 7×7 fold, five players | 3.1 ms | 5.4 ms | 36 ms |
+| Classic, 11×11, six players | 0.5 ms (2.2) | 6.6 ms (43) | 12 ms (50) |
+| Party, 11×11, six players | 7.1 ms (28) | 9.3 ms (35) | 26 ms (76) |
+| Classic, 9×9 ring, three players | 0.1 ms (0.6) | 0.5 ms (1.1) | 16 ms (29) |
+| Party, 7×7 fold, five players | 0.6 ms (3.1) | 2.6 ms (5.5) | 22 ms (36) |
 
-Version 2.0.0 had the same rules and AI players, and was just as fast. It was 218 kB, without the icons and full themes.
+### What made it faster
+
+AI players choose exactly the same moves as before. These do the same work with less effort:
+
+- The neighbours of each cell are worked out once for each shape and size, and then shared by all boards.
+- A move that makes nothing explode only changes the value of its own cell and those around it. So take the value of the
+  board before, and only work out that difference.
+- Each board that the search keeps is a single block of memory, so that it can be copied at once.
+
+Most of what is left is in moves that do explode, which is where a compiled language could still help.

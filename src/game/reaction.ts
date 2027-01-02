@@ -66,7 +66,7 @@ export function continueReaction(board: Board, playerId: number): Generator<Wave
 /** Explodes whichever of `positions` are full, then whatever that fills, and so on. */
 function* react(
   board: Board,
-  positions: Position[],
+  positions: readonly Position[],
   playerId: number,
   obstacles: Obstacles = {},
 ): Generator<Wave, void> {

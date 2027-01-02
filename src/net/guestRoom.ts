@@ -143,6 +143,10 @@ export class GuestRoom {
     this.connection?.send({ type: 'ready' } satisfies GuestMessage);
   }
 
+  castVote(voteId: number, choice: number) {
+    this.connection?.send({ type: 'vote', voteId, choice } satisfies GuestMessage);
+  }
+
   leave() {
     this.left = true;
     const { connection } = this;
@@ -247,8 +251,8 @@ export class GuestRoom {
   private isForMe(succession: Succession | null): boolean {
     if (!succession) return false;
     const { members, seats } = succession;
-    const me = members.findIndex(({ token }) => token === this.token);
-    return me !== -1 && (seats === null || seats.includes(me));
+    const isMember = members.some(({ token }) => token === this.token);
+    return isMember && (seats === null || seats.includes(this.token));
   }
 
   private describeInheritance(succession: Succession): Inheritance {

@@ -1,4 +1,4 @@
-import { allPositions, clearBoard, cloneBoard, countBalls, createBoard } from './board';
+import { allPositions, clearBoard, cloneBoard, createBoard, hasBalls } from './board';
 import {
   BAR_SIZE,
   MAX_SAVED,
@@ -30,14 +30,14 @@ export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 6;
 
 /**
- * Humans take the first seats and AI players the last ones. Seats without an
+ * `ai` is how many AI players take the last seats, or which seats they have. Seats without an
  * entry in `names` are called "Player 1", "Player 2" and so on. With `party`, it is a Party
  * game. Those have crates, but no zones or special cells unless asked for. `firstId` has the
  * first turn.
  */
 export function createGame(
   playerCount: number,
-  aiCount: number,
+  ai: number | readonly number[],
   boardSize: number,
   names: readonly string[] = [],
   boardShape: BoardShape = 'square',
@@ -47,14 +47,15 @@ export function createGame(
   if (playerCount < MIN_PLAYERS || playerCount > MAX_PLAYERS) {
     throw new RangeError(`Player count must be ${MIN_PLAYERS}-${MAX_PLAYERS}, got ${playerCount}`);
   }
-  if (aiCount < 0 || aiCount > playerCount) {
-    throw new RangeError(`AI count must be 0-${playerCount}, got ${aiCount}`);
+  if (typeof ai === 'number' && (ai < 0 || ai > playerCount)) {
+    throw new RangeError(`AI count must be 0-${playerCount}, got ${ai}`);
   }
 
-  const humanCount = playerCount - aiCount;
+  const isAI = (id: number) =>
+    typeof ai === 'number' ? id >= playerCount - ai : ai.includes(id);
   const players = Array.from(
     { length: playerCount },
-    (_, id): Player => ({ id, isAI: id >= humanCount, name: names[id] ?? `Player ${id + 1}` }),
+    (_, id): Player => ({ id, isAI: isAI(id), name: names[id] ?? `Player ${id + 1}` }),
   );
 
   const defaults = { hasCrates: true, zones: 'none', hasSpecialCells: false } as const;
@@ -91,7 +92,7 @@ export function getLegalMoves(state: GameState): Position[] {
 
 /** A player is out once they have had a turn and own no balls. */
 export function isAlive(state: GameState, playerId: number): boolean {
-  return !hasMoved(state, playerId) || countBalls(state.board, playerId) > 0;
+  return !hasMoved(state, playerId) || hasBalls(state.board, playerId);
 }
 
 export function hasMoved(state: GameState, playerId: number): boolean {

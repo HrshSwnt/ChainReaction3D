@@ -20,6 +20,8 @@ import { PlayerDialog } from './playerDialog';
 import { describeSeries } from './seriesSetting';
 import { findScore, showScore } from './standings';
 import { describeTimer } from './timerSetting';
+import { VotePanel } from './votePanel';
+import type { VoteHandlers } from './votePanel';
 
 const ERROR_TEXT: Record<RoomErrorReason, string> = {
   'code-taken': 'Could not find a free room code. Please try again.',
@@ -31,7 +33,7 @@ const ERROR_TEXT: Record<RoomErrorReason, string> = {
   lost: 'Lost the connection to the host.',
 };
 
-export interface OnlinePanelHandlers extends Omit<GameFormHandlers, 'onChange'> {
+export interface OnlinePanelHandlers extends Omit<GameFormHandlers, 'onChange'>, VoteHandlers {
   onCreate(name: string): void;
   onJoin(code: string, name: string): void;
   onOptions(options: GameOptions): void;
@@ -57,6 +59,7 @@ export class OnlinePanel {
   private readonly status: HTMLElement;
   private readonly copyButton: HTMLButtonElement;
   private readonly form: GameForm;
+  private readonly vote: VotePanel;
   /** Keeps saying when the next game of a series starts. */
   private readonly countdown = new Countdown(() => this.showOptions());
   private readonly playerDialog: PlayerDialog;
@@ -105,7 +108,6 @@ export class OnlinePanel {
               <div class="players-column">
                 <div class="setting-label">
                   Players
-                  <span class="label-choice"></span>
                 </div>
                 <div class="name-list room-players" aria-live="polite"></div>
               </div>
@@ -123,18 +125,20 @@ export class OnlinePanel {
     this.status = query(this.element, '.online-status');
     this.copyButton = query<HTMLButtonElement>(this.element, '.copy-btn');
 
-    this.form = new GameForm(AI_COUNTS.slice(0, MAX_PLAYERS), {
+    const formHandlers = {
       ...handlers,
-      onChange: (change) => this.changeOptions(change),
-    });
+      onChange: (change: Partial<GameOptions>) => this.changeOptions(change),
+    };
+    this.form = new GameForm(AI_COUNTS.slice(0, MAX_PLAYERS), formHandlers, true);
+    this.vote = new VotePanel(handlers);
     const leaveButton = createElement(
       '<button type="button" class="text-btn leave-btn">Leave Room</button>',
     );
     leaveButton.addEventListener('click', () => handlers.onLeave());
     this.form.actions.append(leaveButton);
-    query(this.element, '.players-column .label-choice').append(this.form.scoring);
+    query(this.element, '.players-column .setting-label').append(this.form.playerOptions);
     query(this.element, '.menu-columns').append(this.form.options);
-    this.roomView.append(this.form.startRow, this.form.actions);
+    this.roomView.append(this.vote.element, this.form.startRow, this.form.actions);
 
     const indexOf = (name: string) => this.room?.lobby.players.indexOf(name) ?? -1;
     this.playerDialog = new PlayerDialog({
@@ -191,19 +195,23 @@ export class OnlinePanel {
     this.connecting = false;
     this.entry.hidden = true;
     this.roomView.hidden = false;
-    const { lobby, isHost, code, canStart } = room;
+    const { lobby, isHost, code, canStart, voteEndsAt } = room;
+    const { startsVote } = lobby;
     // The host's settings need the space.
-    this.content.classList.toggle('with-form', isHost);
+    this.content.classList.toggle('with-form', isHost && !lobby.vote);
+    this.roomView.classList.toggle('is-voting', lobby.vote !== null);
 
     query(this.roomView, '.room-code').textContent = code;
     query(this.roomView, '.room-players').replaceChildren(
-      ...lobby.players.map((name, seat) => {
-        const row = createPlayerRow(name, seat, seat === lobby.you ? 'You' : '');
+      ...lobby.order.map((index, seat) => {
+        const aiName = lobby.aiNames[index - lobby.players.length];
+        const name = aiName ?? lobby.players[index];
+        const row = createPlayerRow(name, seat, aiName ? 'AI' : seat === lobby.you ? 'You' : '');
         const badges = query(row, '.player-badges');
-        if (seat === 0) badges.append(createBadge('host', 'Host'));
-        if (seat === lobby.coHost) badges.append(createBadge('coHost', 'Co-host'));
+        if (index === 0) badges.append(createBadge('host', 'Host'));
+        if (index === lobby.coHost) badges.append(createBadge('coHost', 'Co-host'));
         showScore(row, lobby, findScore(lobby, seat));
-        if (isHost && seat !== lobby.you) {
+        if (isHost && !aiName && seat !== lobby.you) {
           const button = createElement(
             `<button type="button" class="player-menu-btn">${icon('more')}</button>`,
           );
@@ -212,15 +220,9 @@ export class OnlinePanel {
           // The whole row is easier to hit, and includes the button.
           row.classList.add('has-menu');
           row.addEventListener('click', () =>
-            this.playerDialog.open(name, seat === lobby.coHost),
+            this.playerDialog.open(name, index === lobby.coHost),
           );
         }
-        return row;
-      }),
-      ...lobby.aiNames.map((name, i) => {
-        const seat = lobby.players.length + i;
-        const row = createPlayerRow(name, seat, 'AI');
-        showScore(row, lobby, findScore(lobby, seat));
         return row;
       }),
       // People who left, in case they come back.
@@ -235,9 +237,10 @@ export class OnlinePanel {
 
     this.playerDialog.keepOnlyFor(isHost ? lobby.players : []);
 
-    query(this.roomView, '.guest-options').hidden = isHost;
+    query(this.roomView, '.guest-options').hidden = isHost || lobby.vote !== null;
+    this.vote.update({ vote: lobby.vote, voteEndsAt, you: lobby.you, canManage: isHost });
     const maxAI = MAX_PLAYERS - lobby.players.length;
-    this.form.update(lobby, { maxAI, canManage: isHost, canStart });
+    this.form.update(lobby, { maxAI, canManage: isHost, canStart, startsVote });
     this.showOptions();
   }
 
@@ -245,7 +248,11 @@ export class OnlinePanel {
   private showOptions() {
     if (!this.room) return;
     const { lobby, nextGameAt } = this.room;
-    const options = `${describeMode(lobby)}, ${describeBoard(lobby)}, ${describeAIs(lobby)}, ${describeTimer(lobby)}${describeHints(lobby)}${describeSeries(lobby)}`;
+    const starter = findScore(lobby, lobby.first)?.name;
+    const setup = lobby.startsVote
+      ? 'Everyone votes on the mode and board'
+      : `${describeMode(lobby)}, ${describeBoard(lobby)}`;
+    const options = `${setup}, ${describeAIs(lobby)}, ${describeTimer(lobby)}${describeHints(lobby)}${describeSeries(lobby)}`;
     let status = 'Waiting for the host to start…';
     if (nextGameAt !== null) {
       const seconds = Math.ceil(Math.max(0, nextGameAt - Date.now()) / 1000);
@@ -253,7 +260,7 @@ export class OnlinePanel {
     }
     query(this.roomView, '.guest-options').textContent = lobby.inGame
       ? 'A game is still being played. You can join the next one.'
-      : `${options}. ${status}`;
+      : `${options}. ${starter} goes first. ${status}`;
   }
 
   private join() {

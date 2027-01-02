@@ -11,7 +11,9 @@ import { MAX_NAME_LENGTH, generateNames } from '../game/names';
 import { chooseTimeUpAction } from '../game/timeUp';
 import type { Action, GameState } from '../game/types';
 import { BREAK_MS, Contest, findHintSeats } from '../match/contest';
-import type { Entrant } from '../match/scoreKeeper';
+import { arrange, isOrder } from '../match/order';
+import type { Entrant, Owner } from '../match/scoreKeeper';
+import { Ballot } from '../match/vote';
 import { keepAlive } from './connection';
 import type { Connection } from './connection';
 import type { Inheritance } from './guestRoom';
@@ -75,7 +77,9 @@ interface RunningGame {
   snapshot: Omit<GameSnapshot, 'sync' | 'you' | 'away' | 'turnMsLeft' | keyof PauseStatus>;
   /** Stopped when the turn is not timed or has yet to begin. */
   clock: TurnClock;
-  /** People by seat, with null for the host. AI players are not included. */
+  /** Who the points of each seat belong to. */
+  owners: Owner[];
+  /** Guests by seat, with null for the host and AI players. */
   seats: (Guest | null)[];
   hostSeat: number;
   /** Live view of who is disconnected, shared with the session. */
@@ -97,7 +101,7 @@ interface HostRoomEvents {
   /** Who is away, or whether the game is paused, has changed. */
   onStatus(): void;
   onEmote(playerId: number, emote: Emote): void;
-  /** The break is over, so the host's device has to start the next game of the series. */
+  /** The break or vote is over, so the host's device has to start the next game. */
   onNextGame(): void;
 }
 
@@ -116,8 +120,18 @@ export class HostRoom {
   private lastGameId = 0;
   private closed = false;
   private contest = new Contest();
+  /** The order of turns that the host chose. Whoever is not in it comes last. */
+  private order: Owner[] = [];
   /** The countdown to the next game of a series. `endsAt` is null while it is on hold. */
-  private nextGame: { endsAt: number | null; timer: ReturnType<typeof setTimeout> } | null = null;
+  private nextGame: {
+    endsAt: number | null;
+    timer: ReturnType<typeof setTimeout> | undefined;
+  } | null = null;
+  /** The vote on the next game, if there is one right now. */
+  private ballot: Ballot | null = null;
+  private lastVoteId = 0;
+  /** Whether the host would rather choose the next game without a vote. */
+  private isVoteSkipped = false;
   /** Secrets of everyone who is done with the result of the last game. */
   private ready = new Set<string>();
   private coHost: Guest | null = null;
@@ -139,7 +153,7 @@ export class HostRoom {
     { token, options, aiNames, succession, hasHostLeft, game }: Inheritance,
     events: HostRoomEvents,
   ): HostRoom {
-    const { members, seats, pausesUsed, lastGameId } = succession;
+    const { members, order, seats, pausesUsed, lastGameId } = succession;
     const host = members.find((member) => member.token === token)!;
     const room = new HostRoom(host, options, events);
     const graceEndsAt = Date.now() + RETURN_GRACE_MS;
@@ -157,14 +171,12 @@ export class HostRoom {
     // The old host now counts as the last to have joined.
     room.guests = [...others, oldHost].filter((guest) => guest.token !== token);
     room.lastGameId = lastGameId;
+    room.order = order;
     room.contest = new Contest(succession);
     room.aiNames = aiNames;
     room.nameAIs();
 
     if (game && seats) {
-      const everyone = [oldHost, ...others];
-      const people = seats.map((i) => (everyone[i].token === token ? null : everyone[i]));
-      game.snapshot.away.forEach((seat) => people[seat] && (people[seat].aiTakesOverAt = 0));
       const {
         sync: _sync,
         you: _you,
@@ -172,7 +184,9 @@ export class HostRoom {
         turnMsLeft: _turnMsLeft,
         ...snapshot
       } = game.snapshot;
-      const running = room.beginGame(snapshot, people);
+      const running = room.beginGame(snapshot, seats);
+      const people = running.seats;
+      game.snapshot.away.forEach((seat) => people[seat] && (people[seat].aiTakesOverAt = 0));
       running.pausesUsed = [...pausesUsed];
       const { pause } = game;
       const isPauserGone = pause !== null && hasHostLeft && people[pause.by!] === oldHost;
@@ -202,10 +216,15 @@ export class HostRoom {
 
   /** Everyone who is in the next game, by seat. */
   private get entrants(): Entrant[] {
-    return [
-      ...[this.host, ...this.guests].map(({ token, name }) => ({ owner: token, name })),
+    const everyone: Entrant[] = [
+      ...this.people.map(({ token, name }) => ({ owner: token, name })),
       ...this.aiNames.slice(0, this.options.aiCount).map((name, i) => ({ owner: i, name })),
     ];
+    return arrange(everyone, this.order);
+  }
+
+  private get people(): Member[] {
+    return [this.host, ...this.guests];
   }
 
   /** Whether the guest at this index in the lobby's list can be reached right now. */
@@ -219,9 +238,89 @@ export class HostRoom {
     this.announceLobby();
   }
 
+  /** Has everyone take turns in another order, given as the seats they have now. */
+  setOrder(seats: readonly number[]) {
+    const { entrants } = this;
+    if (this.game || !isOrder(seats, entrants.length)) return;
+    this.order = seats.map((seat) => entrants[seat].owner);
+    this.contest.restartTurns();
+    this.announceLobby();
+  }
+
   setOptions(options: GameOptions) {
+    if (options.hasVotes !== this.options.hasVotes) {
+      this.isVoteSkipped = false;
+      this.stopVote();
+    }
     this.options = this.fitOptions(options);
     this.announceLobby();
+  }
+
+  /** Whether everyone should vote before the next game. */
+  get needsVote(): boolean {
+    return this.options.hasVotes && !this.isVoteSkipped;
+  }
+
+  /** Has everyone vote on the next game, which then starts unless the host turns it down. */
+  openVote() {
+    if (!this.canStart || this.ballot) return;
+    this.isVoteSkipped = false;
+    this.endBreak();
+    if (this.contest.isSeriesOn) this.nextGame = { endsAt: null, timer: undefined };
+    const choices = this.contest.drawChoices(this.options, this.entrants.length);
+    this.ballot = new Ballot(++this.lastVoteId, choices, {
+      onDecided: () => this.announceLobby(),
+      onApproved: () => this.approveVote(),
+    });
+    this.announceLobby();
+  }
+
+  castVote(voteId: number, choice: number) {
+    this.handleVote(this.host, voteId, choice);
+  }
+
+  /** Starts the game that won the vote, without waiting any longer. */
+  approveVote() {
+    const winner = this.ballot?.winner ?? null;
+    if (winner === null) return;
+    this.options = this.fitOptions({ ...this.options, ...this.ballot!.choices[winner] });
+    this.stopVote();
+    this.goOn();
+  }
+
+  /** Ends the vote, or turns down its result. The host then chooses the next game. */
+  cancelVote() {
+    if (!this.ballot) return;
+    this.stopVote();
+    this.isVoteSkipped = true;
+    this.announceLobby();
+  }
+
+  private stopVote() {
+    this.ballot?.stop();
+    this.ballot = null;
+  }
+
+  private handleVote({ token }: Member, voteId: number, choice: number) {
+    if (voteId !== this.ballot?.id || !this.ballot.cast(token, choice)) return;
+    if (!this.decideIfDone()) this.announceLobby();
+  }
+
+  /** Ends the vote early if everyone is done. Returns whether it did. */
+  private decideIfDone(): boolean {
+    const { ballot } = this;
+    if (!ballot || ballot.winner !== null) return false;
+    if (!this.isEveryone((token) => ballot.hasVoted(token))) return false;
+    ballot.decide();
+    return true;
+  }
+
+  /** Whether something is true of everyone who is here, or may be back any moment. */
+  private isEveryone(isTrue: (token: string) => boolean): boolean {
+    const isGone = (guest: Guest) => !guest.connection && guest.aiTakesOverAt <= Date.now();
+    return (
+      isTrue(this.host.token) && this.guests.every((guest) => isTrue(guest.token) || isGone(guest))
+    );
   }
 
   /** Handles someone connecting, whether new or returning. */
@@ -260,6 +359,7 @@ export class HostRoom {
     if (this.game || !this.contest.isSeriesOn) return;
     this.contest.endSeries();
     this.endBreak();
+    this.stopVote();
     this.removeAbsent();
     this.announceLobby();
   }
@@ -276,6 +376,8 @@ export class HostRoom {
   start(): { state: GameState; session: GameSession } {
     if (!this.canStart) throw new Error('Not ready to start');
     this.endBreak();
+    this.stopVote();
+    this.isVoteSkipped = false;
     this.ready.clear();
     const { entrants } = this;
     const first = this.contest.startGame(entrants, this.options.gameCount);
@@ -290,9 +392,10 @@ export class HostRoom {
       }),
       seed: this.options.mode === 'party' ? Math.floor(Math.random() * SEEDS) : null,
       names: entrants.map(({ name }) => name),
+      aiSeats: entrants.flatMap(({ owner }, seat) => (typeof owner === 'number' ? [seat] : [])),
       actions: [],
     };
-    const game = this.beginGame(snapshot, [null, ...this.guests]);
+    const game = this.beginGame(snapshot, entrants.map(({ owner }) => owner));
     findAway(game);
     this.announceLobby();
     this.guests.forEach((guest) => this.sendGame(guest, game));
@@ -305,13 +408,14 @@ export class HostRoom {
     return game && { state: restoreGame(game.snapshot)!, session: this.createSession(game) };
   }
 
-  private beginGame(snapshot: RunningGame['snapshot'], seats: RunningGame['seats']): RunningGame {
+  private beginGame(snapshot: RunningGame['snapshot'], owners: Owner[]): RunningGame {
     const game: RunningGame = {
       snapshot,
       // Only keeps time. `waitForGuest` decides what happens when it runs out.
       clock: new TurnClock(() => {}),
-      seats,
-      hostSeat: seats.indexOf(null),
+      owners,
+      seats: owners.map((owner) => this.guests.find(({ token }) => token === owner) ?? null),
+      hostSeat: owners.indexOf(this.host.token),
       away: new Set(),
       recheck: null,
       overruled: null,
@@ -335,6 +439,7 @@ export class HostRoom {
     }
     this.guests = [];
     this.endBreak();
+    this.stopVote();
     this.endGame();
   }
 
@@ -443,20 +548,19 @@ export class HostRoom {
   }
 
   /** Adds up the score and reopens the room. */
-  private finishGame({ snapshot, seats }: RunningGame) {
+  private finishGame({ snapshot, owners }: RunningGame) {
     const { names, boardSize, actions } = snapshot;
-    const entrants = names.map((name, seat): Entrant => {
-      const isPerson = seat < seats.length;
-      return { name, owner: isPerson ? (seats[seat] ?? this.host).token : seat - seats.length };
-    });
+    const entrants = names.map((name, seat): Entrant => ({ name, owner: owners[seat] }));
     const played = actions.map((action) => fromWire(action, boardSize));
     const { scoring } = this.options;
     this.contest.finishGame(entrants, openGame(snapshot), played, { ...snapshot, scoring });
     this.endGame();
     this.removeAbsent();
     // The host can still change this.
-    const next = this.contest.pickNext(this.options, this.entrants.length);
-    this.options = { ...this.options, ...next };
+    if (!this.options.hasVotes) {
+      const next = this.contest.pickNext(this.options, this.entrants.length);
+      this.options = { ...this.options, ...next };
+    }
     this.announceLobby();
   }
 
@@ -471,6 +575,10 @@ export class HostRoom {
   /** Starts counting down to the next game, if there is one. */
   private startBreak() {
     if (this.closed || this.game || !this.contest.isSeriesOn || this.nextGame) return;
+    if (this.needsVote && this.canStart) {
+      this.openVote();
+      return;
+    }
     this.nextGame = {
       endsAt: Date.now() + BREAK_MS,
       timer: setTimeout(() => this.goOn(), BREAK_MS),
@@ -485,7 +593,8 @@ export class HostRoom {
 
   private goOn() {
     if (this.canStart) this.events.onNextGame();
-    else this.endSeries();
+    else if (this.contest.isSeriesOn) this.endSeries();
+    else this.announceLobby();
   }
 
   private markReady({ token }: Member) {
@@ -496,9 +605,7 @@ export class HostRoom {
 
   /** Cuts the break short if nobody needs it. Returns whether it did. */
   private goOnIfReady(): boolean {
-    if (!this.nextGame?.endsAt || !this.ready.has(this.host.token)) return false;
-    const isGone = (guest: Guest) => !guest.connection && guest.aiTakesOverAt <= Date.now();
-    if (!this.guests.every((guest) => this.ready.has(guest.token) || isGone(guest))) return false;
+    if (!this.nextGame?.endsAt || !this.isEveryone((token) => this.ready.has(token))) return false;
     this.goOn();
     return true;
   }
@@ -602,6 +709,8 @@ export class HostRoom {
     const isPlaying = this.game !== null && this.game.seats.includes(guest);
     if (message?.type === 'ready') {
       this.markReady(guest);
+    } else if (message?.type === 'vote') {
+      this.handleVote(guest, message.voteId, message.choice);
     } else if (message?.type === 'leave') {
       guest.connection?.close();
       this.handleDisconnect(guest, 0);
@@ -637,7 +746,9 @@ export class HostRoom {
       return;
     }
     this.removeAbsent([guest]);
-    if (!this.goOnIfReady()) this.announceLobby();
+    if (!this.guests.includes(guest)) this.ballot?.withdraw(guest.token);
+    if (this.ballot && !this.canStart) this.stopVote();
+    if (!this.decideIfDone() && !this.goOnIfReady()) this.announceLobby();
   }
 
   private updateAway(game: RunningGame) {
@@ -671,10 +782,10 @@ export class HostRoom {
     const members = [{ ...this.host, hasLeft: false }, ...this.guests].map(
       ({ name, token, hasLeft }) => ({ name, token, hasLeft }),
     );
-    const indexOf = (guest: Guest | null) => (guest ? this.guests.indexOf(guest) + 1 : 0);
     tellHeir(heir, {
       members,
-      seats: game?.seats.includes(heir) ? game.seats.map(indexOf) : null,
+      order: this.order,
+      seats: game?.seats.includes(heir) ? game.owners : null,
       pausesUsed: game?.pausesUsed ?? [],
       lastGameId: this.lastGameId,
       ...this.contest.saved,
@@ -693,30 +804,47 @@ export class HostRoom {
     return { ...options, aiCount: Math.min(options.aiCount, freeSeats) };
   }
 
-  private lobbyFor(you: number): Lobby {
-    const { contest, nextGame } = this;
-    const people = [this.host, ...this.guests];
+  /** `index` is that of the receiver in the list of people. */
+  private lobbyFor(index: number): Lobby {
+    const { ballot, contest, entrants, nextGame, people } = this;
+    const indexOf = ({ owner }: Entrant) =>
+      typeof owner === 'number'
+        ? people.length + owner
+        : people.findIndex(({ token }) => token === owner);
+    const order = entrants.map(indexOf);
     const endsAt = nextGame?.endsAt ?? null;
     const coHost = this.coHost ? this.guests.indexOf(this.coHost) + 1 : 0;
     return {
       ...this.options,
       players: people.map(({ name }) => name),
-      you,
+      you: order.indexOf(index),
+      first: contest.findFirst(entrants),
+      startsVote: this.needsVote,
       inGame: this.game !== null,
       coHost: coHost || null,
       aiNames: this.aiNames.slice(0, this.options.aiCount),
-      scores: contest.listScores(this.entrants),
+      order,
+      scores: contest.listScores(entrants),
       series: contest.series,
       break: nextGame && {
         msLeft: endsAt && Math.max(0, endsAt - Date.now()),
-        ready: people.flatMap(({ token }, i) => (this.ready.has(token) ? [i] : [])),
+        ready: entrants.flatMap(({ owner }, seat) =>
+          typeof owner === 'string' && this.ready.has(owner) ? [seat] : [],
+        ),
+      },
+      vote: ballot && {
+        id: ballot.id,
+        choices: ballot.choices,
+        votes: ballot.countVotes(entrants.map(({ owner }) => owner)),
+        winner: ballot.winner,
+        msLeft: ballot.msLeft,
       },
     };
   }
 
   /** Names every AI player, including anew if someone in the room has the same name. */
   private nameAIs() {
-    const people = [this.host, ...this.guests].map(({ name }) => name.toLowerCase());
+    const people = this.people.map(({ name }) => name.toLowerCase());
     const isFree = (name: string) => !people.includes(name.toLowerCase());
     const spare = generateNames(3 * MAX_PLAYERS).filter(
       (name) => isFree(name) && !this.aiNames.includes(name),

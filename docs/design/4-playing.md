@@ -24,10 +24,21 @@ These are the same everywhere. In a room, the host sets them.
 | `hintsFor` | `all`, `behind` | `all` |
 | `gameCount` | 1, 3, 5, 7, 10 | 1 |
 | `surprise` | `none`, `board`, `all` | `none` |
+| `hasVotes` (only in rooms) | yes, no | no |
 | `scoring` | `points`, `wins` | `points` |
 
 On one device, there is also the number of players (2 to 6, at first 3), including AI players, and
-everyone's name. Lowering it lowers the number of AI players as well, if needed.
+everyone's name. Lowering it lowers the number of AI players as well, if needed. The last names in the
+list belong to the AI players.
+
+## The order of turns
+
+At first, players have seats in the order in which they are listed: people, then AI players. Between games,
+this can be changed to any other order, with AI players anywhere in it. In a room, only the host can. The
+order is by person, so it stays when someone else joins or leaves. Whoever is new comes last.
+
+Seats also decide colours, so those follow the order. Names and scores stay with the person. After a change,
+the first turn starts over from the top: the first player starts the next game, and then the others in turn.
 
 Everyone also has preferences of their own, which the device remembers: theme, 2D grid, sound effects,
 music, and tap to confirm (off at first).
@@ -131,7 +142,8 @@ person (or the seat, on one device) or to the AI player's position, so changing 
 leave a room keep theirs for when they come back, if they have any points, but with more than 20 scores the
 oldest of these are forgotten.
 
-Whoever has waited longest for the first turn goes first. With equal waits, it is the lowest seat.
+Whoever has waited longest for the first turn goes first. With equal waits, it is the lowest seat. Changing
+[the order](#the-order-of-turns) makes all waits equal.
 
 On one device, a game that is given up does not count, and everything is as it was before it. Clearing the
 score asks first. It takes everyone back to 0 and a series back to its first game, but keeps whose turn it is
@@ -175,6 +187,26 @@ After each game of a series, pick what comes next. This sets the normal options,
    32 per player and 100 in total.
 
 If several came up equally often, pick one of them at random.
+
+## Votes
+
+In a room, the host can turn on `hasVotes`. Everyone then votes before every game, also the first. Nobody
+has to. AI players do not vote.
+
+1. Draw three games. Each has another shape: those that came up least in this series, but not the last one.
+   At least one is Classic and one Party. Sizes are picked as for [surprise boards](#surprise-boards). In
+   those that are Party, crates and special cells are on or off and the zones any of the five choices, all
+   at random.
+2. People have 15 seconds, and can change their mind. Everyone sees who voted for what. It ends sooner if all
+   have voted. The votes of people who leave or lose the connection do not count.
+3. The one with the most votes wins. Luck decides between several, which are all three if nobody voted.
+4. The host has 5 seconds to start right away or to reject it. Otherwise, the game starts by itself.
+
+The winner sets the mode, board and, for Party, crates, zones and special cells. All other options stay. In a
+series, this takes the place of the break, and there are no surprise boards.
+
+The host can also cancel while people vote. Either way, everyone is told, and the host chooses the next game
+in the room as without votes, or starts another vote. That is only for one game.
 
 ## The game behind the menus
 

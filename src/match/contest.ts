@@ -7,6 +7,8 @@ import { ScoreKeeper } from './scoreKeeper';
 import type { Entrant, KeptScore } from './scoreKeeper';
 import { pickSurprise } from './surprise';
 import type { Setup } from './surprise';
+import { drawChoices } from './vote';
+import type { Choice, Vote } from './vote';
 
 /** Between the games of a series. */
 export const BREAK_MS = 10_000;
@@ -22,7 +24,7 @@ export interface Series {
 export interface Break {
   /** Until the next game starts, or null while the host is holding the series. */
   msLeft: number | null;
-  /** Indexes of the people in a room who do not need the rest of it. */
+  /** The seats of the people in a room who do not need the rest of it. */
   ready: number[];
 }
 
@@ -35,6 +37,8 @@ export interface SeatScore extends Score {
 export interface Match extends GameOptions {
   /** The seat of the person using this device, or null when several people share it. */
   you: number | null;
+  /** The seat of whoever goes first in the next game. */
+  first: number;
   /** Whether a game is under way. */
   inGame: boolean;
   /** Everyone in the next game, and those who are not but have points. */
@@ -43,6 +47,8 @@ export interface Match extends GameOptions {
   series: Series | null;
   /** Null unless a series is about to go on. */
   break: Break | null;
+  /** The vote on the next game in a room, if there is one right now. */
+  vote: Vote | null;
 }
 
 /** Everything needed to carry on elsewhere. Includes the owners' secrets. */
@@ -118,6 +124,16 @@ export class Contest {
     });
   }
 
+  /** The seat of whoever goes first in the next game. */
+  findFirst(entrants: readonly Entrant[]): number {
+    return this.scores.findFirst(entrants);
+  }
+
+  /** Call when the order of turns was changed. Whoever is on top then goes first. */
+  restartTurns() {
+    this.scores.forgetStarts();
+  }
+
   /**
    * Call when a game starts. Begins a series if that is what was chosen and none is going on.
    * Returns the seat of whoever goes first.
@@ -153,6 +169,11 @@ export class Contest {
   pickNext({ surprise }: Pick<GameOptions, 'surprise'>, playerCount: number): Partial<Setup> {
     if (!this.currentSeries || surprise === 'none') return {};
     return pickSurprise(this.past, surprise, playerCount);
+  }
+
+  /** Comes up with games to vote on. */
+  drawChoices(current: Choice, playerCount: number): Choice[] {
+    return drawChoices(this.past, current, playerCount);
   }
 
   /** Ends a series before its last game, without a winner. */

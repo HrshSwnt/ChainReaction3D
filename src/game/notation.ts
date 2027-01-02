@@ -1,4 +1,4 @@
-import { createBoard } from './board';
+import { createBoard, findGrid } from './board';
 import type { Board, GameState, PartyState } from './types';
 
 /**
@@ -13,7 +13,8 @@ export function parseBoard(...rows: string[]): Board {
       board.cells[y][x] = token === '##' ? null : { owner: token.charCodeAt(0) - 97, count: Number(token[1]) };
     }),
   );
-  return board;
+  // The gaps can be anywhere, whatever shapes there are in the game.
+  return { ...board, grid: findGrid(board.cells, board.shape) };
 }
 
 export function formatBoard(board: Board): string[] {

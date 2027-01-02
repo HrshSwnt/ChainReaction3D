@@ -18,6 +18,8 @@ export interface SearchLimits {
 
 /** The board boiled down to numbers, because the search goes through many thousands of them. */
 interface Node {
+  /** Everything below, as the memory it is in. */
+  bytes: Uint8Array;
   /** Per cell. */
   owners: Int8Array;
   counts: Uint8Array;
@@ -80,7 +82,12 @@ export function searchMove(
   const nodes = Array.from({ length: turns + 1 }, () => createNode(cells.length, playerCount));
   /** Cells about to explode at the same moment, and the ones that a ball has reached since. */
   const full: number[] = [];
-  const touched = new Set<number>();
+  const touched: number[] = [];
+  /** Per cell, in which wave of all those so far a ball last reached it. */
+  const touchedIn = new Uint32Array(cells.length);
+  let wave = 0;
+  /** What `listMoves` sorts by. */
+  const ranks = new Float64Array(cells.length);
   /** Balls each player has outside a wall, while there is one. */
   const outside = new Int32Array(playerCount);
   let effortLeft = effort;
@@ -140,17 +147,94 @@ export function searchMove(
   /** The same while the game goes on. Stops once `low` or `high` is clearly out of reach. */
   function lookAhead(turn: number, now: Turn, depth: number, low: number, high: number): number {
     const isYou = now.playerId === you;
+    const rateQuiet = depth === 1 && !isClearingIn(now.round) ? createQuietRater(turn, now) : null;
     let value = isYou ? -Infinity : Infinity;
     for (const at of listMoves(turn, now, depth)) {
       if (effortLeft <= 0) break;
-      play(turn, at, now);
-      const result = judge(turn + 1, passTurn(nodes[turn + 1], now), depth - 1, low, high);
+      let result: number;
+      if (rateQuiet && isQuiet(nodes[turn], at)) result = rateQuiet(at);
+      else {
+        play(turn, at, now);
+        result = judge(turn + 1, passTurn(nodes[turn + 1], now), depth - 1, low, high);
+      }
       if (isYou) low = Math.max(low, (value = Math.max(value, result)));
       else high = Math.min(high, (value = Math.min(value, result)));
       if (low >= high) break;
     }
     // Without any effort left, nothing was tried.
     return Number.isFinite(value) ? value : rate(nodes[turn], you, now.playerId, now.round);
+  }
+
+  /**
+   * For the last turn to try: what the board is worth after a move that sets nothing off. Most
+   * moves are like that, and a whole board does not have to be rated again for one ball.
+   */
+  function createQuietRater(turn: number, now: Turn): (at: number) => number {
+    const node = nodes[turn];
+    const { playerId } = now;
+    // Without zones, grounded players and blocks, who is next does not depend on the move.
+    const always = party ? null : passTurn(node, now);
+    let base = 0;
+    let rated: Turn | null = null;
+    return (at) => {
+      const owner = node.owners[at];
+      const before = node.hasMoved[playerId];
+      placeQuietly(node, at, playerId);
+      const next = always ?? passTurn(node, now);
+      takeBack(node, at, playerId, owner);
+      node.hasMoved[playerId] = before;
+      effortLeft--;
+      if (rated?.playerId !== next.playerId || rated.round !== next.round) {
+        base = rateCells(node, you, next.playerId, next.round);
+        rated = next;
+      }
+      return base + rateBall(node, at, playerId, you, next.playerId, next.round);
+    };
+  }
+
+  function isQuiet({ counts, masses }: Node, at: number): boolean {
+    return counts[at] + 1 < masses[at];
+  }
+
+  function placeQuietly({ owners, counts, balls, hasMoved }: Node, at: number, playerId: number) {
+    owners[at] = playerId;
+    counts[at]++;
+    balls[playerId]++;
+    hasMoved[playerId] = 1;
+  }
+
+  function takeBack({ owners, counts, balls }: Node, at: number, playerId: number, owner: number) {
+    owners[at] = owner;
+    counts[at]--;
+    balls[playerId]--;
+  }
+
+  /** What a ball that sets nothing off adds to `rateCells` for `playerId`. */
+  function rateBall(
+    node: Node,
+    at: number,
+    moverId: number,
+    playerId: number,
+    nextId: number,
+    round: number,
+  ): number {
+    const { owners, counts, masses } = node;
+    const owner = owners[at];
+    const isOwn = moverId === playerId;
+    // An opponent's ball only matters to the cells around it once its cell is about to explode.
+    if (!isOwn && counts[at] + 2 < masses[at]) return -1;
+    const rateAround = () => {
+      let score = rateCell(node, at, playerId, nextId, round);
+      if (!isOwn) for (const to of neighbors[at]) score += rateCell(node, to, playerId, nextId, round);
+      return score;
+    };
+    const before = rateAround();
+    owners[at] = moverId;
+    counts[at]++;
+    const after = rateAround();
+    owners[at] = owner;
+    counts[at]--;
+    return after - before;
   }
 
   /** A player's moves, the most promising first so that the rest can often be left out. */
@@ -166,12 +250,23 @@ export function searchMove(
     // At the end, trying a move out costs no more than sorting it.
     if (depth === 1) return options;
 
-    const scores = new Map<number, number>();
-    for (const at of options) {
-      play(turn, at, now);
-      scores.set(at, rate(nodes[turn + 1], now.playerId, NOBODY, now.round));
-    }
-    return options.sort((a, b) => scores.get(b)! - scores.get(a)!);
+    const { playerId, round } = now;
+    const isSimple = !isClearingIn(round);
+    const base = isSimple ? rateCells(nodes[turn], playerId, NOBODY, round) : 0;
+    options.forEach((at, i) => {
+      let score: number;
+      if (isSimple && isQuiet(nodes[turn], at)) {
+        effortLeft--;
+        score = base + rateBall(nodes[turn], at, playerId, playerId, NOBODY, round);
+      } else {
+        play(turn, at, now);
+        score = rate(nodes[turn + 1], playerId, NOBODY, round);
+      }
+      // One number that sorts by score, and by the order in `options` where that is the same.
+      ranks[i] = i - score * cells.length;
+    });
+    const sorted = ranks.subarray(0, options.length).sort();
+    return Array.from(sorted, (rank) => options[modulo(rank, cells.length)]);
   }
 
   function getPlacementRule({ owners, specialsLeft }: Node, { playerId, round, isFirstRound }: Turn) {
@@ -219,7 +314,7 @@ export function searchMove(
   /** Places a ball on the board after `turn` turns, and writes the result to the next one. */
   function play(turn: number, at: number, { playerId, round, isFirstRound }: Turn) {
     const next = nodes[turn + 1];
-    copyNode(nodes[turn], next);
+    next.bytes.set(nodes[turn].bytes);
     const { owners, counts, masses, balls } = next;
     next.hasMoved[playerId] = 1;
     owners[at] = playerId;
@@ -238,7 +333,8 @@ export function searchMove(
       if (id !== playerId) others += (isWall && outside[id]) || balls[id];
     }
     while (full.length > 0 && others > 0) {
-      touched.clear();
+      touched.length = 0;
+      wave++;
       for (const from of full) {
         effortLeft--;
         const sent = neighbors[from].length;
@@ -248,7 +344,7 @@ export function searchMove(
         counts[from] += created - sent;
         if (counts[from] === 0) owners[from] = NOBODY;
         wearDown(next, from);
-        touched.add(from);
+        touch(from);
       }
       for (const from of full) {
         for (const to of neighbors[from]) {
@@ -271,13 +367,19 @@ export function searchMove(
             owners[to] = playerId;
           }
           counts[to]++;
-          touched.add(to);
+          touch(to);
         }
       }
       full.length = 0;
       for (const cell of touched) if (counts[cell] >= masses[cell]) full.push(cell);
     }
     if (isWall && zone.kind === 'freeze') takeFrozenBalls(next, playerId);
+  }
+
+  function touch(at: number) {
+    if (touchedIn[at] === wave) return;
+    touchedIn[at] = wave;
+    touched.push(at);
   }
 
   function wearDown({ masses, specialsLeft }: Node, at: number) {
@@ -330,51 +432,71 @@ export function searchMove(
   function rate(node: Node, playerId: number, nextId: number, round: number): number {
     if (!isAlive(node, playerId)) return -WIN;
     if (getNext(node, playerId) === playerId) return WIN;
-    const { owners, counts, masses } = node;
-    const isWall = isWallIn(zone, round);
-    const isClearing = zone?.kind === 'clear' && round < zone.closesAt;
+    return rateCells(node, playerId, nextId, round);
+  }
+
+  /** The same while the game goes on. */
+  function rateCells(node: Node, playerId: number, nextId: number, round: number): number {
+    const isClearing = isClearingIn(round);
     let isAllDoomed = isClearing;
     let score = 0;
     for (let at = 0; at < cells.length; at++) {
-      const owner = owners[at];
+      const owner = node.owners[at];
       if (owner === NOBODY || (isClearing && inZone[at])) continue;
-      if (owner !== playerId) {
-        score -= counts[at];
-        continue;
-      }
-      isAllDoomed = false;
-      score += counts[at];
-      let threats = 0;
-      if (nextId !== playerId && !(isWall && inZone[at])) {
-        for (const from of neighbors[at]) {
-          const other = owners[from];
-          if (isWall && inZone[from]) continue;
-          if (other !== playerId && other !== NOBODY && counts[from] >= masses[from] - 1) threats++;
-        }
-      }
-      if (threats > 0) score -= threats * (5 - masses[at]);
-      else score += 4 - masses[at] + (counts[at] >= masses[at] - 1 ? 2 : 0);
+      if (owner === playerId) isAllDoomed = false;
+      score += rateCell(node, at, playerId, nextId, round);
     }
     return isAllDoomed ? score - ALL_DOOMED : score;
+  }
+
+  function rateCell(
+    { owners, counts, masses }: Node,
+    at: number,
+    playerId: number,
+    nextId: number,
+    round: number,
+  ): number {
+    const owner = owners[at];
+    const count = counts[at];
+    if (owner !== playerId) return owner === NOBODY ? 0 : -count;
+    const mass = masses[at];
+    let threats = 0;
+    if (nextId !== playerId) {
+      const isWall = isWallIn(zone, round);
+      if (!(isWall && inZone[at])) {
+        for (const from of neighbors[at]) {
+          const other = owners[from];
+          if (other === playerId || other === NOBODY || counts[from] < masses[from] - 1) continue;
+          if (!(isWall && inZone[from])) threats++;
+        }
+      }
+    }
+    if (threats > 0) return count - threats * (5 - mass);
+    return count + 4 - mass + (count >= mass - 1 ? 2 : 0);
+  }
+
+  /** Whether the zone is still to clear what is in it. */
+  function isClearingIn(round: number): boolean {
+    return zone?.kind === 'clear' && round < zone.closesAt;
   }
 }
 
 function createNode(cellCount: number, playerCount: number): Node {
+  const perPlayer = playerCount * Int32Array.BYTES_PER_ELEMENT;
+  const memory = new ArrayBuffer(perPlayer + playerCount + 4 * cellCount);
+  const forCells = perPlayer + playerCount;
   return {
-    owners: new Int8Array(cellCount),
-    counts: new Uint8Array(cellCount),
-    masses: new Int8Array(cellCount),
-    specialsLeft: new Uint8Array(cellCount),
-    balls: new Int32Array(playerCount),
-    hasMoved: new Uint8Array(playerCount),
+    bytes: new Uint8Array(memory),
+    balls: new Int32Array(memory, 0, playerCount),
+    hasMoved: new Uint8Array(memory, perPlayer, playerCount),
+    owners: new Int8Array(memory, forCells, cellCount),
+    counts: new Uint8Array(memory, forCells + cellCount, cellCount),
+    masses: new Int8Array(memory, forCells + 2 * cellCount, cellCount),
+    specialsLeft: new Uint8Array(memory, forCells + 3 * cellCount, cellCount),
   };
 }
 
-function copyNode(from: Node, to: Node) {
-  to.owners.set(from.owners);
-  to.counts.set(from.counts);
-  to.masses.set(from.masses);
-  to.specialsLeft.set(from.specialsLeft);
-  to.balls.set(from.balls);
-  to.hasMoved.set(from.hasMoved);
+/** The remainder, from 0 up even for negative numbers. */
+function modulo(value: number, divisor: number): number {
+  return ((value % divisor) + divisor) % divisor;
 }

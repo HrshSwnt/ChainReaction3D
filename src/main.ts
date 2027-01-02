@@ -44,9 +44,13 @@ const audio = new AudioManager();
 audio.setHidden(document.hidden);
 const ui = new DomUI(app, settings.playerNames, {
   onStart: () => getPlay().start(),
+  onOrder: (seats) => getPlay().setOrder(seats),
   onReady: () => getPlay().setReady(),
   onHold: () => getPlay().hold(),
   onEndSeries: () => getPlay().endSeries(),
+  onVote: (choice) => online.castVote(choice),
+  onApproveVote: () => online.approveVote(),
+  onCancelVote: () => online.cancelVote(),
   onClearScore: () => getPlay().clearScore(),
   onSettings: (change) => {
     local.change(change);
@@ -114,6 +118,7 @@ const ui = new DomUI(app, settings.playerNames, {
     },
     onCoHost: (index) => online.setCoHost(index),
     onHandOver: (index) => online.handOver(index),
+    onNewVote: () => online.openVote(),
     onLeave: () => leaveRoom(),
     onBack: () => ui.showSetup(),
   },

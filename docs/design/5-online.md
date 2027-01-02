@@ -6,7 +6,7 @@ Everyone connects only to the host. All devices work out the board by themselves
 
 ## Connections
 
-A connection has to deliver messages reliably and in order. Version 2.1.0 uses WebRTC data channels with
+A connection has to deliver messages reliably and in order. Version 2.2.0 uses WebRTC data channels with
 [PeerJS](https://peerjs.com/), whose free public server only introduces devices to each other.
 
 - A room has a code of 5 characters out of `ABCDEFGHJKMNPQRSTUVWXYZ23456789`. If it is taken, try another.
@@ -25,15 +25,15 @@ Each guest and host makes up a random secret, the **token**, and keeps it as lon
 It is how someone gets their seat back, even after reloading the page. Only the host and whoever is next in
 line to be the host know the tokens of others.
 
-People have the first seats: the host first, then guests in order of joining. AI players have the others. If
-someone joins and there is no seat, the number of AI players goes down. With six people, the room is full.
+At first, people have the first seats: the host first, then guests in order of joining. AI players have the
+others. The host can [change that](4-playing.md#the-order-of-turns). If someone joins and there is no seat, the number of AI players goes down. With six people, the room is full.
 
 Names are cut to 12 characters. A second Joe becomes "Joe 2", and the name is made shorter if needed. If
 someone joins with the same name as an AI player, ignoring capitals, the AI player gets another name.
 
 ## Messages
 
-All messages are objects with a `type`. Version 2.1.0 speaks version **18** of this protocol. Another version
+All messages are objects with a `type`. Version 2.2.0 speaks version **19** of this protocol. Another version
 of the game can only join its rooms if all of this is the same, including what is in
 [the rules](1-rules.md) and [Party mode](2-party.md). Change the number with any change that would make two
 versions disagree.
@@ -47,6 +47,7 @@ versions disagree.
 | `pause` | `gameId`, `paused` | Pause or resume |
 | `emote` | `gameId`, `emote` | Say something |
 | `ready` | | I have seen the result of the last game |
+| `vote` | `voteId`, `choice` | I want the game with that index, from 0 to 2 |
 | `leave` | | I am leaving for good |
 
 **From the host:**
@@ -80,14 +81,22 @@ versions disagree.
 `lobby` has all [options](4-playing.md#options), and:
 
 - `players`: names of the people, host first. `aiNames`: as many as `aiCount`.
-- `you`: where the receiver is in `players`. `coHost`: where the co-host is, or null.
+- `order`: who has each seat in the next game, as indexes in `players` and then `aiNames`, as if they were one
+  list. With two people and an AI player, `[2, 0, 1]` has the AI player go first, then the host.
+- `you`: the receiver's seat. `first`: the seat of whoever starts the next game.
+- `coHost`: where the co-host is in `players`, or null.
 - `inGame`: whether a game is running.
 - `scores`: one for each seat, and for everyone who left but has points. Each has `name`, `isAI`, `game` (or
   null), `series` and `room` (each with `points` and `wins`), `trophies`, `feats` (`chain`, `captures`,
   `comeback` or null) and `seat` (or null for those who left).
 - `series`: `length` and `played`, or null.
-- `break`: null, or `msLeft` until the next game (null if it is on hold) and `ready`, who in `players` has seen
-  the result.
+- `break`: null, or `msLeft` until the next game (null if it is on hold) and `ready`, the seats of everyone
+  who has seen the result.
+- `startsVote`: whether a [vote](4-playing.md#votes) comes before the next game. It is not if `hasVotes` is off, or if the
+  host decided against it this time.
+- `vote`: null, or the vote that is going on: `id`, which counts the votes in this room. `choices`, each with `mode`,
+  `boardSize`, `boardShape`, `hasCrates`, `zones` and `hasSpecialCells`. `votes`, the seats of everyone who voted for each.
+  `winner`, an index or null while people can vote. `msLeft` until the voting ends or, with a winner, the game starts.
 
 ### A game
 
@@ -96,7 +105,8 @@ versions disagree.
 - `gameId`: counts the games in this room.
 - `sync`: counts how often this guest has been sent a whole game.
 - `seed`: for Party mode, or else null. `first`: who starts. `hintSeats`: who gets hints, or null for all.
-- `you`: the receiver's seat. `names` of everyone, in order of seats. `away`: seats that are not connected.
+- `you`: the receiver's seat. `names` of everyone, in order of seats. `aiSeats`: which of them are AI
+  players. `away`: seats that are not connected.
 - `actions`: everything so far. Play them from the start to get the state.
 - `turnMsLeft`: how much time is left in this turn.
 
@@ -163,7 +173,9 @@ whoever joined first. If a game is running, people who are in it come before oth
 changes, send them a `succession`:
 
 - `members`: everyone's `name`, `token` and whether they left (`hasLeft`), host first.
-- `seats`: for each person's seat in the running game, their place in `members`. Null without a game.
+- `order`: who takes turns in which order, as tokens and numbers of AI players (from 0). Whoever is not in it comes last.
+  Empty if the host never changed it.
+- `seats`: who has each seat in the running game, in the same way. Null without a game.
 - `pausesUsed` by seat, and `lastGameId`.
 - `scores`: as in the room, without `seat` but with `owner` (the token, or the number of the AI player) and
   `lastStart` (when they last had the first turn, as a number that counts up). `series`.
@@ -187,6 +199,10 @@ If the old host comes back and its code is taken, it joins as a guest.
 The host keeps [the score](4-playing.md#scores) and runs the [series](4-playing.md#series). The countdown to the
 next game ends early once everyone who is connected, and the host, is `ready`. People who have been away for
 less than 20 seconds are waited for. If fewer than two players are left, the series ends.
+
+The host also runs [votes](4-playing.md#votes), and ignores a `vote` with another `voteId` or after the voting ended. Everyone
+counts as done once those who are connected, and those away for less than 20 seconds, have voted. A new host starts the
+vote again, with other choices.
 
 A game can start with at least two players, including AI players, and if everyone is connected. During a series,
 the AI plays for whoever is missing.

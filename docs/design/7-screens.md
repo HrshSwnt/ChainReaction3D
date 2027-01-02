@@ -37,7 +37,7 @@ Without movement, the name is just there.
 | Part | What is in it |
 | --- | --- |
 | Top | The name, Help, Settings |
-| Players | How many (2 to 6), and what counts for the score. Below, everyone's name in their colour, with their total and trophies once there are any |
+| Players | How many (2 to 6), a button for the order of turns, and what counts for the score. Below, everyone's name in their colour, with their total and trophies once there are any |
 | Mode | Classic or Party. In Party: Hide power-ups, Crates, Zones, Special cells |
 | Board size | 5×5 to 11×11, the shape, and a small picture of it |
 | AI players | How many, and how good they are |
@@ -49,13 +49,22 @@ Without movement, the name is just there.
 Start says what it does: "Start Game", "Start Series" or "Start Game 3 of 5". Choices that cannot be made right now are
 greyed out, such as more AI players than players.
 
+**Turn Order** is a window with everyone in a list, in the colour of their place, and a mark at whoever starts the next game.
+Two buttons move someone up or down, and another shuffles everyone. What changes counts right away.
+
 ### Play Online and the room
 
 To enter: your name, a room code with Join, and Create a Room.
 
 The room shows its code with a button to copy the link, and everyone in it, with icons for the host (a crown) and the co-host (a star). The host has
 the same choices as in the main menu, in the same places. Guests see them as one sentence. By tapping someone, the host
-can make them the co-host, or hand the room over to them.
+can make them the co-host, or hand the room over to them. The room has one more switch, Vote on games. It hides the mode,
+the board and what changes between games, because people vote on those.
+
+During a [vote](4-playing.md#votes), everyone has three cards instead of the choices, with a picture of the board, its size and shape,
+the mode and what is in it. Dots in the colours of players show who voted for what, and their own choice stands out. Above
+is the time left, and then what won and why. The host can cancel, and then start right away or reject. After either, the
+choices are back for this game, with a button for a new vote.
 
 What can go wrong, in words: no free code, no such room, no connection, room full, different versions of the game, joined
 from another tab, lost the host.
@@ -86,6 +95,7 @@ preferences, Resume and Exit or Leave.
 Who won, over the board that is still exploding, and the scores: last game, series and total, best first. People can still
 send messages. Then, depending on the situation:
 
+- During a vote: the three cards and the host's buttons, as in the room, and a way back to it.
 - During a series: what comes next if the board changes, the countdown, Ready or Start Now, Hold, End Series.
 - Otherwise: Play Again, Back to Menu or Back to Room, Clear Score. After a series, also the awards.
 - Guests in a room can only say that they are ready, or go back to the room.
@@ -138,8 +148,8 @@ Texts refer to icons by name, in curly brackets: `{hint}` is a light bulb. These
 
 | For | Names |
 | --- | --- |
-| Buttons | `say` `pause` `undo` `hint` `settings` `help` `exit` `view` `more` |
-| Modes, rooms and scores | `party` `surprise` `host` `coHost` `trophy` `chain` `captures` `comeback` |
+| Buttons | `say` `pause` `undo` `hint` `settings` `help` `exit` `view` `more` `order` `up` `down` `shuffle` |
+| Modes, rooms and scores | `party` `surprise` `vote` `host` `coHost` `trophy` `chain` `captures` `comeback` |
 | During a game | `noMove` `secret` `heldBack` |
 | Power-ups | `double` `fuse` `steal` `shield` `grounded` `scatter` |
 | Zones | `closed` `clear` `freeze` |

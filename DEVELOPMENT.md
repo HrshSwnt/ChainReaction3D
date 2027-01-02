@@ -50,7 +50,9 @@ src/
 ├── match/                # Several games in a row, on one device or online
 │   ├── contest.ts        # The score and the series
 │   ├── scoreKeeper.ts    # Everyone's points, and whose turn it is to go first
-│   └── surprise.ts       # Picks another board or mode for the next game of a series
+│   ├── order.ts          # Who takes turns when
+│   ├── surprise.ts       # Picks another board or mode for the next game of a series
+│   └── vote.ts           # Games to vote on in a room, and counting the votes
 ├── net/                  # Online play. No DOM
 │   ├── hostRoom.ts       # Host's side: seats, checking and passing on moves
 │   ├── guestRoom.ts      # Guest's side: following the host, reconnecting
@@ -80,6 +82,8 @@ src/
 │   ├── setupPanel.ts     # Main menu
 │   ├── onlinePanel.ts    # Online menu and room
 │   ├── gameForm.ts       # What both of those have in common: all options and the start row
+│   ├── orderDialog.ts    # Changes the order of turns
+│   ├── votePanel.ts      # The cards to vote for the next game
 │   ├── standings.ts      # Table of points
 │   ├── awardList.ts      # Awards at the end of a series
 │   ├── seriesSetting.ts  # Number of games, and what counts
@@ -383,8 +387,8 @@ The levels are in `SKILLS` in `src/game/difficulty.ts`:
   ones they notice, so they slip up the way people do.
 - `search` is how many turns to look ahead, and how much effort to spend on it. Effort is counted in
   balls and explosions rather than time, so a level is as strong on a slow phone as on a fast
-  computer. Very hard takes up to 60 ms on a laptop, or two to three times that in Party games
-  on the biggest board. Nothing on screen moves in the meantime.
+  computer. On a fast desktop computer, very hard takes up to 26 ms on the biggest board. Nothing on
+  screen moves in the meantime.
 
 `chooseMove()` in `src/game/ai.ts` plays out each legal move and scores the result with
 `evaluateBoard()`. Medium does only that, and has to stay as it is because the recorded games in
@@ -394,6 +398,8 @@ The levels are in `SKILLS` in `src/game/difficulty.ts`:
 is out to get it. It has its own compact copy of the rules, which is far faster than the engine.
 `search.test.ts` compares the two, so a change to how balls, shields, zones or special cells work has to be made in
 both.
+Moves without an explosion are rated by what they change, and the tests check that this gives the
+same choices.
 It knows nothing about the luck in Party mode, or about power-ups that could still be used.
 
 `difficulty.test.ts` has the levels play each other. Each should win most games against the one
@@ -467,6 +473,8 @@ They do not cover layout, appearance or real WebRTC connections, so check these 
 - [ ] The title writes itself once, in every style, and not if the device asks for reduced motion
 - [ ] Switching the 2D grid on and off during a game
 - [ ] The pause screen, with a score for six players, on a small phone both ways up
+- [ ] A changed order of turns, with an AI player in the middle, on one device and in a room
+- [ ] A vote before the first game and in a series: a winner, a tie, rejecting, cancelling and a new vote
 - [ ] Hints on the board and for power-ups, in the 2D grid, on a bent board and on a light theme
 - [ ] Crates, shields and every power-up, on a flat board, the 2D grid and a bent board
 - [ ] The chain reaction carries on behind the result
@@ -479,7 +487,7 @@ They do not cover layout, appearance or real WebRTC connections, so check these 
 ## Performance Tips
 
 To measure the speed, run `npm run dev` and open `http://localhost:3000/bench/`. Keep that page in view.
-[The design](docs/design/8-speed.md) has the results of version 2.1.0, and what each of them means.
+[The design](docs/design/8-speed.md) has the results of version 2.2.0, and what each of them means.
 
 - The cubes' walls are drawn as whole rows and columns, in a single draw call
 - Bloom pass can be expensive on mobile

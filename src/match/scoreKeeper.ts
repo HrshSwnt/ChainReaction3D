@@ -44,13 +44,23 @@ export class ScoreKeeper {
     }
   }
 
-  /** Picks whoever has waited longest for the first turn, and returns their seat. */
-  chooseFirst(entrants: readonly Entrant[]): number {
+  /** The seat of whoever has waited longest for the first turn. */
+  findFirst(entrants: readonly Entrant[]): number {
     const waits = entrants.map(({ owner }) => this.find(owner)?.lastStart ?? 0);
-    const seat = waits.indexOf(Math.min(...waits));
+    return waits.indexOf(Math.min(...waits));
+  }
+
+  /** Gives that first turn to them, and returns their seat. */
+  chooseFirst(entrants: readonly Entrant[]): number {
+    const seat = this.findFirst(entrants);
     const score = this.find(entrants[seat].owner);
     if (score) score.lastStart = 1 + Math.max(...this.scores.map(({ lastStart }) => lastStart));
     return seat;
+  }
+
+  /** From now on, the first turn goes down the list from the top. */
+  forgetStarts() {
+    for (const score of this.scores) score.lastStart = 0;
   }
 
   /** Adds up a finished game, given by seat. */

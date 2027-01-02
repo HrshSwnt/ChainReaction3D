@@ -295,3 +295,58 @@ describe('settings', () => {
     expect(device.view.settings.aiCount).toBe(3);
   });
 });
+
+describe('the order of turns', () => {
+  const seated = ({ state }: ReturnType<typeof setup>) =>
+    state.players.map(({ name, isAI }) => (isAI ? `${name} (AI)` : name));
+
+  it('can be changed, with AI players anywhere in it', async () => {
+    const device = setup({ playerCount: 4, aiCount: 2 });
+    device.play.setOrder([0, 2, 1, 3]);
+    device.play.start();
+    expect(seated(device)).toEqual(['Ana', 'Cem (AI)', 'Ben', 'Dua (AI)']);
+    expect(device.state.currentPlayerId).toBe(0);
+  });
+
+  it('has whoever is on top start the next game, and the others after them', async () => {
+    const device = setup({ playerCount: 3 });
+    device.play.start();
+    await device.finish();
+    device.play.returnToMenu();
+    expect(device.view.match.first).toBe(1);
+    device.play.setOrder([2, 0, 1]);
+    expect(device.view.match.first).toBe(0);
+    for (const first of [0, 1, 2]) {
+      device.play.start();
+      expect(seated(device)).toEqual(['Cem', 'Ana', 'Ben']);
+      expect(device.state.currentPlayerId).toBe(first);
+      await device.finish();
+    }
+  });
+
+  it('keeps points with the people who got them', async () => {
+    const device = setup({ playerCount: 2 });
+    device.play.start();
+    await device.finish();
+    const before = Object.fromEntries(device.totals);
+    device.play.returnToMenu();
+    device.play.setOrder([1, 0]);
+    expect(Object.fromEntries(device.totals)).toEqual(before);
+    const { scores } = device.view.match;
+    expect(scores.find(({ name }) => name === 'Ana')!.seat).toBe(1);
+    expect(scores.find(({ name }) => name === 'Ben')!.seat).toBe(0);
+  });
+
+  it('ignores what is not an order, and stays when players are added', () => {
+    const device = setup({ playerCount: 3 });
+    for (const order of [[0, 1], [0, 1, 1], [1, 2, 3], []]) device.play.setOrder(order);
+    expect(device.play.settings.order).toEqual([0, 1, 2, 3, 4, 5]);
+    device.play.setOrder([2, 1, 0]);
+    device.play.change({ playerCount: 4 });
+    device.play.start();
+    expect(seated(device)).toEqual(['Cem', 'Ben', 'Ana', 'Dua']);
+    device.play.setOrder([3, 2, 1, 0]);
+    expect(seated(device)).toEqual(['Cem', 'Ben', 'Ana', 'Dua']);
+    expect(device.play.settings.order).toEqual([2, 1, 0, 3, 4, 5]);
+  });
+});

@@ -91,6 +91,21 @@ function setOn(button: HTMLElement, isOn: boolean) {
   button.setAttribute('aria-pressed', String(isOn));
 }
 
+/** What a Party game has on the board, such as "Crates, mixed zones". */
+export function describeParty({
+  hasCrates,
+  zones,
+  hasSpecialCells,
+}: Pick<ModeOptions, 'hasCrates' | 'zones' | 'hasSpecialCells'>): string {
+  const extras = [
+    hasCrates ? 'crates' : '',
+    zones === 'none' ? '' : ZONE_NAMES[zones].toLowerCase(),
+    hasSpecialCells ? 'special cells' : '',
+  ].filter(Boolean);
+  const text = extras.join(', ') || 'only power-ups';
+  return text[0].toUpperCase() + text.slice(1);
+}
+
 export function describeMode(options: ModeOptions): string {
   const { mode, hidePowerUps, hasCrates, zones, hasSpecialCells } = options;
   if (mode === 'classic') return 'Classic';

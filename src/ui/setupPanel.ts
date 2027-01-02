@@ -1,3 +1,4 @@
+import { getSeated } from '../app/local';
 import type { LocalView } from '../app/local';
 import { AI_COUNTS, PLAYER_COUNTS } from '../app/settings';
 import type { GameSettings } from '../app/settings';
@@ -43,21 +44,23 @@ export class SetupPanel {
   private readonly playerCount: ChoiceGroup;
   private readonly nameRows: NameRow[];
   private names: readonly string[] = [];
+  /** Who has each seat, as indexes in `names`. */
+  private seated: readonly number[] = [];
 
   /** `generatedNames` has a random name for every seat, which also stands in for a blank field. */
-  constructor(generatedNames: readonly string[], handlers: SetupPanelHandlers) {
+  constructor(private readonly generatedNames: readonly string[], handlers: SetupPanelHandlers) {
     this.form = new GameForm(AI_COUNTS, handlers);
     this.playerCount = new ChoiceGroup('Players', PLAYER_COUNTS, (playerCount) =>
       handlers.onChange({ playerCount }),
     );
-    const scoringSpot = createElement('<span class="label-choice"></span>');
-    scoringSpot.append(this.form.scoring);
-    query(this.playerCount.element, '.setting-label').append(scoringSpot);
+    query(this.playerCount.element, '.setting-label').append(this.form.playerOptions);
 
-    this.nameRows = generatedNames.map((generated, seat) =>
-      createNameRow(generated, seat, (name) =>
-        handlers.onChange({ playerNames: this.names.map((old, i) => (i === seat ? name : old)) }),
-      ),
+    this.nameRows = generatedNames.map((_, seat) =>
+      createNameRow(seat, (typed) => {
+        const player = this.seated[seat];
+        const name = typed || generatedNames[player];
+        handlers.onChange({ playerNames: this.names.map((old, i) => (i === player ? name : old)) });
+      }),
     );
     const nameList = createElement('<div class="name-list" role="group" aria-label="Names"></div>');
     nameList.append(...this.nameRows.map(({ row }) => row));
@@ -78,13 +81,17 @@ export class SetupPanel {
   update({ settings, match }: LocalView) {
     const { playerCount, aiCount, playerNames } = settings;
     this.names = playerNames;
+    this.seated = getSeated(settings);
     this.form.update(match, { maxAI: playerCount, canManage: true, canStart: true });
     this.playerCount.update(playerCount);
     this.nameRows.forEach(({ row, input, suffix }, seat) => {
-      row.hidden = seat >= playerCount;
-      suffix.hidden = seat < playerCount - aiCount;
+      const player = this.seated[seat];
+      row.hidden = player === undefined;
+      if (player === undefined) return;
+      suffix.hidden = player < playerCount - aiCount;
+      input.placeholder = this.generatedNames[player];
       // Not while it is being typed, because a blank field has a name as well.
-      if (document.activeElement !== input) input.value = playerNames[seat];
+      if (document.activeElement !== input) input.value = playerNames[player];
       showScore(row, match, findScore(match, seat));
     });
   }
@@ -96,11 +103,8 @@ interface NameRow {
   suffix: HTMLElement;
 }
 
-function createNameRow(
-  generated: string,
-  seat: number,
-  onChange: (name: string) => void,
-): NameRow {
+/** `onChange` gets an empty text for a blank field. */
+function createNameRow(seat: number, onChange: (name: string) => void): NameRow {
   const row = createElement(`
     <label class="name-row">
       <span class="player-dot"></span>
@@ -113,8 +117,7 @@ function createNameRow(
   `);
   row.style.setProperty('--player-color', playerColor(seat));
   const input = query<HTMLInputElement>(row, 'input');
-  input.placeholder = generated;
   input.addEventListener('focus', () => input.select());
-  input.addEventListener('input', () => onChange(input.value.trim() || generated));
+  input.addEventListener('input', () => onChange(input.value.trim()));
   return { row, input, suffix: query(row, '.name-suffix') };
 }

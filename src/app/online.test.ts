@@ -20,6 +20,7 @@ import {
   PROTOCOL_VERSION,
 } from '../net/protocol';
 import { BREAK_MS } from '../match/contest';
+import { CONFIRM_MS, VOTE_MS } from '../match/vote';
 import { pickOptions } from './settings';
 import type { GameOptions } from './settings';
 import { MemoryTransport } from '../net/testing';
@@ -36,7 +37,7 @@ const UNTIMED: GameOptions = {
   ...{ zones: 'none', hasSpecialCells: false },
   ...{ boardSize: 5, boardShape: 'square' },
   ...{ aiCount: 0, difficulty: 'medium', turnSeconds: 0, timeUp: 'ai', hintLimit: 0, hintsFor: 'all' },
-  ...{ gameCount: 1, surprise: 'none', scoring: 'points' },
+  ...{ gameCount: 1, surprise: 'none', hasVotes: false, scoring: 'points' },
 };
 const TIMED: GameOptions = { ...UNTIMED, turnSeconds: 30 };
 const LONG_ENOUGH_TO_NOTICE = PING_MS * (MAX_MISSED + 2);
@@ -1385,7 +1386,7 @@ describe('changing hosts', () => {
     const { guests, code } = await openRoom(['Ada']);
     const members = [{ name: 'Hana', token: 'other', hasLeft: false }];
     const score = { scores: [], series: null, past: [] };
-    const succession = { members, seats: null, pausesUsed: [], lastGameId: 0, ...score };
+    const succession = { members, order: [], seats: null, pausesUsed: [], lastGameId: 0, ...score };
     transport.links[0].peer.send({ type: 'succession', succession });
     await wait(100);
     transport.dropHost(code);
@@ -2081,5 +2082,249 @@ describe('the score of a room', () => {
       await playGame(devices, 2);
       expect(lobbyOf(host).series).toEqual({ length: 3, played: 2 });
     });
+  });
+});
+
+/** Who has each seat in the next game, by name. */
+const seatsOf = ({ room }: Device) => {
+  const { order, players, aiNames } = room!.lobby;
+  return order.map((index) => [...players, ...aiNames][index]);
+};
+const namesOf = (device: Device) => device.state!.players.map(({ name }) => name);
+
+describe('the order of turns online', () => {
+  it('is up to the host, and the same for everyone', async () => {
+    const { host, guests, devices } = await openRoom(['Ada', 'Joe'], { ...UNTIMED, aiCount: 1 });
+    const [ai] = host.room!.lobby.aiNames;
+    guests[0].online.setOrder([3, 2, 1, 0]);
+    host.online.setOrder([1, 1, 0, 2]);
+    await wait(100);
+    expect(seatsOf(guests[1])).toEqual(['Hana', 'Ada', 'Joe', ai]);
+
+    host.online.setOrder([2, 3, 0, 1]);
+    await wait(100);
+    for (const device of devices) expect(seatsOf(device)).toEqual(['Joe', ai, 'Hana', 'Ada']);
+    expect(devices.map(({ room }) => room!.lobby.you)).toEqual([2, 3, 0]);
+    expect(host.room!.lobby.players).toEqual(['Hana', 'Ada', 'Joe']);
+
+    host.online.start();
+    await wait(100);
+    for (const device of devices) {
+      expect(namesOf(device)).toEqual(['Joe', ai, 'Hana', 'Ada']);
+      expect(device.state!.players.map(({ isAI }) => isAI)).toEqual([false, true, false, false]);
+      expect(device.state!.currentPlayerId).toBe(0);
+    }
+    expect(devices.map(({ status }) => status!.you)).toEqual([2, 3, 0]);
+    const random = seededRandom(3);
+    await playOn(devices, random);
+    await wait(500);
+    for (const device of devices) expect(device.board).toEqual(host.board);
+    // The points go to the right people, wherever they sit.
+    const winner = host.winner!.replace(' (AI)', '');
+    const { scores } = guests[0].room!.lobby;
+    expect(scores.filter(({ room }) => room.wins === 1).map(({ name }) => name)).toEqual([winner]);
+
+    // The first turn goes down the list from there.
+    expect(guests[0].room!.lobby.first).toBe(1);
+    host.online.setOrder([3, 0, 1, 2]);
+    expect(host.room!.lobby.first).toBe(0);
+  });
+
+  it('has whoever joins later come last, and stays with a new host', async () => {
+    const { host, guests, code } = await openRoom(['Ada'], { ...UNTIMED, aiCount: 1 });
+    host.online.setOrder([2, 1, 0]);
+    const [ai] = host.room!.lobby.aiNames;
+    const late = new Device('Zoe');
+    void late.online.join(code, 'Zoe');
+    await wait(200);
+    expect(seatsOf(late)).toEqual([ai, 'Ada', 'Hana', 'Zoe']);
+
+    host.online.start();
+    await playOn([host, guests[0], late], seededRandom(1), () => moveCount(host) >= 6);
+    await wait(300);
+    host.online.leave();
+    await wait(6000);
+    const others = [guests[0], late];
+    expect(guests[0].room!.isHost).toBe(true);
+    for (const device of others) expect(namesOf(device)).toEqual([ai, 'Ada', 'Hana', 'Zoe']);
+    expect(others.map(({ status }) => status!.you)).toEqual([1, 3]);
+    await playOn(others, seededRandom(2));
+    await wait(500);
+    expect(late.board).toEqual(guests[0].board);
+    expect(seatsOf(late)).toEqual([ai, 'Ada', 'Zoe']);
+  });
+});
+
+describe('voting on the next game', () => {
+  const VOTES: GameOptions = { ...UNTIMED, hasVotes: true };
+  const voteOf = ({ room }: Device) => room!.lobby.vote;
+  /** What a game was played on, as far as it was voted on. */
+  const setupOf = ({ state }: Device) => {
+    const { board, party } = state!;
+    return { mode: party ? 'party' : 'classic', boardSize: board.size, boardShape: board.shape };
+  };
+
+  async function playToEnd(devices: Device[], seed: number) {
+    await playOn(devices, seededRandom(seed));
+    await wait(500);
+  }
+
+  it('comes before the first game, and starts what most people want', async () => {
+    const { host, guests, devices } = await openRoom(['Ada', 'Joe'], VOTES);
+    expect(host.room!.lobby.startsVote).toBe(true);
+    host.online.start();
+    await wait(100);
+    for (const device of devices) {
+      expect(device.screen).toBe('room');
+      expect(voteOf(device)).toMatchObject({ votes: [[], [], []], winner: null });
+      expect(voteOf(device)!.choices).toEqual(voteOf(host)!.choices);
+    }
+    guests[0].online.castVote(0);
+    guests[1].online.castVote(2);
+    await wait(50);
+    guests[0].online.castVote(2); // Changed their mind
+    await wait(50);
+    expect(voteOf(host)!.votes).toEqual([[], [], [1, 2]]);
+    host.online.castVote(1);
+    await wait(50);
+    // Everyone is done, so there is nothing to wait for.
+    expect(voteOf(guests[0])).toMatchObject({ votes: [[], [0], [1, 2]], winner: 2 });
+    const { mode, boardSize, boardShape } = voteOf(host)!.choices[2];
+    guests[0].online.castVote(0); // Too late
+    guests[0].online.approveVote(); // Not theirs to decide
+    await wait(50);
+    expect(voteOf(host)).toMatchObject({ votes: [[], [0], [1, 2]], winner: 2 });
+
+    await wait(CONFIRM_MS);
+    for (const device of devices) {
+      expect(device.screen).toBe('game');
+      expect(voteOf(device)).toBeNull();
+      expect(setupOf(device)).toEqual({ mode, boardSize, boardShape });
+    }
+  });
+
+  it('is settled by luck if nobody votes, and can be approved sooner', async () => {
+    const { host, guests } = await openRoom(['Ada'], VOTES);
+    host.online.start();
+    host.online.approveVote(); // There is nothing to approve yet
+    await wait(VOTE_MS - 100);
+    expect(voteOf(host)!.winner).toBeNull();
+    await wait(200);
+    const { winner, choices } = voteOf(guests[0])!;
+    expect(winner).not.toBeNull();
+    host.online.approveVote();
+    await wait(100);
+    expect(setupOf(guests[0])).toMatchObject({ boardShape: choices[winner!].boardShape });
+  });
+
+  it('can be called off or turned down by the host, who then chooses', async () => {
+    const { host, guests } = await openRoom(['Ada'], VOTES);
+    for (const isDecided of [false, true]) {
+      if (isDecided) host.online.openVote();
+      else host.online.start();
+      await wait(isDecided ? VOTE_MS + 100 : 100);
+      expect(voteOf(guests[0])!.winner !== null).toBe(isDecided);
+      guests[0].online.cancelVote();
+      host.online.cancelVote();
+      await wait(VOTE_MS + CONFIRM_MS);
+      expect([voteOf(host), voteOf(guests[0])]).toEqual([null, null]);
+      expect(host).toMatchObject({ screen: 'room', room: { canStart: true } });
+      expect(guests[0].notices.at(-1)).toBe('Hana called off the vote.');
+      expect(guests[0].room!.lobby.startsVote).toBe(false);
+    }
+    host.online.start();
+    await playToEnd([host, guests[0]], 1);
+    expect(setupOf(guests[0])).toEqual({ mode: 'classic', boardSize: 5, boardShape: 'square' });
+    // That was only for one game.
+    expect(host.room!.lobby.startsVote).toBe(true);
+  });
+
+  it('takes the place of the break in a series, until the host holds it', async () => {
+    const { host, guests, devices } = await openRoom(['Ada'], { ...VOTES, gameCount: 3 });
+    host.online.start();
+    await wait(VOTE_MS + CONFIRM_MS + 200);
+    await playToEnd(devices, 1);
+    expect(guests[0]).toMatchObject({ screen: 'game', room: { nextGameAt: null } });
+    expect(guests[0].winner).not.toBeNull();
+    const last = setupOf(host).boardShape;
+    expect(voteOf(guests[0])!.choices.map(({ boardShape }) => boardShape)).not.toContain(last);
+    await wait(VOTE_MS + CONFIRM_MS + 200);
+    await playToEnd(devices, 2);
+
+    expect(voteOf(host)).not.toBeNull();
+    host.online.cancelVote();
+    await wait(5 * VOTE_MS);
+    expect(host.screen).toBe('room');
+    expect(guests[0].room!.lobby).toMatchObject({ inGame: false, break: { msLeft: null } });
+    host.online.start();
+    await wait(100);
+    await playToEnd(devices, 3);
+    expect(guests[0].room!.lobby).toMatchObject({ series: { length: 3, played: 3 }, vote: null });
+  });
+
+  it('does not wait for someone who leaves, nor count their vote', async () => {
+    const { host, guests } = await openRoom(['Ada', 'Joe'], VOTES);
+    host.online.start();
+    await wait(100);
+    guests[0].online.castVote(0);
+    await wait(50);
+    host.online.castVote(1);
+    guests[0].online.leave();
+    await wait(100);
+    expect(voteOf(host)).toMatchObject({ votes: [[], [0], []], winner: null });
+    guests[1].online.leave();
+    await wait(100);
+    // Nobody is left to play with.
+    expect(voteOf(host)).toBeNull();
+    await wait(VOTE_MS + CONFIRM_MS);
+    expect(host).toMatchObject({ screen: 'room', room: { canStart: false } });
+  });
+
+  it('ignores votes for an earlier vote, and from AI players or nobody', async () => {
+    const { host, guests } = await openRoom(['Ada'], { ...VOTES, aiCount: 1 });
+    const [link] = transport.links;
+    await forge(link, [{ type: 'vote', voteId: 0, choice: 0 }]);
+    host.online.start();
+    await wait(100);
+    const { id } = voteOf(host)!;
+    await forge(link, [{ type: 'vote', voteId: id - 1, choice: 0 }, { type: 'vote', voteId: id, choice: 3 }]);
+    expect(voteOf(host)!.votes).toEqual([[], [], []]);
+    guests[0].online.castVote(1);
+    await wait(50);
+    host.online.castVote(1);
+    // The AI player has no say.
+    expect(voteOf(host)!.winner).toBe(1);
+  });
+
+  it('starts again with a new host in a series', async () => {
+    const { host, guests, devices } = await openRoom(['Ada', 'Joe'], { ...VOTES, gameCount: 3 });
+    host.online.start();
+    await wait(VOTE_MS + CONFIRM_MS + 200);
+    await playToEnd(devices, 1);
+    expect(voteOf(guests[0])).not.toBeNull();
+    host.online.leave();
+    await wait(6000);
+    expect(guests[0].room!.isHost).toBe(true);
+    expect(voteOf(guests[1])).toMatchObject({ winner: null });
+    await wait(VOTE_MS + CONFIRM_MS + 200);
+    await playToEnd(guests, 2);
+    expect(guests[1].room!.lobby.series).toEqual({ length: 3, played: 2 });
+  });
+
+  it('lets someone who comes late vote as well', async () => {
+    const { host, guests, code } = await openRoom(['Ada'], VOTES);
+    host.online.start();
+    await wait(100);
+    guests[0].online.castVote(0);
+    const late = new Device('Zoe');
+    void late.online.join(code, 'Zoe');
+    await wait(200);
+    host.online.castVote(0);
+    expect(voteOf(host)!.winner).toBeNull();
+    late.online.castVote(0);
+    await wait(50);
+    expect(voteOf(late)).toMatchObject({ votes: [[0, 1, 2], [], []], winner: 0 });
+    await wait(CONFIRM_MS);
+    expect(namesOf(late)).toEqual(['Hana', 'Ada', 'Zoe']);
   });
 });

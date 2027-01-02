@@ -29,11 +29,11 @@ export class BoardSetting {
   private readonly size: ChoiceGroup;
   private readonly shapeRow = createElement(`
     <span class="label-choice">
-      <svg aria-hidden="true"><path /></svg>
       <select aria-label="Board Shape"></select>
     </span>
   `);
   private readonly shape = query<HTMLSelectElement>(this.shapeRow, 'select');
+  private readonly picture = createBoardPicture();
   private options: BoardOptions = { boardSize: BOARD_SIZES[0], boardShape: 'square' };
 
   constructor(onChange: (options: BoardOptions) => void) {
@@ -49,6 +49,7 @@ export class BoardSetting {
     );
     this.element = this.size.element;
     query(this.element, '.setting-label').append(this.shapeRow);
+    this.shapeRow.prepend(this.picture);
     this.shape.append(...BOARD_SHAPES.map((shape) => new Option(SHAPE_LABELS[shape], shape)));
     this.shape.addEventListener('change', () =>
       change({ boardShape: this.shape.value as BoardShape }),
@@ -59,11 +60,25 @@ export class BoardSetting {
     this.options = { boardSize, boardShape };
     this.size.update(boardSize);
     this.shape.value = boardShape;
-    const isBent = getSides(boardShape).length > 1;
-    const { path, viewBox } = (isBent ? drawCubes : drawCells)(boardSize, boardShape);
-    query(this.shapeRow, 'svg').setAttribute('viewBox', viewBox);
-    query(this.shapeRow, 'path').setAttribute('d', path);
+    drawBoard(this.picture, this.options);
   }
+}
+
+export function createBoardPicture(): HTMLElement {
+  return createElement('<span class="board-picture"><svg aria-hidden="true"><path /></svg></span>');
+}
+
+/** Draws a board on a picture from `createBoardPicture`. */
+export function drawBoard(picture: HTMLElement, { boardSize, boardShape }: BoardOptions) {
+  const isBent = getSides(boardShape).length > 1;
+  const { path, viewBox } = (isBent ? drawCubes : drawCells)(boardSize, boardShape);
+  query(picture, 'svg').setAttribute('viewBox', viewBox);
+  query(picture, 'path').setAttribute('d', path);
+}
+
+/** Such as "7×7 Ring". */
+export function nameBoard({ boardSize, boardShape }: BoardOptions): string {
+  return `${formatSize(boardSize)} ${SHAPE_LABELS[boardShape]}`;
 }
 
 export function describeBoard({ boardSize, boardShape }: BoardOptions): string {

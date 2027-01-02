@@ -20,6 +20,8 @@ export interface RoomView {
   canStart: boolean;
   /** When the next game of a series starts, or null if nothing is counting down to that. */
   nextGameAt: number | null;
+  /** When the vote is over, or its winner starts. Null without one. */
+  voteEndsAt: number | null;
 }
 
 /** The online menus. */
@@ -102,6 +104,9 @@ export class OnlinePlay {
         if (before && isSeriesOn(lobby) && haveHintsChanged(before, lobby)) {
           this.ui.showNotice(describeNewHints(host, lobby));
         }
+        if (before?.vote && !lobby.vote && !lobby.inGame && before.players[0] === host) {
+          this.ui.showNotice(`${host} called off the vote.`);
+        }
         this.room = { kind: 'guest', code, room, lobby, receivedAt: Date.now() };
         this.refreshRoom();
       }),
@@ -141,6 +146,10 @@ export class OnlinePlay {
     if (this.room?.kind === 'host') this.room.room.setOptions(options);
   }
 
+  setOrder(seats: readonly number[]) {
+    if (this.room?.kind === 'host') this.room.room.setOrder(seats);
+  }
+
   setCoHost(index: number | null) {
     if (this.room?.kind === 'host') this.room.room.setCoHost(index);
   }
@@ -152,7 +161,36 @@ export class OnlinePlay {
     this.followNewHost();
   }
 
+  /** Starts a game, or the vote that comes before it. */
   start() {
+    if (this.room?.kind !== 'host') return;
+    if (this.room.room.needsVote) this.room.room.openVote();
+    else this.startGame();
+  }
+
+  /** Votes for one of the choices for the next game. */
+  castVote(choice: number) {
+    const { room } = this;
+    const vote = room?.kind === 'host' ? room.room.lobby.vote : room?.lobby.vote;
+    if (vote) room!.room.castVote(vote.id, choice);
+  }
+
+  openVote() {
+    if (this.room?.kind === 'host') this.room.room.openVote();
+  }
+
+  approveVote() {
+    if (this.room?.kind === 'host') this.room.room.approveVote();
+  }
+
+  /** Goes back to the room to choose the next game without a vote. */
+  cancelVote() {
+    if (this.room?.kind !== 'host') return;
+    this.room.room.cancelVote();
+    this.returnToRoom();
+  }
+
+  private startGame() {
     if (this.room?.kind !== 'host' || !this.room.room.canStart) return;
     const { state, session } = this.room.room.start();
     this.inGame = true;
@@ -197,7 +235,7 @@ export class OnlinePlay {
     onLobby: () => this.refreshRoom(),
     onStatus: () => this.controller.sessionChanged(),
     onEmote: (playerId: number, emote: Emote) => this.controller.receiveEmote(playerId, emote),
-    onNextGame: () => this.start(),
+    onNextGame: () => this.startGame(),
   };
 
   private becomeHost(code: string, room: HostRoom, listener: { close(): void }) {
@@ -298,13 +336,16 @@ export class OnlinePlay {
     const { room: current } = this;
     const isHost = current.kind === 'host';
     const lobby = isHost ? current.room.lobby : current.lobby;
-    const msLeft = lobby.break?.msLeft ?? null;
+    const receivedAt = isHost ? Date.now() : current.receivedAt;
+    const findEnd = (timed: { msLeft: number | null } | null) =>
+      timed?.msLeft == null ? null : timed.msLeft + receivedAt;
     const view = {
       code: current.code,
       lobby,
       isHost,
       canStart: isHost && current.room.canStart,
-      nextGameAt: msLeft === null ? null : msLeft + (isHost ? Date.now() : current.receivedAt),
+      nextGameAt: findEnd(lobby.break),
+      voteEndsAt: findEnd(lobby.vote),
     };
     if (this.inGame) this.ui.updateRoom(view);
     else this.ui.showRoom(view);

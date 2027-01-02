@@ -1,6 +1,6 @@
 # The design of Chain Reaction 3D
 
-This describes version 2.1.0 completely, without depending on a programming language, a graphics
+This describes version 2.2.0 completely, without depending on a programming language, a graphics
 library or a UI framework. With these pages and the files in [`data/`](data), you can build the game
 again in something else and check that it plays the same.
 
@@ -9,11 +9,11 @@ again in something else and check that it plays the same.
 | [1. Rules](1-rules.md) | Boards, chain reactions, turns, winning, undo |
 | [2. Party mode](2-party.md) | Luck, power bar, power-ups, crates, zones, special cells |
 | [3. AI players](3-ai.md) | Five levels, and exactly how they choose |
-| [4. Playing](4-playing.md) | Turns on screen, timer, pauses, hints, messages, scores, series, tutorial |
+| [4. Playing](4-playing.md) | Turns on screen, timer, pauses, hints, messages, the order of turns, scores, series, votes, tutorial |
 | [5. Online rooms](5-online.md) | Messages, the host as referee, returning, changing hosts |
 | [6. The board on screen](6-board.md) | 3D and 2D layout, camera, input, animations |
 | [7. Menus, looks and sound](7-screens.md) | Screens, options, themes, sound effects, music |
-| [8. Speed](8-speed.md) | What to measure, and how fast version 2.1.0 is |
+| [8. Speed](8-speed.md) | What to measure, and how fast version 2.2.0 is |
 
 ## The game in short
 
@@ -41,7 +41,7 @@ should not change in another version either.
 ## Words used here
 
 - **Player id**, or **seat**: 0 to 5, in order of turns. People have the first seats and AI players
-  the last ones.
+  the last ones, unless [the order](4-playing.md#the-order-of-turns) was changed.
 - **Cell number**: `y × size + x`. `x` goes right from 0 and `y` goes down from 0. "In order" means by
   cell number, unless something else is said.
 - **Current player**: whose turn it is, and whose ball is placed. **Mover**: who decides where. They
@@ -55,7 +55,7 @@ should not change in another version either.
 
 ## Checking another version
 
-The data was written by version 2.1.0, and a test keeps it true to the code.
+The data was written by version 2.2.0, and a test keeps it true to the code.
 
 | File | What it is for |
 | --- | --- |

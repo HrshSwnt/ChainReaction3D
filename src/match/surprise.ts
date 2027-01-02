@@ -32,21 +32,33 @@ export function pickSurprise(
   random: () => number = Math.random,
 ): Setup {
   const last = past[past.length - 1];
-  const pick = <K extends keyof Setup>(key: K, options: readonly Setup[K][]): Setup[K] => {
-    const counts = options.map((option) => past.filter((setup) => setup[key] === option).length);
-    const rarest = options.filter((_, i) => counts[i] === Math.min(...counts));
-    return rarest[Math.floor(random() * rarest.length)];
-  };
-  const mode = surprise === 'all' ? pick('mode', GAME_MODES) : last.mode;
-  const boardShape = pick(
-    'boardShape',
-    BOARD_SHAPES.filter((shape) => shape !== last.boardShape),
-  );
-  const boardSize = pick(
-    'boardSize',
-    BOARD_SIZES.filter((size) => isFitting(size, boardShape, playerCount)),
-  );
+  const mode = surprise === 'all' ? pickRarest(past, 'mode', GAME_MODES, random) : last.mode;
+  const shapes = BOARD_SHAPES.filter((shape) => shape !== last.boardShape);
+  const boardShape = pickRarest(past, 'boardShape', shapes, random);
+  const boardSize = pickSize(past, boardShape, playerCount, random);
   return { mode, boardSize, boardShape };
+}
+
+/** Picks a size that suits the shape and number of players. */
+export function pickSize(
+  past: readonly Setup[],
+  shape: BoardShape,
+  playerCount: number,
+  random: () => number,
+): number {
+  const sizes = BOARD_SIZES.filter((size) => isFitting(size, shape, playerCount));
+  return pickRarest(past, 'boardSize', sizes, random);
+}
+
+function pickRarest<K extends keyof Setup>(
+  past: readonly Setup[],
+  key: K,
+  options: readonly Setup[K][],
+  random: () => number,
+): Setup[K] {
+  const counts = options.map((option) => past.filter((setup) => setup[key] === option).length);
+  const rarest = options.filter((_, i) => counts[i] === Math.min(...counts));
+  return rarest[Math.floor(random() * rarest.length)];
 }
 
 /** Whether a game on this board is neither too crowded nor too long. */

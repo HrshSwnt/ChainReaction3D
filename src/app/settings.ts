@@ -36,6 +36,8 @@ export interface GameOptions {
   gameCount: number;
   /** Only matters in a series. The first game is always what was chosen. */
   surprise: Surprise;
+  /** In a room, whether everyone votes on each game. Then `surprise` does not matter. */
+  hasVotes: boolean;
   scoring: Scoring;
 }
 
@@ -43,8 +45,10 @@ export interface GameOptions {
 export interface GameSettings extends GameOptions {
   /** How many share this device, including AI players. */
   playerCount: number;
-  /** One per seat, including seats beyond `playerCount` that are not in use. */
+  /** One per player, including those beyond `playerCount` who are not in use. AI players are last. */
   playerNames: string[];
+  /** Who sits where: indexes of everyone in `playerNames`, in the order of their turns. */
+  order: readonly number[];
   tapToConfirm: boolean;
   soundEnabled: boolean;
   musicEnabled: boolean;
@@ -78,6 +82,7 @@ export const DEFAULT_SETTINGS: Readonly<GameSettings> = {
   aiCount: 0,
   difficulty: 'medium',
   playerNames: [],
+  order: [0, 1, 2, 3, 4, 5],
   tapToConfirm: false,
   turnSeconds: 30,
   timeUp: 'ai',
@@ -85,6 +90,7 @@ export const DEFAULT_SETTINGS: Readonly<GameSettings> = {
   hintsFor: 'all',
   gameCount: 1,
   surprise: 'none',
+  hasVotes: false,
   scoring: 'points',
   soundEnabled: true,
   musicEnabled: true,
@@ -107,12 +113,13 @@ export function pickOptions({
   hintsFor,
   gameCount,
   surprise,
+  hasVotes,
   scoring,
 }: GameOptions): GameOptions {
   const party = { hidePowerUps, hasCrates, zones, hasSpecialCells };
   const board = { boardSize, boardShape };
   const timer = { turnSeconds, timeUp };
   const hints = { hintLimit, hintsFor };
-  const series = { gameCount, surprise, scoring };
+  const series = { gameCount, surprise, hasVotes, scoring };
   return { mode, ...party, ...board, aiCount, difficulty, ...timer, ...hints, ...series };
 }

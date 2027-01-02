@@ -6,7 +6,7 @@ import { SURPRISES } from '../match/surprise';
 import type { Surprise } from '../match/surprise';
 import { createElement } from './dom';
 
-type SeriesOptions = Pick<GameOptions, 'gameCount' | 'surprise' | 'scoring'>;
+type SeriesOptions = Pick<GameOptions, 'gameCount' | 'surprise' | 'hasVotes' | 'scoring'>;
 
 const SCORING_LABELS: Record<Scoring, string> = {
   points: 'Score: points',
@@ -49,7 +49,7 @@ export class SeriesSetting {
     );
   }
 
-  update({ gameCount, surprise, scoring }: SeriesOptions) {
+  update({ gameCount, surprise, scoring }: Omit<SeriesOptions, 'hasVotes'>) {
     this.gameCount.value = String(gameCount);
     this.surprise.value = surprise;
     this.scoring.value = scoring;
@@ -57,10 +57,10 @@ export class SeriesSetting {
 }
 
 /** With a comma in front, or an empty text for a single game with points. */
-export function describeSeries({ gameCount, surprise, scoring }: SeriesOptions): string {
+export function describeSeries({ gameCount, surprise, hasVotes, scoring }: SeriesOptions): string {
   const series = gameCount > 1 ? `, ${formatCount(gameCount)}` : '';
   const change = { none: '', board: ' on changing boards', all: ' with changing boards and modes' };
-  const surprises = gameCount > 1 ? change[surprise] : '';
+  const surprises = gameCount > 1 && !hasVotes ? change[surprise] : '';
   return series + surprises + (scoring === 'wins' ? ', only wins count' : '');
 }
 

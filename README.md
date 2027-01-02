@@ -16,6 +16,8 @@ A sleek 3D Chain Reaction board game built with Three.js and Vite.
 - **Flexible Players** - 2-6 players, with any number of AI opponents
 - **AI Difficulty** - Five levels, from very easy to very hard
 - **Online Multiplayer** - Share a room code or link and play from your own devices
+- **Turn Order** - Decide who goes when, or shuffle it, with AI players anywhere in between
+- **Votes** - Let everyone in a room pick the next game out of three random ones
 - **Player Names** - Everyone gets a random name, which you can change before starting
 - **Turn Timer** - 15 to 90 seconds a turn or no limit, with a choice of what happens when time runs out
 - **Scores and Series** - Keep score from game to game, and play up to 10 back to back, on one device or online
@@ -170,7 +172,9 @@ those on or off. Without crates, power-ups only come from the power bar.
 ## Scores and Series
 
 The score adds up from game to game, on one device and in online rooms alike, and the turn to go
-first moves on with every game. You get a point for each player who is out before you, so a win is
+first moves on with every game. To change the order, tap the arrows above the players. Then whoever is
+on top starts the next game, and the first turn goes down the list from there. AI players can go anywhere,
+and colours follow the order. You get a point for each player who is out before you, so a win is
 worth 1 point with two players and 3 with four. Players who go out in the same reaction get the
 same. AI players score too. Choose **Score: wins** to count only games won.
 
@@ -201,7 +205,7 @@ people who join during a game wait in the room for the next one.
 1. Choose **Play Online**, then **Create a Room**
 2. Send friends the room code or link, for up to 6 players including AI
 3. Pick the mode, board, any AI players and their difficulty, the turn timer, hints and the number
-   of games, then start
+   of games, then start. Or turn on **Vote on games**, and let everyone decide
 
 The room starts with whatever you had chosen in the main menu, and what you change there as the host
 is still chosen when you go back. Your name comes along as well.
@@ -217,6 +221,17 @@ else becomes the host and the game carries on. That is the co-host, marked with 
 The host, with the crown, can tap a player in the room to make them the co-host, or to hand over to them at once.
 This takes about 5 seconds, or up to a couple of minutes if the host's connection drops without
 warning. Anyone who reloads the page can join again to get their seat back.
+
+### Votes
+
+With **Vote on games**, three random games come up before every game, also the first. Each has another
+board, with Classic and Party among them.
+
+- Everyone has 15 seconds to vote and can change their mind. It ends early once everyone has voted.
+- Most votes wins. Luck decides if that is a tie or if nobody votes, so it is fine to ignore it.
+- The host then has 5 seconds to **Reject** the winner or **Start Now**. Otherwise, it starts by itself.
+- After rejecting or cancelling a vote, the host chooses the next game, or starts a **New Vote**.
+- AI players do not vote. Their number, the turn timer, hints and the score stay up to the host.
 
 ### Pausing and Privacy
 
@@ -242,31 +257,34 @@ This project is configured for GitHub Pages deployment via GitHub Actions. Push 
 
 ## Future Enhancements
 
-Everything that was planned so far is in version 2.1.0. Version 2.0.0, tagged `v2.0.0`, was the same game
-before the full themes and the new icons. **Classic** mode is
+Everything that was planned so far is in version 2.2.0. Version 2.1.0, tagged `v2.1.0`, had slower AI
+players, and neither votes nor a choice of the turn order. Version 2.0.0, tagged `v2.0.0`, came before the
+full themes and the new icons. **Classic** mode is
 pure strategy, with no luck involved. Its rules are finished, and the version tagged `classic-v1.0.0`
 marks them. New rules go into a separate mode.
 
 ### Next: a WebAssembly version
 
 Build the game again with WebAssembly (WASM), to find out how much faster it gets. The
-[design](docs/design/README.md) describes version 2.1.0 completely, without depending on a programming
+[design](docs/design/README.md) describes version 2.2.0 completely, without depending on a programming
 language or framework, so the new version can be written in anything that compiles to WASM.
 
 **What stays the same:** the rules, the luck of Party mode, what AI players choose, and the messages of
 online rooms. So both versions can play in the same room, and comparing their speed is fair.
 
-**What to expect:** AI players take the longest, up to 77 ms for one move on a fast computer and more on
-phones. They should gain the most. Drawing is mostly up to the graphics chip, so animations are unlikely
+**What to expect:** AI players take the longest, up to 26 ms for one move on a fast computer and more on
+phones. They should gain the most, though less than before: making them faster in TypeScript first already
+cut that from 76 ms. Drawing is mostly up to the graphics chip, so animations are unlikely
 to change much.
 
 - [x] Describe the design without depending on a language, with recorded games to check against
-- [x] Measure how fast version 2.1.0 is
+- [x] Measure how fast the game is
+- [x] Make the AI players faster without another language, for a fairer comparison
 - [ ] Choose a language, and build the rules until all recorded games match
 - [ ] Add the AI players, and compare their speed on a computer and a phone
 - [ ] Use both in this version of the game, if they turn out to be worth it
 - [ ] Build the board, menus, sound and online rooms, and compare loading, drawing and size
-- [ ] Write down the results, next to those of version 2.1.0
+- [ ] Write down the results, next to those of version 2.2.0
 
 ### Done: Party mode
 
@@ -288,10 +306,12 @@ A more chaotic way to play, where luck matters and power-ups build up during the
 - [x] Awards after a series, such as the longest chain reaction
 - [x] Another board or mode for every game of a series
 - [x] Scores and series on one device
+- [x] Votes on the next game
 
 ### Done: everything else
 
 - [x] Hint system showing optimal moves
+- [x] A choice of who goes when
 - [x] Background music
 - [x] One set of icons instead of emoji
 - [x] A title that writes itself

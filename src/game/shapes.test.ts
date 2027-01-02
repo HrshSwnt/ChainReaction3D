@@ -49,7 +49,7 @@ describe('board shapes', () => {
         return Math.abs(x - cube.x) + Math.abs(y - cube.y) + Math.abs(z - cube.z) === 1;
       });
       const sort = (list: Position[]) => list.map(({ x, y }) => `${x},${y}`).sort();
-      expect(sort(getNeighbors(board, position))).toEqual(sort(touching));
+      expect(sort([...getNeighbors(board, position)])).toEqual(sort(touching));
     }
 
     // It fills its outline, which is what the camera fits on the screen.

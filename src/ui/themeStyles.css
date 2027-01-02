@@ -259,7 +259,7 @@
 }
 
 /* Thinner lines save height on the smallest screens. */
-@media (max-height: 640px) {
+@media (max-height: 730px) {
   :is([data-style='pixel'], [data-style='cel']) {
     :is(.primary-btn, .secondary-btn, .hud-btn, .power-btn, .emote-btn, .theme-btn, .name-row, select),
     .button-group button,
@@ -269,6 +269,24 @@
 
     :is(.menu-box, .menu-content:not(.titled), .pause-content, .gameover-content, .tutorial-panel, dialog) {
       border-width: 2px;
+    }
+  }
+}
+
+/* Their borders and letters take more height, which the gaps have to make up for. */
+@media (max-height: 730px) {
+  :root:is([data-style='pixel'], [data-style='cel']) .game-options {
+    .toggle,
+    .select-row,
+    .setting-group,
+    .party-options {
+      margin-bottom: 3px;
+    }
+
+    .label-choice select,
+    .select-row select {
+      padding-top: 1px;
+      padding-bottom: 1px;
     }
   }
 }

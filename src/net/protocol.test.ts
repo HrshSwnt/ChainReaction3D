@@ -26,8 +26,10 @@ const game = {
   hintSeats: [0, 2],
   gameCount: 3,
   surprise: 'none',
+  hasVotes: false,
   scoring: 'wins' as const,
   names: ['A', 'B', 'C'],
+  aiSeats: [2],
   actions: [0, 1, 'handOver' as const, 2],
   away: [],
   turnMsLeft: 30_000,
@@ -85,6 +87,12 @@ describe('messages from a host', () => {
     { you: 2 }, // An AI seat
     { aiCount: -1 },
     { aiCount: 9 },
+    { aiSeats: undefined },
+    { aiSeats: [] },
+    { aiSeats: [1] }, // That is us
+    { aiSeats: [3] },
+    { aiCount: 2, aiSeats: [2, 2] },
+    { hasVotes: undefined },
     { difficulty: 'impossible' },
     { difficulty: undefined },
     { first: 3 },
@@ -123,7 +131,8 @@ describe('messages from a host', () => {
         { name: 'Hana', token: 'a', hasLeft: false },
         { name: 'Ada', token: 'b', hasLeft: true },
       ],
-      seats: [0, 1],
+      order: ['b', 2, 'a'],
+      seats: ['a', 'b', 0],
       pausesUsed: [0, 2, 0],
       lastGameId: 4,
       scores: [{ ...score, owner: 'a', lastStart: 4 }],
@@ -146,7 +155,11 @@ describe('messages from a host', () => {
       { past: undefined },
       { past: [{ mode: 'party', boardSize: 6, boardShape: 'ring' }] },
       { members: 'Hana' },
-      { seats: [0, 2] },
+      { seats: ['a', 'c'] }, // Not a member
+      { seats: ['a', 6] },
+      { order: undefined },
+      { order: [''] },
+      { order: Array(7).fill(0) },
       { pausesUsed: [-1] },
       { lastGameId: '4' },
     ]) {
@@ -157,20 +170,26 @@ describe('messages from a host', () => {
   });
 
   it('accepts a lobby only if every AI player has a name', () => {
+    const choice = {
+      ...{ mode: 'party', boardSize: 7, boardShape: 'l' },
+      ...{ hasCrates: true, zones: 'mixed', hasSpecialCells: false },
+    };
     const lobby = {
       ...{ mode: 'party', hidePowerUps: true, hasCrates: false, zones: 'clear', hasSpecialCells: true },
       ...{ boardSize: 5, boardShape: 'ring', aiCount: 1, difficulty: 'easy', turnSeconds: 0, timeUp: 'ai' },
-      ...{ hintLimit: 'unlimited', hintsFor: 'all', gameCount: 5, surprise: 'all', scoring: 'points' },
-      ...{ inGame: false, coHost: null },
-      ...{ players: ['Hana'], you: 0, aiNames: ['Joe'] },
+      ...{ hintLimit: 'unlimited', hintsFor: 'all', gameCount: 5, surprise: 'all', hasVotes: true },
+      ...{ scoring: 'points', inGame: false, coHost: null },
+      ...{ players: ['Hana'], you: 1, first: 0, startsVote: true, aiNames: ['Joe'], order: [1, 0] },
       scores: [{ ...score, seat: 0 }, { ...score, isAI: true, game: tally, seat: null }],
       series: { length: 5, played: 2 },
-      break: { msLeft: 4000, ready: [0] },
+      break: { msLeft: 4000, ready: [1] },
+      vote: { id: 1, choices: Array(3).fill(choice), votes: [[], [1], []], winner: null, msLeft: 9000 },
     };
     const parse = (change: object) =>
       parseHostMessage({ type: 'lobby', lobby: { ...lobby, ...change } });
     expect(parse({})).toEqual({ type: 'lobby', lobby });
-    expect(parse({ aiCount: 0, aiNames: [] })).not.toBeNull();
+    const alone = { aiCount: 0, aiNames: [], order: [0], you: 0, break: null, vote: null };
+    expect(parse(alone)).not.toBeNull();
     for (const aiNames of [[], ['Joe', 'Ada'], [3], undefined]) {
       expect(parse({ aiNames })).toBeNull();
     }
@@ -188,7 +207,25 @@ describe('messages from a host', () => {
       { series: { length: 5, played: 6 } },
       { series: undefined },
       { break: { msLeft: 1e6, ready: [] } },
-      { break: { msLeft: 0, ready: [1] } },
+      { break: { msLeft: 0, ready: [0] } }, // An AI player
+      { you: 0 },
+      { you: 2 },
+      { first: 2 },
+      { first: undefined },
+      { order: [0] },
+      { order: [1, 1] },
+      { order: undefined },
+      { hasVotes: undefined },
+      { startsVote: undefined },
+      { vote: undefined },
+      { vote: { ...lobby.vote, id: undefined } },
+      { vote: { ...lobby.vote, choices: [choice, choice] } },
+      { vote: { ...lobby.vote, choices: [choice, choice, { ...choice, zones: 'walls' }] } },
+      { vote: { ...lobby.vote, votes: [[1], [1], []] } }, // Twice
+      { vote: { ...lobby.vote, votes: [[0], [], []] } }, // An AI player
+      { vote: { ...lobby.vote, votes: [[], []] } },
+      { vote: { ...lobby.vote, winner: 3 } },
+      { vote: { ...lobby.vote, msLeft: 1e6 } },
       { break: undefined },
       { scores: undefined },
       { scores: [{ ...score, seat: 2 }] },
@@ -211,6 +248,14 @@ describe('messages from a host', () => {
     for (const unknown of ['<b>hi</b>', 'toString', 3, null]) {
       expect(parseHostMessage({ ...emote, emote: unknown })).toBeNull();
       expect(parseGuestMessage({ ...emote, emote: unknown })).toBeNull();
+    }
+  });
+
+  it('accepts a vote only for a choice that exists', () => {
+    const vote = { type: 'vote', voteId: 2, choice: 1 };
+    expect(parseGuestMessage(vote)).toEqual(vote);
+    for (const change of [{ choice: 3 }, { choice: -1 }, { choice: '1' }, { voteId: undefined }]) {
+      expect(parseGuestMessage({ ...vote, ...change })).toBeNull();
     }
   });
 

@@ -1,6 +1,6 @@
 import { getCellAcrossCut, hasCell } from './shapes';
 import type { BoardShape } from './shapes';
-import type { Board, Cell, Position, Special } from './types';
+import type { Board, Cell, Grid, Position, Special } from './types';
 
 const DIRECTIONS = [
   [-1, 0],
@@ -9,17 +9,43 @@ const DIRECTIONS = [
   [0, 1],
 ] as const;
 
+/** By shape and size, because working them out takes longer than most things done with them. */
+const knownGrids = new Map<string, Grid>();
+
 export function createBoard(size: number, shape: BoardShape = 'square'): Board {
   const cells = Array.from({ length: size }, (_, y) =>
     Array.from({ length: size }, (_, x) =>
       hasCell(shape, size, { x, y }) ? { owner: null, count: 0 } : null,
     ),
   );
-  return { size, shape, cells };
+  const key = `${shape} ${size}`;
+  let grid = knownGrids.get(key);
+  if (!grid) knownGrids.set(key, (grid = findGrid(cells, shape)));
+  return { size, shape, grid, cells };
+}
+
+/** Works out the grid of a board from where its gaps are. */
+export function findGrid(cells: Board['cells'], shape: BoardShape): Grid {
+  const hasCellAt = ({ x, y }: Position) => !!cells[y]?.[x];
+  const findNeighbors = ({ x, y }: Position) => {
+    if (!hasCellAt({ x, y })) return [];
+    const neighbors = DIRECTIONS.map(([dx, dy]) => ({ x: x + dx, y: y + dy })).filter(hasCellAt);
+    const acrossCut = getCellAcrossCut(shape, cells.length, { x, y });
+    return acrossCut ? [...neighbors, acrossCut] : neighbors;
+  };
+  return {
+    positions: cells.flatMap((row, y) => row.map((_, x) => ({ x, y }))).filter(hasCellAt),
+    neighbors: cells.map((row, y) => row.map((_, x) => findNeighbors({ x, y }))),
+  };
 }
 
 export function cloneBoard(board: Board): Board {
-  return mapCells(board, (cell) => ({ ...cell }));
+  return mapCells(board, copyCell);
+}
+
+/** Written out because the AI makes thousands of copies each turn. */
+function copyCell({ owner, count, special }: Cell): Cell {
+  return special ? { owner, count, special } : { owner, count };
 }
 
 /** An empty board of the same size and shape. */
@@ -27,8 +53,8 @@ export function clearBoard(board: Board): Board {
   return mapCells(board, () => ({ owner: null, count: 0 }));
 }
 
-function mapCells(board: Board, change: (cell: Cell) => Cell): Board {
-  return { ...board, cells: board.cells.map((row) => row.map((cell) => cell && change(cell))) };
+function mapCells({ size, shape, grid, cells }: Board, change: (cell: Cell) => Cell): Board {
+  return { size, shape, grid, cells: cells.map((row) => row.map((cell) => cell && change(cell))) };
 }
 
 /** Returns null outside the board and in its gaps. */
@@ -37,16 +63,12 @@ export function getCell(board: Board, { x, y }: Position): Cell | null {
 }
 
 /** Every cell, without the gaps. */
-export function getCells(board: Board): Cell[] {
-  return board.cells.flat().filter((cell) => cell !== null);
+export function getCells({ grid, cells }: Board): Cell[] {
+  return grid.positions.map(({ x, y }) => cells[y][x]!);
 }
 
-export function getNeighbors(board: Board, { x, y }: Position): Position[] {
-  const neighbors = DIRECTIONS.map(([dx, dy]) => ({ x: x + dx, y: y + dy })).filter(
-    (position) => getCell(board, position) !== null,
-  );
-  const acrossCut = getCellAcrossCut(board.shape, board.size, { x, y });
-  return acrossCut ? [...neighbors, acrossCut] : neighbors;
+export function getNeighbors({ grid }: Board, { x, y }: Position): readonly Position[] {
+  return grid.neighbors[y]?.[x] ?? [];
 }
 
 /** What special cells add to the number of balls they need. */
@@ -67,10 +89,8 @@ export function getCriticalMass(board: Board, position: Position): number {
 }
 
 /** Where every cell is, row by row. */
-export function allPositions(board: Board): Position[] {
-  return board.cells.flatMap((row, y) =>
-    row.flatMap((cell, x) => (cell === null ? [] : [{ x, y }])),
-  );
+export function allPositions({ grid }: Board): readonly Position[] {
+  return grid.positions;
 }
 
 export function isSame(a: Position, b: Position): boolean {
@@ -88,9 +108,15 @@ export function getValidMoves(board: Board, playerId: number): Position[] {
   return allPositions(board).filter((position) => canPlace(board, position, playerId));
 }
 
-export function countBalls(board: Board, playerId: number): number {
-  return getCells(board).reduce(
-    (total, cell) => (cell.owner === playerId ? total + cell.count : total),
-    0,
-  );
+export function countBalls({ grid, cells }: Board, playerId: number): number {
+  let total = 0;
+  for (const { x, y } of grid.positions) {
+    const { owner, count } = cells[y][x]!;
+    if (owner === playerId) total += count;
+  }
+  return total;
+}
+
+export function hasBalls({ grid, cells }: Board, playerId: number): boolean {
+  return grid.positions.some(({ x, y }) => cells[y][x]!.owner === playerId);
 }

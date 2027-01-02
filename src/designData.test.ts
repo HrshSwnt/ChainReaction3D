@@ -254,20 +254,32 @@ describe('Data of the design', () => {
     const series = { length: 3, played: 1 };
     const lobby = {
       ...{ ...options, aiCount: 1, gameCount: 3 },
-      ...{ players: ['Ada', 'Joe'], you: 1, inGame: false, coHost: null, aiNames: ['Zoe'] },
-      ...{ scores: [{ ...score, seat: 0 }], series, break: { msLeft: 8000, ready: [1] } },
+      ...{ players: ['Ada', 'Joe'], you: 0, first: 2, startsVote: false, inGame: false, coHost: null },
+      // Joe is on top, then Zoe and Ada.
+      ...{ aiNames: ['Zoe'], order: [1, 2, 0] },
+      ...{ scores: [{ ...score, seat: 2 }], series, break: { msLeft: 8000, ready: [0] }, vote: null },
     };
+    const party = { hasCrates: true, zones: 'freeze', hasSpecialCells: false };
+    const choices = [
+      { mode: 'party', boardSize: 7, boardShape: 'ring', ...party },
+      { mode: 'classic', boardSize: 9, boardShape: 'l', ...party },
+      { mode: 'party', boardSize: 5, boardShape: 'fold', ...party, zones: 'none' },
+    ];
+    const vote = { id: 1, choices, votes: [[0], [2], []], winner: null, msLeft: 9000 };
+    const voting = { ...lobby, hasVotes: true, startsVote: true, break: { msLeft: null, ready: [] }, vote };
     const game = {
       ...{ ...options, mode: 'party', aiCount: 1, pausedBy: null, pauseMsLeft: 0, pausesLeft: 3 },
       ...{ gameId: 1, sync: 1, seed: 12345, first: 1, hintSeats: null, you: 1 },
-      ...{ names: ['Ada', 'Joe', 'Zoe'], actions: [0, 8, 24], away: [], turnMsLeft: 30000 },
+      ...{ names: ['Zoe', 'Joe', 'Ada'], aiSeats: [0], actions: [0, 8, 24] },
+      ...{ away: [], turnMsLeft: 30000 },
     };
     const succession = {
       members: [
         { name: 'Ada', token: 'secret-a', hasLeft: false },
         { name: 'Joe', token: 'secret-b', hasLeft: false },
       ],
-      ...{ seats: [0, 1], pausesUsed: [0, 1, 0], lastGameId: 1 },
+      ...{ order: [0, 'secret-b'], seats: [0, 'secret-b', 'secret-a'] },
+      ...{ pausesUsed: [0, 1, 0], lastGameId: 1 },
       scores: [{ ...score, owner: 'secret-a', lastStart: 1 }],
       ...{ series, past: [{ mode: 'classic', boardSize: 7, boardShape: 'ring' }] },
     };
@@ -280,6 +292,7 @@ describe('Data of the design', () => {
       ['guest', true, { type: 'pause', gameId: 1, paused: true }],
       ['guest', true, { type: 'emote', gameId: 1, emote: 'wow' }],
       ['guest', true, { type: 'ready' }],
+      ['guest', true, { type: 'vote', voteId: 1, choice: 2 }],
       ['guest', true, { type: 'leave' }],
       ['guest', false, { ...hello, token: '' }],
       ['guest', false, { ...action, index: -1 }],
@@ -287,8 +300,10 @@ describe('Data of the design', () => {
       ['guest', false, { ...action, action: 'scatter:3' }],
       ['guest', false, { ...action, action: 'pick:bomb' }],
       ['guest', false, { type: 'emote', gameId: 1, emote: 'Any text' }],
+      ['guest', false, { type: 'vote', voteId: 1, choice: 3 }],
       ['guest', false, { type: 'kick' }],
       ['host', true, { type: 'lobby', lobby }],
+      ['host', true, { type: 'lobby', lobby: voting }],
       ['host', true, { type: 'game', game }],
       ['host', true, { type: 'action', gameId: 1, index: 3, action: 'grounded:2' }],
       ['host', true, { type: 'away', players: [1] }],
@@ -301,8 +316,10 @@ describe('Data of the design', () => {
       ['host', true, { type: 'handOff', isLeaving: true }],
       ['host', false, { type: 'lobby', lobby: { ...lobby, aiNames: [] } }],
       ['host', false, { type: 'lobby', lobby: { ...lobby, boardSize: 6 } }],
+      ['host', false, { type: 'lobby', lobby: { ...lobby, order: [0, 1, 1] } }],
+      ['host', false, { type: 'lobby', lobby: { ...voting, vote: { ...vote, votes: [[0], [0], []] } } }],
       ['host', false, { type: 'game', game: { ...game, seed: null } }],
-      ['host', false, { type: 'game', game: { ...game, you: 2 } }],
+      ['host', false, { type: 'game', game: { ...game, you: 0 } }],
       ['host', false, { type: 'away', players: [6] }],
     ];
     for (const [from, isValid, message] of samples) {

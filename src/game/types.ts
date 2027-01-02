@@ -28,9 +28,18 @@ export interface Cell {
   special?: Special;
 }
 
+/** Where a board has cells and which of them touch. It never changes, so copies share it. */
+export interface Grid {
+  /** Where every cell is, row by row. */
+  readonly positions: readonly Position[];
+  /** Indexed as neighbors[y][x]. Empty for gaps. */
+  readonly neighbors: readonly (readonly (readonly Position[])[])[];
+}
+
 export interface Board {
   size: number;
   shape: BoardShape;
+  grid: Grid;
   /** Indexed as cells[y][x]. Null where the board has a gap. */
   cells: (Cell | null)[][];
 }
@@ -175,7 +184,7 @@ export interface GameState {
 /** One cell bursting: a single ball travels from `from` to each cell in `to`. */
 export interface Explosion {
   from: Position;
-  to: Position[];
+  to: readonly Position[];
 }
 
 /** Explosions that happen at the same moment of a chain reaction. */

@@ -7,6 +7,8 @@ import { describeBoard } from './boardSetting';
 import { Countdown } from './countdown';
 import { createElement, query } from './dom';
 import { withIcons } from './icons/icons';
+import { VotePanel } from './votePanel';
+import type { VoteHandlers } from './votePanel';
 import { Standings, describeSeriesWinner, hasScores } from './standings';
 
 /** A game, or its result, along with what it is part of. */
@@ -19,9 +21,13 @@ export interface MatchView {
   canStart: boolean;
   /** When the next game of a series starts, or null if nothing is counting down to that. */
   nextGameAt: number | null;
+  /** When the vote is over, or its winner starts. Null without one. */
+  voteEndsAt: number | null;
+  /** Whether another game comes after a vote. */
+  startsVote: boolean;
 }
 
-export interface GameOverHandlers {
+export interface GameOverHandlers extends VoteHandlers {
   /** Back to the menu, or to the room. */
   onContinue(): void;
   /** Starts another game, or another series. */
@@ -69,6 +75,7 @@ export class GameOverPanel {
   private readonly clearButton = query(this.element, '.clear-btn');
   private readonly standings = new Standings();
   private readonly awards = new AwardList();
+  private readonly vote: VotePanel;
   private readonly countdown = new Countdown((msLeft) => {
     this.nextGame.textContent = `Next game starts in ${Math.ceil(msLeft / 1000)}`;
   });
@@ -76,7 +83,8 @@ export class GameOverPanel {
   private view: MatchView | null = null;
 
   constructor(handlers: GameOverHandlers) {
-    this.matchResult.prepend(this.standings.element, this.awards.element);
+    this.vote = new VotePanel(handlers);
+    this.matchResult.prepend(this.standings.element, this.awards.element, this.vote.element);
     this.continueButton.addEventListener('click', handlers.onContinue);
     this.againButton.addEventListener('click', handlers.onStart);
     this.readyButton.addEventListener('click', handlers.onReady);
@@ -101,25 +109,29 @@ export class GameOverPanel {
 
   private refresh() {
     if (!this.view) return;
-    const { match, people, canManage, canStart, nextGameAt } = this.view;
+    const { match, people, canManage, canStart, nextGameAt, voteEndsAt, startsVote } = this.view;
+    // Whatever else there is to do waits until the vote is over.
+    const isVoting = match.vote !== null;
     const isGoingOn = isSeriesOn(match);
-    const canRestart = canManage && !isGoingOn;
+    const canRestart = canManage && !isGoingOn && !isVoting;
+    this.vote.update({ vote: match.vote, voteEndsAt, you: match.you, canManage });
     this.title.textContent = this.describeResult(match);
     this.standings.update(match);
     this.awards.update(match);
     this.againButton.hidden = !canRestart;
     this.againButton.disabled = !canStart;
+    this.againButton.textContent = startsVote ? 'Start Vote' : 'Play Again';
     this.continueButton.hidden = isGoingOn && canManage;
     this.continueButton.textContent = people ? 'Back to Room' : 'Back to Menu';
     // Only the most likely choice stands out.
-    const isMain = !canRestart && !isGoingOn;
+    const isMain = !canRestart && !isGoingOn && !isVoting;
     this.continueButton.classList.toggle('primary-btn', isMain);
     this.continueButton.classList.toggle('text-btn', !isMain);
-    this.clearButton.hidden = !canManage || !hasScores(match);
+    this.clearButton.hidden = !canManage || !hasScores(match) || isVoting;
     this.countdown.set(isGoingOn ? nextGameAt : null);
-    this.nextGame.hidden = this.breakActions.hidden = !isGoingOn;
-    this.nextSetup.hidden = !isGoingOn || match.surprise === 'none';
-    if (!isGoingOn) return;
+    this.nextGame.hidden = this.breakActions.hidden = !isGoingOn || isVoting;
+    this.nextSetup.hidden = !isGoingOn || isVoting || match.surprise === 'none';
+    if (!isGoingOn || isVoting) return;
 
     this.nextSetup.innerHTML = withIcons(describeNext(match));
     if (nextGameAt === null) {

@@ -2,6 +2,7 @@ import { createGame } from '../game/engine';
 import type { GameState } from '../game/types';
 import { BREAK_MS, Contest, findHintSeats } from '../match/contest';
 import type { Match, SavedContest } from '../match/contest';
+import { isOrder } from '../match/order';
 import type { Entrant } from '../match/scoreKeeper';
 import type { GameController } from './controller';
 import { createLocalSession } from './session';
@@ -55,6 +56,16 @@ export class LocalPlay {
     this.current = { ...settings, aiCount: Math.min(settings.aiCount, settings.playerCount) };
     this.controller.applySettings(this.current);
     this.refresh();
+  }
+
+  /** Has everyone take turns in another order, given as the seats they have now. */
+  setOrder(seats: readonly number[]) {
+    const { order, playerCount } = this.current;
+    if (this.stage === 'game' || !isOrder(seats, playerCount)) return;
+    const seated = getSeated(this.current);
+    const others = order.filter((player) => player >= playerCount);
+    this.contest.restartTurns();
+    this.change({ order: [...seats.map((seat) => seated[seat]), ...others] });
   }
 
   /** Starts a game, or the next one of a series. */
@@ -121,12 +132,12 @@ export class LocalPlay {
     this.refresh();
   }
 
-  /** Everyone in the next game, by seat. People and AI players in the same seat are kept apart. */
+  /** Everyone in the next game, by seat. People and AI players by the same name are kept apart. */
   private get entrants(): Entrant[] {
     const { playerCount, aiCount, playerNames } = this.current;
-    return playerNames.slice(0, playerCount).map((name, seat) => ({
-      name,
-      owner: seat < playerCount - aiCount ? `seat ${seat}` : seat,
+    return getSeated(this.current).map((player) => ({
+      name: playerNames[player],
+      owner: player < playerCount - aiCount ? `seat ${player}` : player,
     }));
   }
 
@@ -150,16 +161,23 @@ export class LocalPlay {
       match: {
         ...pickOptions(settings),
         you: null,
+        first: contest.findFirst(entrants),
         inGame: this.stage === 'game',
         scores: contest.listScores(entrants),
         series: contest.series,
         break: msLeft === null ? null : { msLeft, ready: [] },
+        vote: null,
       },
       nextGameAt: endsAt,
     };
     this.ui.updateSetup(view);
     if (this.stage !== 'menu') this.ui.updateLocalGame(view);
   }
+}
+
+/** Who has each seat, as indexes in `playerNames`. */
+export function getSeated({ order, playerCount }: GameSettings): number[] {
+  return order.filter((player) => player < playerCount);
 }
 
 /** `first` is the seat of whoever has the first turn. */
@@ -174,5 +192,8 @@ export function createLocalGame(
     mode === 'party'
       ? { seed: Math.floor(random() * 2 ** 32), hasCrates, zones, hasSpecialCells }
       : null;
-  return createGame(playerCount, aiCount, boardSize, playerNames, boardShape, party, first);
+  const seated = getSeated(settings);
+  const names = seated.map((player) => playerNames[player]);
+  const aiSeats = seated.flatMap((player, seat) => (player >= playerCount - aiCount ? [seat] : []));
+  return createGame(playerCount, aiSeats, boardSize, names, boardShape, party, first);
 }

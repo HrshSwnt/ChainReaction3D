@@ -63,6 +63,10 @@ export const OPTIONS: readonly Explanation[] = [
   { name: 'Board Size', text: 'Bigger boards make for longer games. Shapes with gaps have more corners and edges, where cells explode sooner. Fold and Corner wrap the board over a box, and balls fly around its edges.' },
   { name: 'Players', text: 'How many take part, including AI players. Tap a name to change it.', isLocal: true },
   {
+    name: 'Turn Order',
+    text: 'Tap {order} above the players to move them up or down, or to shuffle them. AI players can go anywhere. After a change, whoever is on top starts the next game. In a room, only the host can do this.',
+  },
+  {
     name: 'AI Players',
     text: 'How many of the players the computer controls, and how well they play:',
     choices: [
@@ -102,6 +106,10 @@ export const OPTIONS: readonly Explanation[] = [
       ['Any board', 'every game has another shape, and the size varies.'],
       ['Anything', 'some games are also in the other mode.'],
     ],
+  },
+  {
+    name: 'Vote on Games',
+    text: 'Before each game in a room, three random games come up, and everyone can vote for 15 seconds. Most votes wins. If that is a tie, or nobody votes, luck decides. The host then has 5 seconds to turn it down and choose something else. Nobody has to vote.',
   },
   {
     name: 'View',

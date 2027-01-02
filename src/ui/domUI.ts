@@ -33,6 +33,8 @@ import type { TutorialPanelHandlers } from './tutorialPanel';
 
 /** What starts, ends and scores games is the same on one device and in a room. */
 interface UIHandlers extends PowerTrayHandlers, GameOverHandlers {
+  /** Changed the order of turns, given as the seats that everyone has now. */
+  onOrder(seats: number[]): void;
   /** Something was set for games on this device. */
   onSettings(change: Partial<GameSettings>): void;
   onTheme(id: ThemeId): void;
@@ -52,7 +54,7 @@ interface UIHandlers extends PowerTrayHandlers, GameOverHandlers {
   onQuit(): void;
   onLearn(course: Course): void;
   tutorial: TutorialPanelHandlers;
-  online: Omit<OnlinePanelHandlers, keyof GameOverHandlers | 'onAsk' | 'onHelp' | 'onSettings'>;
+  online: Omit<OnlinePanelHandlers, keyof GameOverHandlers | 'onOrder' | 'onAsk' | 'onHelp' | 'onSettings'>;
 }
 
 /** Owns the HTML panels and decides which of them are visible. */
@@ -176,8 +178,9 @@ export class DomUI implements GameUI, LocalUI, OnlineUI, TutorialUI {
   }
 
   updateRoom(room: RoomView) {
-    const { lobby: match, isHost: canManage, canStart, nextGameAt } = room;
-    this.updateMatch({ match, people: match.players, canManage, canStart, nextGameAt });
+    const { lobby: match, isHost: canManage } = room;
+    const { players: people, startsVote } = match;
+    this.updateMatch({ ...room, match, people, canManage, startsVote });
   }
 
   updateSetup(view: LocalView) {
@@ -189,7 +192,8 @@ export class DomUI implements GameUI, LocalUI, OnlineUI, TutorialUI {
   }
 
   updateLocalGame({ match, nextGameAt }: LocalView) {
-    this.updateMatch({ match, people: null, canManage: true, canStart: true, nextGameAt });
+    const base = { people: null, canManage: true, canStart: true, voteEndsAt: null, startsVote: false };
+    this.updateMatch({ ...base, match, nextGameAt });
   }
 
   private updateMatch(view: MatchView) {

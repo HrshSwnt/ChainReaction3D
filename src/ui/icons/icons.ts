@@ -1,3 +1,7 @@
+import arrowDown from '@phosphor-icons/core/assets/bold/arrow-down-bold.svg?raw';
+import arrowUp from '@phosphor-icons/core/assets/bold/arrow-up-bold.svg?raw';
+import arrows from '@phosphor-icons/core/assets/bold/arrows-down-up-bold.svg?raw';
+import shuffle from '@phosphor-icons/core/assets/bold/shuffle-bold.svg?raw';
 import angry from '@phosphor-icons/core/assets/duotone/smiley-angry-duotone.svg?raw';
 import closed from '@phosphor-icons/core/assets/duotone/barricade-duotone.svg?raw';
 import bomb from '@phosphor-icons/core/assets/duotone/bomb-duotone.svg?raw';
@@ -28,7 +32,12 @@ import target from '@phosphor-icons/core/assets/duotone/target-duotone.svg?raw';
 import trend from '@phosphor-icons/core/assets/bold/trend-up-bold.svg?raw';
 import trophy from '@phosphor-icons/core/assets/duotone/trophy-duotone.svg?raw';
 import undo from '@phosphor-icons/core/assets/bold/arrow-counter-clockwise-bold.svg?raw';
+import vote from '@phosphor-icons/core/assets/duotone/check-square-duotone.svg?raw';
 import wall from '@phosphor-icons/core/assets/duotone/wall-duotone.svg?raw';
+import pixelArrowDown from 'pixelarticons/svg/arrow-down.svg?raw';
+import pixelArrowUp from 'pixelarticons/svg/arrow-up.svg?raw';
+import pixelArrows from 'pixelarticons/svg/sort-vertical.svg?raw';
+import pixelShuffle from 'pixelarticons/svg/shuffle.svg?raw';
 import pixelBomb from 'pixelarticons/svg/bomb.svg?raw';
 import pixelBox from 'pixelarticons/svg/box.svg?raw';
 import pixelCancel from 'pixelarticons/svg/cancel.svg?raw';
@@ -50,6 +59,7 @@ import pixelTarget from 'pixelarticons/svg/target.svg?raw';
 import pixelTrend from 'pixelarticons/svg/trending-up.svg?raw';
 import pixelTrophy from 'pixelarticons/svg/trophy.svg?raw';
 import pixelUndo from 'pixelarticons/svg/undo.svg?raw';
+import pixelVote from 'pixelarticons/svg/checkbox-on.svg?raw';
 import pixelWall from 'pixelarticons/svg/wall.svg?raw';
 import { PIXELS, drawPixels } from './pixels';
 import { BURST, FACES } from './vectors';
@@ -66,9 +76,14 @@ const SOURCES = {
   exit: [door, pixelDoor],
   view: [compass, pixelCompass],
   more: [more, pixelMore],
+  order: [arrows, pixelArrows],
+  up: [arrowUp, pixelArrowUp],
+  down: [arrowDown, pixelArrowDown],
+  shuffle: [shuffle, pixelShuffle],
   // Modes, rooms and scores
   party: [gift, pixelGift],
   surprise: [dice, PIXELS.dice],
+  vote: [vote, pixelVote],
   host: [crown, pixelCrown],
   coHost: [star, pixelStar],
   trophy: [trophy, pixelTrophy],
