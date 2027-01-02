@@ -183,7 +183,9 @@ export class DomUI implements GameUI, LocalUI, OnlineUI, TutorialUI {
     this.pause.setMatch(view.match);
   }
 
-  showGame() {
+  showGame(state: GameState) {
+    // Leaves room for the power-ups below the board.
+    this.container.classList.toggle('in-party', state.party !== null);
     this.setVisible({ hud: true });
   }
 
@@ -203,8 +205,6 @@ export class DomUI implements GameUI, LocalUI, OnlineUI, TutorialUI {
     this.players = state.players;
     this.hud.update(state, status);
     this.pause.update(state, status);
-    // Leaves room for the power-ups below the board.
-    this.container.classList.toggle('in-party', state.party !== null);
     this.container.classList.toggle('paused', status.pause !== null);
   }
 

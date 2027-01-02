@@ -67,6 +67,15 @@ const settle = () => vi.advanceTimersByTimeAsync(ANIMATION_MS);
 beforeEach(() => void vi.useFakeTimers());
 afterEach(() => void vi.useRealTimers());
 
+describe('starting a game', () => {
+  it('makes room for the power-ups before fitting the board', () => {
+    const { ui, view, start, hud } = setup();
+    start({ playerCount: 2, aiCount: 0, mode: 'party' });
+    expect(ui.showGame).toHaveBeenCalledExactlyOnceWith(hud()[0]);
+    expect(ui.showGame).toHaveBeenCalledBefore(view.showBoard);
+  });
+});
+
 describe('AI turns', () => {
   it('replies to a human move and hands the turn back', async () => {
     const { controller, view, start, hud } = setup();

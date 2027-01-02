@@ -97,7 +97,8 @@ export interface HudStatus {
 
 /** The menus and heads-up display. */
 export interface GameUI {
-  showGame(): void;
+  /** Call before showing the board, which is fitted to the space that this leaves. */
+  showGame(state: GameState): void;
   showGameOver(winnerName: string): void;
   updateHud(state: GameState, status: HudStatus): void;
   showEmote(playerId: number, emote: Emote): void;
@@ -167,8 +168,8 @@ export class GameController {
     this.state = state;
     this.session = session;
     this.updatePaused();
+    this.ui.showGame(state);
     this.view.showBoard(state.board, state.party);
-    this.ui.showGame();
     // A new host picks up the game in the middle.
     if (state.actions.length === 0) this.sendAIEmote(greet(state, this.random));
     void this.takeTurns(state);
@@ -200,8 +201,8 @@ export class GameController {
     this.state = undo(this.state);
     this.aiming = null;
     this.select(null);
+    this.ui.showGame(this.state);
     this.view.showBoard(this.state.board, this.state.party);
-    this.ui.showGame();
     this.startClock(this.state);
     this.hint = this.findHint(this.state);
     this.refreshHud();
