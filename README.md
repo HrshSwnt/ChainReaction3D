@@ -30,6 +30,7 @@ A sleek 3D Chain Reaction board game built with Three.js and Vite.
 - **Living Menu** - AI players battle it out behind the menus, blurred and in the distance
 - **Themes** - Four dark and four light ones, including pure black for OLED displays. Switch at any time, even during a game
 - **Full Themes** - Play in pixel art or like a comic, with their own fonts, icons and drawing style, each in dark and light
+- **Three Engines** - Run the rules and AI players in TypeScript, or in C++ or Rust through WebAssembly. Switch at any time
 - **Accessibility** - Tap-to-confirm mode for users who need extra confirmation
 - **Undo** - Take back moves if you play accidentally
 - **Sound Effects** - Optional audio feedback, which you hear as soon as you turn it on
@@ -257,7 +258,8 @@ This project is configured for GitHub Pages deployment via GitHub Actions. Push 
 
 ## Future Enhancements
 
-Everything that was planned so far is in version 2.2.0. Version 2.1.0, tagged `v2.1.0`, had slower AI
+Everything that was planned so far is in version 2.3.0. Version 2.2.0, tagged `v2.2.0`, ran
+only in TypeScript. Version 2.1.0, tagged `v2.1.0`, had slower AI
 players, and neither votes nor a choice of the turn order. Version 2.0.0, tagged `v2.0.0`, came before the
 full themes and the new icons. **Classic** mode is
 pure strategy, with no luck involved. Its rules are finished, and the version tagged `classic-v1.0.0`
@@ -266,23 +268,27 @@ marks them. New rules go into a separate mode.
 ### Next: a WebAssembly version
 
 Build the game again with WebAssembly (WASM), to find out how much faster it gets. The
-[design](docs/design/README.md) describes version 2.2.0 completely, without depending on a programming
+[design](docs/design/README.md) describes version 2.3.0 completely, without depending on a programming
 language or framework, so the new version can be written in anything that compiles to WASM.
 
 **What stays the same:** the rules, the luck of Party mode, what AI players choose, and the messages of
 online rooms. So both versions can play in the same room, and comparing their speed is fair.
 
-**What to expect:** AI players take the longest, up to 26 ms for one move on a fast computer and more on
-phones. They should gain the most, though less than before: making them faster in TypeScript first already
+**What to expect:** AI players take the longest, up to 26 ms for one move on a fast computer and 53 ms
+on an iPhone 13. They should gain the most, though less than before: making them faster in TypeScript first already
 cut that from 76 ms. Drawing is mostly up to the graphics chip, so animations are unlikely
 to change much.
 
 - [x] Describe the design without depending on a language, with recorded games to check against
 - [x] Measure how fast the game is
 - [x] Make the AI players faster without another language, for a fairer comparison
-- [ ] Choose a language, and build the rules until all recorded games match
-- [ ] Add the AI players, and compare their speed on a computer and a phone
-- [ ] Use both in this version of the game, if they turn out to be worth it
+- [x] Build the rules in C++ and in Rust, until all recorded games match ([code](wasm/README.md),
+      [results](docs/design/8-speed.md#in-c-and-rust))
+- [x] Add the AI players to both, and compare their speed on a computer: about 3 times as fast at hard and
+      very hard, and 11 to 20 times at medium
+- [x] Compare their speed on a phone: 3 to 5 times as fast at hard and very hard, and 10 to 18 times at medium
+      ([results](docs/design/8-speed.md#on-a-phone))
+- [x] Use both in this version of the game, with a switch in the settings
 - [ ] Build the board, menus, sound and online rooms, and compare loading, drawing and size
 - [ ] Write down the results, next to those of version 2.2.0
 

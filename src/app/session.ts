@@ -1,7 +1,7 @@
+import { chooseAction } from '../engines/current';
 import { canUndo, countHints, getMover } from '../game/engine';
 import type { Difficulty } from '../game/difficulty';
 import type { Emote } from '../game/emotes';
-import { chooseAction } from '../game/partyAI';
 import type { TimeUpRule } from '../game/timeUp';
 import type { Action, GameState } from '../game/types';
 import { Gate } from './gate';

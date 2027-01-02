@@ -1,3 +1,4 @@
+import { chooseAction, chooseMove, playAction } from '../engines/current';
 import { getCell } from '../game/board';
 import { greet, reactTo, replyTo } from '../game/aiEmotes';
 import type { AIEmote } from '../game/aiEmotes';
@@ -10,12 +11,10 @@ import {
   hasHint,
   isLegalMove,
   isTurnGoingOn,
-  playAction,
   undo,
 } from '../game/engine';
 import { displayName } from '../game/names';
 import { countGained } from '../game/party';
-import { chooseAction } from '../game/partyAI';
 import { aimAt, getTargets } from '../game/powerUps';
 import { chooseTimeUpAction } from '../game/timeUp';
 import type {
@@ -202,7 +201,7 @@ export class GameController {
 
   undo() {
     if (!this.state || !this.canUndo(this.state)) return;
-    this.state = undo(this.state);
+    this.state = undo(this.state, playAction);
     this.aiming = null;
     this.select(null);
     this.ui.showGame(this.state);
@@ -410,7 +409,7 @@ export class GameController {
   private handleTimeUp() {
     // Someone on another device is timed there. Here, the clock is only for show.
     if (!this.state || this.busy || !this.session.isLocalTurn(this.state)) return;
-    void this.takeTurns(this.state, chooseTimeUpAction(this.state, this.session.timeUp));
+    void this.takeTurns(this.state, chooseTimeUpAction(this.state, this.session.timeUp, chooseMove));
   }
 
   private canAct(state: GameState): boolean {

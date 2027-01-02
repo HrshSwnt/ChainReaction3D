@@ -11,7 +11,11 @@ export type TimeUpRule = 'ai' | 'skip' | 'next';
 export const TIME_UP_RULES: readonly TimeUpRule[] = ['ai', 'skip', 'next'];
 
 /** What to do for whoever was meant to be moving. */
-export function chooseTimeUpAction(state: GameState, rule: TimeUpRule): Action {
+export function chooseTimeUpAction(
+  state: GameState,
+  rule: TimeUpRule,
+  choose: typeof chooseMove = chooseMove,
+): Action {
   const { currentPlayerId, moverId } = state;
   // If the next player runs out of time as well, the AI settles it.
   if (moverId === currentPlayerId) {
@@ -19,5 +23,5 @@ export function chooseTimeUpAction(state: GameState, rule: TimeUpRule): Action {
     // Without a first ball there would be nothing to keep them in the game.
     if (rule === 'skip' && hasMoved(state, currentPlayerId)) return 'skip';
   }
-  return chooseMove(state, Math.random, currentPlayerId)!;
+  return choose(state, Math.random, currentPlayerId)!;
 }

@@ -127,6 +127,14 @@ export const OPTIONS: readonly Explanation[] = [
     name: 'Tap to Confirm',
     text: 'Tap a cell once to pick it and again to place the ball, so a slip does not cost a turn.',
   },
+  {
+    name: 'Engine',
+    text: 'What works out the rules and the moves of AI players on this device. All three play exactly alike, and the board is always drawn the same way. You can switch at any time, even during a game or in a room:',
+    choices: [
+      ['TypeScript', 'what the game was first written in.'],
+      ['WASM (C++) and WASM (Rust)', 'the same in two other languages, built to WebAssembly. AI players decide faster.'],
+    ],
+  },
   { name: 'Sound Effects', text: 'Sounds for moves, explosions and wins.' },
   { name: 'Music', text: 'Calm in menus, and livelier the longer a chain reaction gets.' },
 ];

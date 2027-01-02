@@ -1,3 +1,5 @@
+import { ENGINE_IDS } from '../engines/engine';
+import type { EngineId } from '../engines/engine';
 import { THEMES, THEME_GROUPS } from '../theme';
 import type { ThemeId } from '../theme';
 import { createElement, query } from './dom';
@@ -6,7 +8,14 @@ import type { PreferenceHandlers } from './preferenceToggles';
 
 interface SettingsDialogHandlers extends PreferenceHandlers {
   onTheme(id: ThemeId): void;
+  onEngine(id: EngineId): void;
 }
+
+const ENGINE_NAMES: Record<EngineId, string> = {
+  typescript: 'TypeScript',
+  cpp: 'WASM (C++)',
+  rust: 'WASM (Rust)',
+};
 
 /**
  * How the game looks, sounds and responds on this device. It opens from every menu and during
@@ -21,11 +30,18 @@ export class SettingsDialog {
           <button type="button" class="link-btn close-btn">Done</button>
         </div>
         <div class="toggles"></div>
+        <label class="select-row engine-setting">
+          <span>Engine</span>
+          <select></select>
+        </label>
+        <p class="engine-problem" role="status"></p>
       </div>
     </dialog>
   `) as HTMLDialogElement;
   private readonly buttons = new Map<ThemeId, HTMLElement>();
   readonly preferences: PreferenceToggles;
+  private readonly engine = query<HTMLSelectElement>(this.element, '.engine-setting select');
+  private readonly engineProblem = query(this.element, '.engine-problem');
 
   constructor(handlers: SettingsDialogHandlers) {
     this.preferences = new PreferenceToggles(handlers);
@@ -41,14 +57,29 @@ export class SettingsDialog {
       const label = createElement(`<div class="setting-label">${name}</div>`);
       query(this.element, '.toggles').before(label, list);
     }
+    this.engine.append(...ENGINE_IDS.map((id) => new Option(ENGINE_NAMES[id], id)));
+    this.engine.addEventListener('change', () => handlers.onEngine(this.engine.value as EngineId));
     query(this.element, '.close-btn').addEventListener('click', () => this.element.close());
     this.element.addEventListener('click', (event) => {
       if (event.target === this.element) this.element.close();
     });
   }
 
+  get isOpen(): boolean {
+    return this.element.open;
+  }
+
   open() {
+    this.engineProblem.textContent = '';
     this.element.showModal();
+  }
+
+  /** Shows what is in use, and why if that is not what was chosen. */
+  setEngine(id: EngineId, problem = '') {
+    this.engine.value = id;
+    this.engineProblem.textContent = problem;
+    // The smallest screens have no room left for it.
+    if (problem) this.engineProblem.scrollIntoView({ block: 'nearest' });
   }
 
   setTheme(selected: ThemeId) {

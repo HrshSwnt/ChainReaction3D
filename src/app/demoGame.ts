@@ -1,6 +1,6 @@
-import { chooseMove } from '../game/ai';
+import { chooseMove, playAction } from '../engines/current';
 import { getCell, getCriticalMass, getValidMoves } from '../game/board';
-import { createGame, playMove } from '../game/engine';
+import { createGame } from '../game/engine';
 import { BOARD_SHAPES } from '../game/shapes';
 import type { GameState } from '../game/types';
 import type { BoardView } from './controller';
@@ -53,10 +53,10 @@ export class DemoGame {
       while (state.phase === 'playing') {
         await pause(DEMO_TURN_MS);
         if (signal.aborted) return;
-        const result = playMove(state, chooseMove(state, this.random)!)!;
-        await this.view.animateMove(result, () => {});
+        const { move } = playAction(state, chooseMove(state, this.random)!)!;
+        await this.view.animateMove(move!, () => {});
         if (signal.aborted) return;
-        state = result.state;
+        state = move!.state;
       }
       this.view.continueReaction(state.board, state.winnerId!);
       await pause(DEMO_RESULT_MS);
@@ -73,7 +73,7 @@ export class DemoGame {
       const quiet = getValidMoves(board, currentPlayerId).filter(
         (position) => getCell(board, position)!.count + 1 < getCriticalMass(board, position),
       );
-      state = playMove(state, quiet[Math.floor(this.random() * quiet.length)])!.state;
+      state = playAction(state, quiet[Math.floor(this.random() * quiet.length)])!.state;
     }
     return state;
   }

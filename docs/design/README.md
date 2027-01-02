@@ -1,6 +1,6 @@
 # The design of Chain Reaction 3D
 
-This describes version 2.2.0 completely, without depending on a programming language, a graphics
+This describes version 2.3.0 completely, without depending on a programming language, a graphics
 library or a UI framework. With these pages and the files in [`data/`](data), you can build the game
 again in something else and check that it plays the same.
 
@@ -13,7 +13,7 @@ again in something else and check that it plays the same.
 | [5. Online rooms](5-online.md) | Messages, the host as referee, returning, changing hosts |
 | [6. The board on screen](6-board.md) | 3D and 2D layout, camera, input, animations |
 | [7. Menus, looks and sound](7-screens.md) | Screens, options, themes, sound effects, music |
-| [8. Speed](8-speed.md) | What to measure, and how fast version 2.2.0 is |
+| [8. Speed](8-speed.md) | What to measure, and how fast the game is in TypeScript, C++ and Rust |
 
 ## The game in short
 
@@ -55,7 +55,7 @@ should not change in another version either.
 
 ## Checking another version
 
-The data was written by version 2.2.0, and a test keeps it true to the code.
+The data was written by version 2.3.0, and a test keeps it true to the code.
 
 | File | What it is for |
 | --- | --- |

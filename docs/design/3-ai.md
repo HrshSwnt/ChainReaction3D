@@ -97,7 +97,7 @@ Nothing in Classic. Otherwise:
 ## Looking ahead
 
 This tries every move, every reply and so on, as if everyone else were against the player. Most of the
-time goes into this. It is worth having its own compact copy of the board: version 2.2.0 uses one array
+time goes into this. It is worth having its own compact copy of the board: version 2.3.0 uses one array
 each for owners, balls, critical masses and special numbers, and one such board for every turn ahead.
 
 It knows about shields, grounded players, special cells, the zone on the board and when rounds end. It

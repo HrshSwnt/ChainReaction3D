@@ -275,7 +275,7 @@ export function canUndo(state: GameState): boolean {
  * AI's turn would only have it move again. A hint that whoever is up then asked for since comes
  * along, so that undoing does not give them endless hints.
  */
-export function undo(state: GameState): GameState {
+export function undo(state: GameState, play: typeof playAction = playAction): GameState {
   const index = lastHumanActionIndex(state);
   if (index < 0) return state;
 
@@ -294,7 +294,7 @@ export function undo(state: GameState): GameState {
   };
   const before = state.actions
     .slice(0, index)
-    .reduce((current, { action }) => playAction(current, action)!.state, start);
+    .reduce((current, { action }) => play(current, action)!.state, start);
   const isHintUndone = countHints(state, before.moverId) > countHints(before, before.moverId);
   return (isHintUndone && playAction(before, 'hint')?.state) || before;
 }

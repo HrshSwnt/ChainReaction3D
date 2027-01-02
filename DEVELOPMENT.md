@@ -7,6 +7,7 @@ docs/design/              # How the whole game works, for building it in another
 └── data/                 # Recorded games and other data to check such a version with
 public/                   # Copied to the site as it is: licences of icons and fonts
 bench/                    # A page that measures how fast the game is
+wasm/                     # The rules and AI players in C++ and in Rust, which can be chosen in the settings
 src/
 ├── designData.test.ts    # Keeps docs/design/data up to date
 ├── main.ts               # Creates the parts below and connects them
@@ -36,6 +37,10 @@ src/
 │   ├── notation.ts       # Boards and whole games written as text, for lessons and tests
 │   ├── classicGames.json # Whole games that Classic mode must always play the same
 │   └── testing.ts        # Seeded random and fingerprints for tests
+├── engines/              # Runs the rules and AI players in TypeScript, C++ or Rust
+│   ├── engine.ts         # What an engine does, and the one in TypeScript
+│   ├── wasmEngine.ts     # The ones in C++ and Rust
+│   └── current.ts        # The chosen one, which the rest of the game calls
 ├── app/
 │   ├── controller.ts     # Runs a game: turns, when input counts, what is shown
 │   ├── session.ts        # Where moves come from: this device, the AI or the network
@@ -157,6 +162,16 @@ game starts. Online, the host sends this with the game (`hintSeats`), so that ev
 
 The session also decides whether the game is paused. Meanwhile the controller stops the clock and
 ignores taps, and the session holds back AI moves. A move already being animated still finishes.
+
+## Engines
+
+Playing an action, and deciding for AI players, goes through `engines/current.ts`. It passes the call to the engine chosen in
+the settings: TypeScript, C++ or Rust. All of them take and return the same plain data and play exactly alike, so the choice
+can change during a game, and does not matter to others in a room. Everything else, such as legal moves, lessons, scores
+and drawing, is always TypeScript.
+
+**A change to the rules or AI players has to be made in all three**: in `src/game`, `wasm/cpp` and `wasm/rust`. Then run
+`npm run build:wasm`. The tests fail if they differ. More is in [wasm/README.md](wasm/README.md).
 
 ## Scores and Menus
 
@@ -487,7 +502,9 @@ They do not cover layout, appearance or real WebRTC connections, so check these 
 ## Performance Tips
 
 To measure the speed, run `npm run dev` and open `http://localhost:3000/bench/`. Keep that page in view.
-[The design](docs/design/8-speed.md) has the results of version 2.2.0, and what each of them means.
+A phone has to open it with `https`. Safari runs pages from a plain `http` address on the network without its fast compilers, so
+the results from there do not count.
+[The design](docs/design/8-speed.md) has the results in TypeScript, C++ and Rust, and what each of them means.
 
 - The cubes' walls are drawn as whole rows and columns, in a single draw call
 - Bloom pass can be expensive on mobile

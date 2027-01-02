@@ -251,7 +251,7 @@
 }
 
 /* Four themes side by side */
-@media (max-height: 500px) and (min-width: 500px) {
+@media (max-height: 500px) and (min-width: 460px) {
   .cel-font {
     font-size: 0.85rem;
     white-space: nowrap;

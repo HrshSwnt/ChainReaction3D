@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createBoard, getCell, getExtraBalls, getNeighbors } from '../game/board';
-import { continueReaction } from '../game/reaction';
+import { continueReaction } from '../engines/current';
 import type { Board, MoveResult, PartyState, Position, PowerUpEffect, Wave } from '../game/types';
 import { isWalledOff } from '../game/zones';
 import { DEFAULT_THEME, THEMES, hasBloom } from '../theme';

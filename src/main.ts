@@ -8,6 +8,9 @@ import { DEFAULT_SETTINGS, pickOptions } from './app/settings';
 import type { GameSettings } from './app/settings';
 import { Tutorial } from './app/tutorial';
 import { AudioManager } from './audio/manager';
+import { currentEngine } from './engines/current';
+import { isEngineId } from './engines/engine';
+import type { EngineId } from './engines/engine';
 import { MAX_PLAYERS } from './game/engine';
 import { generateNames } from './game/names';
 import { attachBoardInput } from './input/boardInput';
@@ -24,6 +27,7 @@ const FLAT_KEY = 'chain-reaction-2d';
 const SOUND_KEY = 'chain-reaction-sound';
 const MUSIC_KEY = 'chain-reaction-music';
 const CONFIRM_KEY = 'chain-reaction-confirm';
+const ENGINE_KEY = 'chain-reaction-engine';
 
 const settings: GameSettings = {
   ...DEFAULT_SETTINGS,
@@ -66,6 +70,7 @@ const ui = new DomUI(app, settings.playerNames, {
     setFlat(isFlat);
     save(FLAT_KEY, String(isFlat));
   },
+  onEngine: (id) => void selectEngine(id),
   onMenus: (open) => {
     renderer.setBackdrop(open);
     audio.setPlaying(!open);
@@ -126,6 +131,9 @@ const ui = new DomUI(app, settings.playerNames, {
 const savedTheme = load(THEME_KEY);
 setTheme(isThemeId(savedTheme) ? savedTheme : DEFAULT_THEME);
 setFlat(load(FLAT_KEY) === 'true');
+currentEngine.onFailure = () => ui.setEngine('typescript', 'The engine stopped working, so TypeScript took over.');
+const savedEngine = load(ENGINE_KEY);
+if (isEngineId(savedEngine)) void selectEngine(savedEngine);
 const controller = new GameController(renderer, ui, audio, settings);
 const local = new LocalPlay(controller, ui, settings);
 const tutorial = new Tutorial(renderer, ui, audio);
@@ -161,6 +169,19 @@ function setTheme(id: ThemeId) {
 function setFlat(isFlat: boolean) {
   renderer.setFlat(isFlat);
   ui.setFlat(isFlat);
+}
+
+/** Switches what runs the rules and AI players, even in the middle of a game. */
+async function selectEngine(id: EngineId) {
+  try {
+    // Otherwise another one was chosen in the meantime.
+    if (!(await currentEngine.select(id))) return;
+    save(ENGINE_KEY, id);
+    ui.setEngine(id);
+  } catch (error) {
+    console.error(error);
+    ui.setEngine(currentEngine.id, 'This engine could not be loaded, so nothing has changed.');
+  }
 }
 
 /** Browsers can be set to refuse storage. Then choices last until the page is closed. */

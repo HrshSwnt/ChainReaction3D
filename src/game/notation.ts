@@ -32,7 +32,13 @@ export function formatBoard(board: Board): string[] {
  * Everything about a game on one line, except for how it got there. It is the same for any version
  * of the game, whatever it is written in, so that they can be compared. See `docs/design/`.
  */
-export function formatState({ board, currentPlayerId, moverId, winnerId, party }: GameState): string {
+export function formatState({
+  board,
+  currentPlayerId,
+  moverId,
+  winnerId,
+  party,
+}: Pick<GameState, 'board' | 'currentPlayerId' | 'moverId' | 'winnerId' | 'party'>): string {
   const cells = formatBoard(board).map((row, y) =>
     row
       .split(' ')

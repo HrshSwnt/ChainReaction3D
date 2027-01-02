@@ -104,7 +104,8 @@ send messages. Then, depending on the situation:
 
 Help has the rules in short, the two courses of the tutorial, and a text about every option (`help` in `texts.json`).
 Settings has all themes in three groups (dark, light and full), each in its own colours and font, and the switches for the 2D grid, sound effects, music and tap to
-confirm. Everything applies right away.
+confirm. Everything applies right away. This version can also switch its engine there, between TypeScript, C++ and Rust, which
+another version does not need.
 
 ### Questions first
 

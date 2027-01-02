@@ -742,7 +742,7 @@ button:focus-visible,
 
 .theme-list {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -756,8 +756,21 @@ button:focus-visible,
   margin-top: 12px;
 }
 
+.settings-content .engine-setting {
+  margin-top: 2px;
+}
+
+.engine-problem {
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}
+
+.engine-problem:empty {
+  display: none;
+}
+
 /* Phones on their side */
-@media (max-height: 500px) and (min-width: 500px) {
+@media (max-height: 500px) and (min-width: 460px) {
   .settings-dialog {
     width: min(100% - 24px, 600px);
   }
@@ -775,7 +788,7 @@ button:focus-visible,
   }
 
   .theme-list {
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
   .theme-list .theme-btn {
@@ -790,7 +803,7 @@ button:focus-visible,
     margin-top: 6px;
   }
 
-  .settings-content .toggle {
+  .settings-content :is(.toggle, .select-row) {
     gap: 6px;
     font-size: 0.72rem;
     letter-spacing: 0;
@@ -804,7 +817,7 @@ button:focus-visible,
     gap: 2px 16px;
   }
 
-  .settings-content .toggle {
+  .settings-content :is(.toggle, .select-row) {
     gap: 6px;
     font-size: 0.72rem;
     letter-spacing: 0;
@@ -831,6 +844,50 @@ button:focus-visible,
   }
 }
 
+/* The smallest phones */
+@media (max-height: 340px), (max-width: 500px) and (max-height: 600px) {
+  /* Browsers leave a wider edge than there is room for. */
+  .settings-dialog {
+    max-height: calc(100dvh - 12px);
+  }
+
+  .settings-content {
+    padding-top: 6px;
+    padding-bottom: 8px;
+  }
+
+  .settings-content .menu-header {
+    margin-bottom: 2px;
+  }
+
+  .theme-list + .setting-label {
+    margin-top: 6px;
+  }
+
+  .settings-content .toggles {
+    margin-top: 6px;
+  }
+
+  .settings-content .toggle {
+    padding: 2px 0;
+  }
+
+  .settings-content .theme-btn {
+    padding: 3px 8px;
+    font-size: 0.85rem;
+  }
+
+  .settings-content .engine-setting {
+    margin-top: 0;
+    padding: 2px 0;
+  }
+
+  .settings-content .engine-setting select {
+    padding-top: 2px;
+    padding-bottom: 2px;
+  }
+}
+
 .theme-btn[aria-pressed='true'] {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
@@ -847,6 +904,13 @@ button:focus-visible,
 .theme-dots span {
   height: 9px;
   border-radius: 50%;
+}
+
+/* Four in a row leave no room for the dots. The buttons are in the theme's colours anyway. */
+@media (max-height: 500px) and (min-width: 460px) and (max-width: 599px) {
+  .theme-dots {
+    display: none;
+  }
 }
 
 .menu-header {
@@ -1188,7 +1252,7 @@ button:focus-visible,
 }
 
 /* The list beside everything else */
-@media (max-height: 450px) and (min-width: 500px) {
+@media (max-height: 450px) and (min-width: 460px) {
   .order-dialog {
     width: min(540px, calc(100% - 32px));
   }
@@ -1306,6 +1370,8 @@ button:focus-visible,
 .pause-content {
   width: 90%;
   max-width: 360px;
+  max-height: 100%;
+  overflow-y: auto;
   padding: 32px;
   background: var(--bg-secondary);
   border: 1px solid var(--border);
@@ -2157,7 +2223,7 @@ button:focus-visible,
 }
 
 /* The vote beside the people */
-@media (max-height: 500px) and (min-width: 500px) {
+@media (max-height: 500px) and (min-width: 460px) {
   .online-room.is-voting {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2834,7 +2900,7 @@ button:focus-visible,
 }
 
 /* Held upright, everything is below each other, so every gap counts. */
-@media (max-width: 500px) and (max-height: 590px) {
+@media (max-width: 459px) and (max-height: 590px), (max-width: 500px) and (min-height: 501px) and (max-height: 590px) {
   .menu-content {
     max-height: calc(100% - 8px);
     --menu-top: 6px;
@@ -2878,6 +2944,41 @@ button:focus-visible,
   }
 }
 
+/* The shortest of them, where a Party series with six players only just fits. */
+@media (max-width: 459px) and (max-height: 520px) {
+  .menu-content {
+    max-height: calc(100% - 4px);
+    --menu-top: 4px;
+  }
+
+  .title-row {
+    margin-bottom: 3px;
+  }
+
+  .setting-group,
+  .players-column,
+  .party-options,
+  .players-column .setting-group,
+  .mode-setting .button-group,
+  .game-options .toggle,
+  .game-options .select-row {
+    margin-bottom: 3px;
+  }
+
+  .setting-label {
+    margin-bottom: 2px;
+  }
+
+  .form-actions {
+    margin-top: 1px;
+  }
+
+  .form-actions .secondary-btn {
+    padding-top: 6px;
+    padding-bottom: 6px;
+  }
+}
+
 /* The room code takes a single line when height is short. */
 @media (max-width: 759px) and (max-height: 600px), (max-height: 500px), (min-width: 760px) and (max-height: 730px) {
   .room-code-row,
@@ -2912,7 +3013,7 @@ button:focus-visible,
 }
 
 /* Phones on their side have the least height, so the way to start goes under the players. */
-@media (min-width: 501px) and (max-height: 500px) {
+@media (min-width: 460px) and (max-height: 500px) {
   .title-row {
     margin-bottom: 4px;
   }
@@ -3039,7 +3140,7 @@ button:focus-visible,
   }
 }
 
-@media (min-width: 501px) and (max-height: 320px) {
+@media (min-width: 460px) and (max-height: 320px) {
   .mode-setting .button-group {
     margin: 3px 0 5px;
   }
@@ -3050,7 +3151,7 @@ button:focus-visible,
   }
 }
 
-@media (min-width: 501px) and (max-width: 640px) and (max-height: 500px) {
+@media (min-width: 460px) and (max-width: 640px) and (max-height: 500px) {
   .menu-content {
     width: calc(100% - 12px);
     --menu-side: 14px;
@@ -3373,9 +3474,7 @@ button:focus-visible,
 
   .pause-content {
     width: 100%;
-    max-height: 100%;
     padding: 10px 20px;
-    overflow-y: auto;
   }
 
   .pause-content h2 {
@@ -3521,7 +3620,7 @@ button:focus-visible,
 }
 
 /* Short phones held upright, where the players are above the result. */
-@media (max-width: 500px) and (max-height: 600px) {
+@media (max-width: 500px) and (max-height: 600px) and (max-aspect-ratio: 7/5) {
   .standings th,
   .standings td {
     padding-top: 2px;
@@ -3541,22 +3640,132 @@ button:focus-visible,
   .gameover-panel .match-result {
     margin-bottom: 8px;
   }
+}
 
+@media (max-width: 500px) and (max-height: 700px) and (max-aspect-ratio: 7/5) {
   .pause-content {
-    padding: 12px 20px;
+    padding: 10px 20px;
+  }
+
+  .pause-content h2 {
+    font-size: 1.2rem;
+  }
+
+  .pause-content p {
+    margin-top: 4px;
+    font-size: 0.85rem;
   }
 
   .pause-content .standings {
-    margin-top: 8px;
+    margin-top: 6px;
   }
 
   .pause-actions {
-    margin-top: 12px;
+    margin-top: 10px;
+  }
+
+  .pause-actions .primary-btn {
+    padding: 8px 12px;
+  }
+
+  /* There is no room for everyone twice, so the score takes the place of the players here as well. */
+  .paused:has(.pause-content .standings:not([hidden])) .hud-players {
+    display: none;
+  }
+
+  .pause-panel:has(.standings:not([hidden])) {
+    padding-top: 72px;
+    padding-bottom: 6px;
+  }
+
+  .pause-content .standings tbody th > div {
+    position: relative;
+  }
+
+  .pause-content .standings .emote-spot {
+    display: block;
+    top: 50%;
+    /* Over the points, but not past the edge of the panel. */
+    right: -40px;
+    left: auto;
+    transform: translateY(-50%);
+  }
+
+  .pause-content .standings .emote-bubble {
+    padding: 1px 8px;
+    font-size: 0.8rem;
+  }
+
+  .pause-content .standings .emote-bubble.picture {
+    font-size: 1.3rem;
+  }
+}
+
+@media (max-width: 500px) and (max-height: 500px) and (max-aspect-ratio: 7/5) {
+  .pause-content {
+    padding: 6px 16px;
+  }
+
+  .pause-content p {
+    margin-top: 2px;
+    font-size: 0.8rem;
+  }
+
+  .pause-actions {
+    margin-top: 6px;
+  }
+}
+
+/* The smallest phones on their side, where a pause in a room has the most to say. */
+@media (min-aspect-ratio: 7/5) and (max-width: 560px) and (max-height: 340px) {
+  .pause-content {
+    padding: 5px 16px;
+  }
+
+  .pause-content h2 {
+    font-size: 1.05rem;
+  }
+
+  .pause-content p {
+    margin-top: 0;
+    font-size: 0.78rem;
+  }
+
+  .pause-options {
+    gap: 0;
+    margin-top: 4px;
+  }
+
+  .pause-options .toggle,
+  .pause-options .select-row {
+    gap: 6px;
+    font-size: 0.75rem;
+    letter-spacing: 0;
+  }
+
+  .pause-actions {
+    margin-top: 5px;
+  }
+
+  /* Long names need all the width there is. */
+  .pause-content:has(.standings:not([hidden])) {
+    grid-template-columns: minmax(0, 11fr) minmax(0, 10fr);
+    column-gap: 14px;
+    padding: 5px 12px;
+  }
+
+  .pause-content .standings {
+    font-size: 0.8rem;
+
+    th + th,
+    td {
+      padding-left: 6px;
+    }
   }
 }
 
 /* The same, up to where the switches have room below each other. */
-@media (max-width: 500px) and (max-height: 760px) {
+@media (max-width: 500px) and (max-height: 760px) and (max-aspect-ratio: 7/5) {
   .pause-options {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 4px 16px;
@@ -3596,7 +3805,7 @@ button:focus-visible,
 }
 
 /* The narrowest columns, on either way up. */
-@media (max-width: 350px), (min-width: 501px) and (max-width: 640px) and (max-height: 500px) {
+@media (max-width: 350px), (min-width: 460px) and (max-width: 640px) and (max-height: 500px) {
   .game-count,
   .surprise {
     flex-shrink: 0;
@@ -3641,6 +3850,25 @@ button:focus-visible,
   }
 }
 
+/* Two lists and a button are too wide for these columns, so the lists are below each other. */
+@media (min-width: 460px) and (max-width: 560px) and (max-height: 500px) {
+  .start-row:has(.surprise:not([hidden])) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 4px 6px;
+  }
+
+  .start-row:has(.surprise:not([hidden])) :is(.game-count, .surprise) {
+    grid-column: 1;
+    min-height: 23px;
+  }
+
+  .start-row .surprise:not([hidden]) + .start-btn {
+    grid-area: 1 / 2 / span 2;
+    font-size: 1rem;
+  }
+}
+
 @media (min-width: 760px) and (min-height: 501px) and (max-height: 730px) {
   .room-code-row {
     margin-bottom: 8px;
@@ -3681,7 +3909,7 @@ button:focus-visible,
   }
 }
 
-@media (max-width: 350px), (min-width: 501px) and (max-width: 640px) and (max-height: 500px) {
+@media (max-width: 350px), (min-width: 460px) and (max-width: 640px) and (max-height: 500px) {
   .party-options {
     gap: 3px;
   }
@@ -3690,5 +3918,36 @@ button:focus-visible,
     padding-left: 2px;
     padding-right: 2px;
     font-size: 0.65rem;
+  }
+}
+
+@media (min-width: 460px) and (max-width: 500px) and (max-height: 500px) {
+  .party-options {
+    gap: 2px;
+  }
+
+  .party-options > * {
+    padding-left: 1px;
+    padding-right: 1px;
+  }
+
+  .room-code-row,
+  .room-code-row > div {
+    gap: 4px;
+  }
+
+  .room-code-row .setting-label {
+    font-size: 0.65rem;
+    letter-spacing: 0;
+  }
+
+  .room-code {
+    font-size: 1.1rem;
+    letter-spacing: 0;
+  }
+
+  .room-code-row .copy-btn {
+    padding: 5px 4px;
+    font-size: 0.72rem;
   }
 }

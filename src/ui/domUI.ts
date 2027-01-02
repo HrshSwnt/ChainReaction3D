@@ -4,6 +4,7 @@ import type { LocalUI, LocalView } from '../app/local';
 import type { OnlineUI, RoomView } from '../app/online';
 import type { GameSettings } from '../app/settings';
 import type { LessonView, TutorialUI } from '../app/tutorial';
+import type { EngineId } from '../engines/engine';
 import type { Emote } from '../game/emotes';
 import type { GameState, Player, PowerUp } from '../game/types';
 import { isSeriesOn } from '../match/contest';
@@ -38,6 +39,8 @@ interface UIHandlers extends PowerTrayHandlers, GameOverHandlers {
   /** Something was set for games on this device. */
   onSettings(change: Partial<GameSettings>): void;
   onTheme(id: ThemeId): void;
+  /** Chose what runs the rules and AI players. */
+  onEngine(id: EngineId): void;
   /** Chose between a plain grid and cubes. */
   onFlat(isFlat: boolean): void;
   /** The menus, which show the board only as a background, opened or closed. */
@@ -246,6 +249,13 @@ export class DomUI implements GameUI, LocalUI, OnlineUI, TutorialUI {
     applyPageTheme(THEMES[id]);
     this.settings.setTheme(id);
     this.pause.setTheme(id);
+  }
+
+  /** Shows which engine is in use, and what went wrong if it is not the one that was chosen. */
+  setEngine(id: EngineId, problem?: string) {
+    this.settings.setEngine(id, problem);
+    // The dialog would cover a notice, so it has its own place for this.
+    if (problem && !this.settings.isOpen) this.showNotice(problem);
   }
 
   setFlat(isFlat: boolean) {

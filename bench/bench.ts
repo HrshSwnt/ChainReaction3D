@@ -12,28 +12,46 @@ import { chooseAction } from '../src/game/partyAI';
 import { continueReaction } from '../src/game/reaction';
 import type { BoardShape } from '../src/game/shapes';
 import { seededRandom } from '../src/game/testing';
-import type { Board, GameState, PartyOptions } from '../src/game/types';
+import type { Action, Board, GameState, PartyOptions } from '../src/game/types';
 import { fromWire, toWire } from '../src/net/protocol';
 import type { WireAction } from '../src/net/protocol';
+import cppFile from '../wasm/build/cpp.wasm?url';
+import rustFile from '../wasm/build/rust.wasm?url';
+import { WasmRules, encodeAction } from '../wasm/rules';
 
 type RecordedGame = (typeof games)[number];
 
 const BOARD_SIZE = 11;
 const WAVES = 200;
 const FRAMES = 240;
+/** The same rules in other languages. */
+const WASM_FILES = { 'C++': cppFile, Rust: rustFile };
+/** Some browsers only count whole milliseconds, so everything is repeated until it takes this long. */
+const MIN_MS = 20;
 
-/** Runs something several times, after a few to warm up, and returns the times in the middle. */
-function measure(run: () => void, { warmUp = 3, times = 9 } = {}): number {
-  for (let i = 0; i < warmUp; i++) run();
-  const results = Array.from({ length: times }, () => {
-    const start = performance.now();
-    run();
-    return performance.now() - start;
-  });
-  return middle(results);
+/** Returns how long something takes once: the middle of several times, after warming up. */
+function measure(run: () => void, times = 5): number {
+  // Twice, because code gets faster while it is being tried.
+  const repeats = findRepeats(run, findRepeats(run, 1));
+  return middle(Array.from({ length: times }, () => time(run, repeats))) / repeats;
+}
+
+function findRepeats(run: () => void, repeats: number): number {
+  for (;;) {
+    const ms = time(run, repeats);
+    if (ms >= MIN_MS) return repeats;
+    repeats = Math.ceil(repeats * Math.min(10, (1.5 * MIN_MS) / Math.max(ms, 1)));
+  }
+}
+
+function time(run: () => void, repeats: number): number {
+  const start = performance.now();
+  for (let i = 0; i < repeats; i++) run();
+  return performance.now() - start;
 }
 
 const middle = (values: number[]) => values.sort((a, b) => a - b)[Math.floor(values.length / 2)];
+const average = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
 
 function open({ levels, people, size, shape, party, seed, first }: RecordedGame): GameState {
   const options = party && { ...(party as Omit<PartyOptions, 'seed'>), seed };
@@ -60,6 +78,15 @@ function fill(extra: number): Board {
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const results: Record<string, number> = {};
+/** Safari does without its fast compilers on such pages, which makes everything many times slower. */
+const WARNING = window.isSecureContext ? '' : ' These results do not count: open this page with https, because some browsers run others far slower.';
+const status = document.getElementById('status')!;
+
+/** Says what comes next, and waits until that can be read. */
+async function announce(step: number, text: string) {
+  status.textContent = `Step ${step} of 5: ${text}. Keep this page in view, and tap it now and then so that the screen stays on.${WARNING}`;
+  await wait(100);
+}
 
 function report(name: string, value: number, unit: string) {
   results[`${name} (${unit})`] = Number(value.toPrecision(3));
@@ -77,19 +104,91 @@ function measureRules() {
   report('Rules: actions of recorded games', (count / ms) * 1000, 'per second');
 }
 
-async function measureAI() {
+async function measureWasm(language: string, file: string) {
+  const bytes = await (await fetch(file)).arrayBuffer();
+  const start = performance.now();
+  const rules = await WasmRules.load(bytes);
+  report(`${language}: getting ready`, performance.now() - start, 'ms');
+
+  const begin = ({ size, shape, levels, first, party, seed }: RecordedGame) =>
+    rules.start({
+      ...{ size, first, shape: shape as BoardShape, players: levels.length },
+      party: party && { ...(party as Omit<PartyOptions, 'seed'>), seed },
+    });
+  const play = (game: RecordedGame, after: () => void) => {
+    begin(game);
+    for (const action of game.actions) {
+      if (!rules.play(fromWire(action as WireAction, game.size))) throw new Error(`${language}: refused`);
+      after();
+    }
+  };
+  const encoded = games.map((game) => {
+    const toNumbers = (action: string | number) =>
+      encodeAction(fromWire(action as WireAction, game.size), game.size);
+    return { game, actions: new Int32Array(game.actions.flatMap(toNumbers)) };
+  });
+  for (const game of games) {
+    play(game, () => {});
+    if (formatState(rules.getState()) !== game.end) throw new Error(`${language}: ${game.name} ends differently`);
+  }
+
+  const count = games.reduce((sum, { actions }) => sum + actions.length, 0);
+  const reportActions = (name: string, run: () => void) =>
+    report(`${language}: actions, ${name}`, (count / measure(run)) * 1000, 'per second');
+  reportActions('one in each call', () => games.forEach((game) => play(game, () => {})));
+  reportActions('reading the state after each', () => games.forEach((game) => play(game, () => rules.getState())));
+  reportActions('whole games in a call', () =>
+    encoded.forEach(({ game, actions }) => {
+      begin(game);
+      if (rules.playAll(actions) !== game.actions.length) throw new Error(`${language}: refused`);
+    }),
+  );
+
+  const reportWaves = (name: string, run: () => void) =>
+    report(`${language}: waves of an endless chain, ${name}`, (WAVES / measure(run)) * 1000, 'per second');
+  reportWaves('reading each', () => {
+    rules.startFullChain(BOARD_SIZE, 'square', 0);
+    for (let wave = 0; wave < WAVES; wave++) {
+      rules.playChain(1);
+      rules.getWaves();
+    }
+  });
+  reportWaves('all in a call', () => {
+    rules.startFullChain(BOARD_SIZE, 'square', 0);
+    if (rules.playChain(WAVES) === 0) throw new Error(`${language}: nothing exploded`);
+  });
+
+  await measureAI(language, (game, after, level, seed) => {
+    begin(game);
+    for (const action of game.actions.slice(0, after)) rules.play(fromWire(action as WireAction, game.size));
+    return () => {
+      rules.setLuck(seed);
+      return rules.chooseAction(level);
+    };
+  });
+}
+
+/** Measures every recorded choice. `prepare` gets one ready and returns what makes the choice. */
+async function measureAI(
+  language: string,
+  prepare: (game: RecordedGame, after: number, level: Difficulty, seed: number) => () => Action,
+) {
   const times = new Map<string, number[]>();
   for (const { game: name, after, level, seed, action } of choices) {
     const game = games.find((candidate) => candidate.name === name)!;
-    const state = replay(game, after);
-    const choose = () => chooseAction(state, seededRandom(seed), level as Difficulty)!;
-    if (toWire(choose(), game.size) !== action) throw new Error(`${name}: another choice`);
-    const key = `AI: ${level}, ${name}`;
-    times.set(key, [...(times.get(key) ?? []), measure(choose, { warmUp: 1, times: 5 })]);
+    const choose = prepare(game, after, level as Difficulty, seed);
+    if (toWire(choose(), game.size) !== action) throw new Error(`${language}: another choice in ${name}`);
+    const key = `${language} AI: ${level}, ${name}`;
+    times.set(key, [...(times.get(key) ?? []), measure(choose)]);
     await wait(0);
   }
   for (const [name, values] of times) report(name, Math.max(...values), 'ms at most');
 }
+
+const prepareInTypeScript = (game: RecordedGame, after: number, level: Difficulty, seed: number) => {
+  const state = replay(game, after);
+  return () => chooseAction(state, seededRandom(seed), level)!;
+};
 
 function measureChain() {
   const board = fill(0);
@@ -123,7 +222,8 @@ async function measureFrames() {
       if (performance.now() - start > 20_000) throw new Error('This page has to be in view');
     }
     report(`Frames: ${name}`, (busy.length / (performance.now() - start)) * 1000, 'per second');
-    report(`Frames: ${name}, page busy`, middle(busy), 'ms each');
+    // Each is too short for a coarse clock, but the errors even out.
+    report(`Frames: ${name}, page busy`, average(busy), 'ms each');
   }
   renderer.showBoard(fill(-1));
   await watch('full board');
@@ -133,15 +233,21 @@ async function measureFrames() {
   await watch('endless chain');
 }
 
-const status = document.getElementById('status')!;
 try {
-  await wait(500);
+  await announce(1, 'rules');
   measureRules();
-  await wait(0);
-  await measureAI();
   measureChain();
+  await announce(2, 'AI players in TypeScript');
+  await measureAI('TypeScript', prepareInTypeScript);
+  for (const [index, [language, file]] of Object.entries(WASM_FILES).entries()) {
+    await announce(index + 3, language);
+    await measureWasm(language, file);
+  }
+  await announce(5, 'drawing');
+  document.getElementById('board')!.scrollIntoView({ block: 'end' });
   await measureFrames();
-  status.textContent = 'Done.';
+  status.scrollIntoView({ block: 'end' });
+  status.textContent = `Done.${WARNING}`;
 } catch (error) {
   status.textContent = `Stopped: ${(error as Error).message}`;
 }

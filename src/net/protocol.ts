@@ -1,9 +1,10 @@
+import { playAction } from '../engines/current';
 import { BOARD_SIZES, GAME_MODES, HINTS_FOR, HINT_LIMITS, SERIES_LENGTHS, TURN_LENGTHS } from '../app/settings';
 import type { GameOptions } from '../app/settings';
 import { DIFFICULTIES } from '../game/difficulty';
 import { EMOTE_IDS } from '../game/emotes';
 import type { Emote } from '../game/emotes';
-import { MAX_PLAYERS, MIN_PLAYERS, createGame, isPartyAction, playAction } from '../game/engine';
+import { MAX_PLAYERS, MIN_PLAYERS, createGame, isPartyAction } from '../game/engine';
 import { MAX_NAME_LENGTH } from '../game/names';
 import type { Feats } from '../game/awards';
 import { SCORINGS } from '../game/score';

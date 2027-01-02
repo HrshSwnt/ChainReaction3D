@@ -1,11 +1,12 @@
 {
   "name": "chainreaction3d",
   "private": true,
-  "version": "2.2.0",
+  "version": "2.3.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "build:wasm": "wasm/build.sh",
     "preview": "vite preview",
     "typecheck": "tsc",
     "test": "vitest run",

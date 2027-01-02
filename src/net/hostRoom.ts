@@ -3,10 +3,10 @@ import { AI_THINK_MS, countHintsLeft, thinkAndChoose } from '../app/session';
 import type { GameSession } from '../app/session';
 import type { GameOptions } from '../app/settings';
 import { TurnClock } from '../app/turnClock';
-import { chooseMove } from '../game/ai';
+import { chooseMove, playAction } from '../engines/current';
 import { EMOTE_COOLDOWN_MS } from '../game/emotes';
 import type { Emote } from '../game/emotes';
-import { MAX_PLAYERS, MIN_PLAYERS, getMover, isTurnGoingOn, playAction } from '../game/engine';
+import { MAX_PLAYERS, MIN_PLAYERS, getMover, isTurnGoingOn } from '../game/engine';
 import { MAX_NAME_LENGTH, generateNames } from '../game/names';
 import { chooseTimeUpAction } from '../game/timeUp';
 import type { Action, GameState } from '../game/types';
@@ -520,7 +520,7 @@ export class HostRoom {
         if (lateIn < goneIn) {
           takeover = setTimeout(() => {
             if (guest.connection) game.overruled = guest;
-            finish(chooseTimeUpAction(state, game.snapshot.timeUp));
+            finish(chooseTimeUpAction(state, game.snapshot.timeUp, chooseMove));
           }, lateIn);
         } else if (goneIn < Infinity) {
           takeover = setTimeout(() => finish(chooseMove(state)!), goneIn);

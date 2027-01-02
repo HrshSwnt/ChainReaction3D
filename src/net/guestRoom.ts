@@ -1,7 +1,7 @@
 import type { GameSession, Pause } from '../app/session';
 import { pickOptions } from '../app/settings';
 import type { GameOptions } from '../app/settings';
-import { playAction } from '../game/engine';
+import { playAction } from '../engines/current';
 import type { Emote } from '../game/emotes';
 import type { Action, GameState } from '../game/types';
 import { RoomError, keepAlive } from './connection';
